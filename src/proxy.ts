@@ -1,7 +1,7 @@
 import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
 
-export function handleMiddleware(req: {
+export function handleProxy(req: {
   auth?: unknown;
   nextUrl: { pathname: string; search: string; origin: string };
 }) {
@@ -33,7 +33,7 @@ export function handleMiddleware(req: {
   return NextResponse.next();
 }
 
-export default auth((req) => handleMiddleware(req));
+export default auth((req) => handleProxy(req));
 
 export const config = {
   matcher: [
