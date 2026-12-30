@@ -1,11 +1,11 @@
 import React from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowLeft, Sparkles, Star } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { WatchStatusType } from "@/components/ui/status-badge";
 import { MediaType } from "@/components/title/media-card";
 import { formatRating } from "@/lib/utils/format";
-import { demoTitles, DemoTitleDefinition } from "@/lib/data/demo-titles";
 import { metadataService } from "@/lib/metadata";
 import { CastMemberItem, CastPreview } from "@/components/title/cast-preview";
 import { MetadataPanel } from "@/components/title/metadata-panel";
@@ -67,9 +67,6 @@ interface ResolvedTitleData {
   userRating?: number | null;
   startedAt?: string | null;
   watchedAt?: string | null;
-  season?: number | null;
-  episode?: number | null;
-  currentEpisode?: number | null;
   seasons?: Array<{
     seasonNumber: number;
     name: string;
@@ -86,86 +83,15 @@ interface ResolvedTitleData {
   }>;
 }
 
-// Helper to find a title in local demo titles
-function findDemoTitleById(decodedId: string): DemoTitleDefinition | null {
-  // 1. Direct match with demo-ID pattern: demo-{source}-{externalId}
-  if (decodedId.startsWith("demo-")) {
-    const parts = decodedId.replace("demo-", "").split("-");
-    const source = parts[0];
-    const externalId = parts.slice(1).join("-");
-    const found = demoTitles.find(
-      (t) => t.externalSource === source && t.externalId === externalId,
-    );
-    if (found) return found;
-  }
-
-  // 2. Composite provider:id or provider-id (e.g. tmdb:27205, tmdb-27205, anilist:16498)
-  const compositeMatch = decodedId.match(/^(tmdb|anilist)[:\-](.+)$/i);
-  if (compositeMatch) {
-    const source = compositeMatch[1].toLowerCase();
-    const extId = compositeMatch[2];
-    const found = demoTitles.find((t) => t.externalSource === source && t.externalId === extId);
-    if (found) return found;
-  }
-
-  // 3. Match by externalId or title slug
-  const directMatch = demoTitles.find(
-    (t) =>
-      t.externalId === decodedId ||
-      t.title.toLowerCase().replace(/[^a-z0-9]+/g, "-") === decodedId.toLowerCase(),
-  );
-  if (directMatch) return directMatch;
-
-  // 4. Fallback to first title matching case-insensitive title name
-  return demoTitles.find((t) => t.title.toLowerCase() === decodedId.toLowerCase()) || null;
-}
-
-// Unified resolver for demo titles, database titles, external IDs, and search navigation
+// Unified resolver for database titles, external IDs, and search navigation.
+// A failed shelf query throws: going on without it would show a tracked title as untracked.
 async function resolveTitleDetails(
   id: string,
-  userId?: string | null,
+  userId: string,
   hintType?: MediaType,
   hintSeason?: number,
 ): Promise<ResolvedTitleData | null> {
   const decodedId = decodeURIComponent(id).trim();
-
-  // 1. Direct match for demo-prefixed IDs (e.g. "demo-anilist-16498", "demo-tmdb-27205")
-  if (decodedId.startsWith("demo-")) {
-    const demo = findDemoTitleById(decodedId);
-    if (demo) {
-      return {
-        id: `demo-${demo.externalSource}-${demo.externalId}`,
-        externalSource: demo.externalSource,
-        externalId: demo.externalId,
-        title: demo.title,
-        originalTitle: demo.originalTitle || null,
-        type: demo.type,
-        year: demo.year,
-        releaseDate: demo.releaseDate || null,
-        overview: demo.overview,
-        posterUrl: demo.posterUrl,
-        backdropUrl: demo.backdropUrl || null,
-        genres: demo.genres,
-        runtime: demo.runtime || null,
-        statusText: demo.statusText || null,
-        voteAverage: demo.voteAverage || null,
-        voteCount: demo.voteCount || null,
-        director: demo.director || null,
-        studios: demo.studios || null,
-        trailerUrl: demo.trailerUrl || null,
-        cast: demo.cast || [],
-        totalEpisodes: demo.totalEpisodes || (demo.seasons ? demo.seasons[0]?.episodeCount : 1),
-        userStatus: demo.status,
-        userRating: demo.rating,
-        startedAt: demo.startedAt || null,
-        watchedAt: demo.watchedAt || null,
-        season: demo.season,
-        episode: demo.episode,
-        currentEpisode: demo.currentEpisode,
-        seasons: demo.seasons,
-      };
-    }
-  }
 
   // Helper to extract composite source, type, and external ID
   // e.g. "tmdb-tv:5920", "tmdb:tv:5920", "tmdb-movie:5920", "tmdb:5920", "anilist:16498"
@@ -173,26 +99,16 @@ async function resolveTitleDetails(
   let parsedExternalId: string | null = null;
   let inferredType: MediaType | undefined = hintType;
 
-  const typedMatch = decodedId.match(/^(?:demo-)?(tmdb|anilist)[:\-](tv|movie)[:\-](.+)$/i);
+  const typedMatch = decodedId.match(/^(tmdb|anilist)[:\-](tv|movie)[:\-](.+)$/i);
   if (typedMatch) {
     parsedSource = typedMatch[1].toLowerCase() as "tmdb" | "anilist";
     inferredType = typedMatch[2].toUpperCase() as MediaType;
     parsedExternalId = typedMatch[3];
   } else {
-    const simpleMatch = decodedId.match(/^(?:demo-)?(tmdb|anilist)[:\-](.+)$/i);
+    const simpleMatch = decodedId.match(/^(tmdb|anilist)[:\-](.+)$/i);
     if (simpleMatch) {
       parsedSource = simpleMatch[1].toLowerCase() as "tmdb" | "anilist";
       parsedExternalId = simpleMatch[2];
-    }
-  }
-
-  // Check demo titles
-  const demo = findDemoTitleById(decodedId);
-  if (demo && !parsedSource) {
-    parsedSource = demo.externalSource;
-    parsedExternalId = demo.externalId;
-    if (!inferredType) {
-      inferredType = demo.type;
     }
   }
 
@@ -202,28 +118,24 @@ async function resolveTitleDetails(
   const rawDbId = decodedId.replace(/^db-/, "");
 
   if (isDbPrefixed || /^[a-z0-9]{20,32}$/i.test(decodedId)) {
-    try {
-      dbTitle = await withDbRetry(
-        () =>
-          prisma.title.findUnique({
-            where: { id: rawDbId },
-            include: {
-              seasons: {
-                orderBy: { seasonNumber: "asc" },
-                include: {
-                  episodes: {
-                    orderBy: { episodeNumber: "asc" },
-                  },
+    dbTitle = await withDbRetry(
+      () =>
+        prisma.title.findUnique({
+          where: { id: rawDbId },
+          include: {
+            seasons: {
+              orderBy: { seasonNumber: "asc" },
+              include: {
+                episodes: {
+                  orderBy: { episodeNumber: "asc" },
                 },
               },
-              userTitles: userId ? { where: { userId } } : true,
             },
-          }),
-        { label: "resolveTitleDetails:byId" },
-      );
-    } catch (err) {
-      console.warn("[TitleDetailPage] Failed to query database title by id:", err);
-    }
+            userTitles: { where: { userId } },
+          },
+        }),
+      { label: "resolveTitleDetails:byId" },
+    );
   }
 
   const source = (dbTitle?.externalSource as "tmdb" | "anilist") || parsedSource;
@@ -231,38 +143,34 @@ async function resolveTitleDetails(
 
   // If we have source & externalId, query DB by externalSource_externalId if not already fetched
   if (source && externalId && !dbTitle) {
-    try {
-      dbTitle = await withDbRetry(
-        () =>
-          prisma.title.findUnique({
-            where: {
-              externalSource_externalId: {
-                externalSource: source,
-                externalId,
-              },
+    dbTitle = await withDbRetry(
+      () =>
+        prisma.title.findUnique({
+          where: {
+            externalSource_externalId: {
+              externalSource: source,
+              externalId,
             },
-            include: {
-              seasons: {
-                orderBy: { seasonNumber: "asc" },
-                include: {
-                  episodes: {
-                    orderBy: { episodeNumber: "asc" },
-                  },
+          },
+          include: {
+            seasons: {
+              orderBy: { seasonNumber: "asc" },
+              include: {
+                episodes: {
+                  orderBy: { episodeNumber: "asc" },
                 },
               },
-              userTitles: userId ? { where: { userId } } : true,
             },
-          }),
-        { label: "resolveTitleDetails:byExternal" },
-      );
-    } catch {
-      // Graceful fallback
-    }
+            userTitles: { where: { userId } },
+          },
+        }),
+      { label: "resolveTitleDetails:byExternal" },
+    );
   }
 
   // Calculate effectiveType AFTER dbTitle has been resolved to guarantee TV vs Movie disambiguation
   const effectiveType: MediaType | undefined =
-    hintType || (dbTitle?.type as MediaType) || inferredType || (demo?.type as MediaType);
+    hintType || (dbTitle?.type as MediaType) || inferredType;
 
   // Extract real user title data from DB if available
   const userTitle = dbTitle?.userTitles?.[0];
@@ -308,10 +216,6 @@ async function resolveTitleDetails(
           }
         }
 
-        const shelfMatch = demoTitles.find(
-          (t) => t.externalSource === source && t.externalId === externalId,
-        );
-
         return {
           id: dbTitle ? `db-${dbTitle.id}` : mediaResult.id,
           externalSource: mediaResult.externalSource,
@@ -338,13 +242,10 @@ async function resolveTitleDetails(
           cast: mediaResult.cast || [],
           totalEpisodes: mediaResult.totalEpisodes || null,
           catalogVerified: true,
-          userStatus: userStatus || shelfMatch?.status || null,
-          userRating: userRating != null ? userRating : shelfMatch?.rating || null,
-          startedAt: startedAt || shelfMatch?.startedAt || null,
-          watchedAt: watchedAt || shelfMatch?.watchedAt || null,
-          season: shelfMatch?.season || null,
-          episode: shelfMatch?.episode || null,
-          currentEpisode: shelfMatch?.currentEpisode || null,
+          userStatus,
+          userRating,
+          startedAt,
+          watchedAt,
           seasons: await (async () => {
             let seasons = mediaResult.seasons;
             if (
@@ -356,7 +257,7 @@ async function resolveTitleDetails(
               const targetSeasonNum =
                 hintSeason && seasons.some((s) => s.seasonNumber === hintSeason)
                   ? hintSeason
-                  : shelfMatch?.season || seasons[0].seasonNumber;
+                  : seasons[0].seasonNumber;
               try {
                 const seasonDetails = await metadataService.getTvSeason(
                   externalId,
@@ -410,42 +311,6 @@ async function resolveTitleDetails(
   }
 
   // 4. Fallback if external metadata fetch failed or rate-limited: hydrate purely from dbTitle!
-  // Fallback to demo title if external metadata failed or offline
-  if (demo) {
-    return {
-      id: `demo-${demo.externalSource}-${demo.externalId}`,
-      externalSource: demo.externalSource,
-      externalId: demo.externalId,
-      title: demo.title,
-      originalTitle: demo.originalTitle || null,
-      type: demo.type,
-      year: demo.year,
-      releaseDate: demo.releaseDate || null,
-      overview: demo.overview,
-      posterUrl: demo.posterUrl,
-      backdropUrl: demo.backdropUrl || null,
-      genres: demo.genres,
-      runtime: demo.runtime || null,
-      statusText: demo.statusText || null,
-      voteAverage: demo.voteAverage || null,
-      voteCount: demo.voteCount || null,
-      director: demo.director || null,
-      studios: demo.studios || null,
-      trailerUrl: demo.trailerUrl || null,
-      cast: demo.cast || [],
-      totalEpisodes: demo.totalEpisodes || (demo.seasons ? demo.seasons[0]?.episodeCount : 1),
-      userStatus: userStatus || demo.status,
-      userRating: userRating != null ? userRating : demo.rating,
-      startedAt: startedAt || demo.startedAt || null,
-      watchedAt: watchedAt || demo.watchedAt || null,
-      season: demo.season,
-      episode: demo.episode,
-      currentEpisode: demo.currentEpisode,
-      seasons: demo.seasons,
-    };
-  }
-
-  // 4. Fallback if external metadata fetch failed or rate-limited: hydrate purely from dbTitle!
   if (dbTitle) {
     return {
       id: `db-${dbTitle.id}`,
@@ -489,6 +354,9 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
   const hintSeason = !isNaN(Number(parsedSeason)) ? Number(parsedSeason) : undefined;
   const session = await auth();
   const userId = session?.user?.id;
+  // The proxy already sends signed-out visitors away. This keeps the page private without it.
+  if (!userId) redirect("/login");
+
   const titleData = await resolveTitleDetails(id, userId, hintType, hintSeason);
 
   if (!titleData) {
@@ -523,14 +391,12 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
           titleData.seasons[0].episodeCountKnown !== false &&
           titleData.seasons[0].episodeCount <= 1)));
 
-  const dbProgress = userId
-    ? await getTitleProgressFromDb({
-        userId,
-        titleId: titleData.id,
-        externalSource: titleData.externalSource,
-        externalId: titleData.externalId,
-      })
-    : null;
+  const dbProgress = await getTitleProgressFromDb({
+    userId,
+    titleId: titleData.id,
+    externalSource: titleData.externalSource,
+    externalId: titleData.externalId,
+  });
 
   const seriesProgress = dbProgress
     ? computeSeriesProgress(titleData.seasons ?? [], dbProgress.watchedMap)
@@ -539,7 +405,6 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
     titleData.catalogVerified &&
     titleData.seasons?.every((s) => s.episodeCountKnown !== false && s.episodeCount > 0);
   if (
-    userId &&
     titleData.id.startsWith("db-") &&
     titleData.userStatus === "WATCHING" &&
     titleData.catalogVerified &&
@@ -557,7 +422,7 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
     }
   }
   // Load the selected/next season on the first render, even if only Season 1 was saved before.
-  const selectedSeason = hintSeason ?? seriesProgress?.defaultSeasonNumber ?? titleData.season;
+  const selectedSeason = hintSeason ?? seriesProgress?.defaultSeasonNumber;
   const targetSeason = titleData.seasons?.find((s) => s.seasonNumber === selectedSeason);
   if (
     !isMovie &&
@@ -666,18 +531,13 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
                 </span>
               )}
 
-              {!isMovie &&
-                (dbProgress ? (
-                  <span className="text-xs text-ink-muted tabular-nums font-medium">
-                    {knownTotal
-                      ? `Progress: ${seriesProgress!.watchedEpisodes} / ${seriesProgress!.totalEpisodes} eps (${seriesProgress!.percentage}%)`
-                      : `${seriesProgress!.watchedEpisodes} episodes watched · total unconfirmed`}
-                  </span>
-                ) : titleData.currentEpisode != null && titleData.currentEpisode > 0 ? (
-                  <span className="text-xs text-ink-muted tabular-nums font-medium">
-                    Progress: S{titleData.season || 1} E{titleData.currentEpisode}
-                  </span>
-                ) : null)}
+              {!isMovie && dbProgress && (
+                <span className="text-xs text-ink-muted tabular-nums font-medium">
+                  {knownTotal
+                    ? `Progress: ${seriesProgress!.watchedEpisodes} / ${seriesProgress!.totalEpisodes} eps (${seriesProgress!.percentage}%)`
+                    : `${seriesProgress!.watchedEpisodes} episodes watched · total unconfirmed`}
+                </span>
+              )}
             </div>
 
             <div className="text-xs text-ink-muted">
@@ -732,9 +592,7 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
             seasons={titleData.seasons || []}
             initialWatchedMap={dbProgress?.watchedMap}
             userCurrentSeason={selectedSeason}
-            userCurrentEpisode={
-              seriesProgress?.nextUp?.episodeNumber ?? titleData.currentEpisode ?? titleData.episode
-            }
+            userCurrentEpisode={seriesProgress?.nextUp?.episodeNumber}
             titleExternalSource={titleData.externalSource}
             titleExternalId={titleData.externalId}
             titleName={titleData.title}

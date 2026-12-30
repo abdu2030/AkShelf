@@ -61,7 +61,7 @@ describe("Status Transitions Baseline Suite (Day 43)", () => {
     vi.clearAllMocks();
   });
 
-  describe("Validation & Unauthenticated Guarantees", () => {
+  describe("Validation", () => {
     it("rejects invalid status enum strings", async () => {
       const result = await updateTitleStatusAction({
         titleExternalSource: "tmdb",
@@ -84,22 +84,6 @@ describe("Status Transitions Baseline Suite (Day 43)", () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain("titleExternalId is required");
-    });
-
-    it("succeeds with simulated demo result when unauthenticated", async () => {
-      mockAuth.mockResolvedValueOnce(null);
-
-      const result = await updateTitleStatusAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "550",
-        status: "WATCHING",
-        titleName: "Fight Club",
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.isDemo).toBe(true);
-      expect(result.status).toBe("WATCHING");
-      expect(prisma.$transaction).not.toHaveBeenCalled();
     });
   });
 

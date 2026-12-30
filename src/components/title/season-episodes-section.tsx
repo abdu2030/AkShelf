@@ -360,7 +360,7 @@ export function SeasonEpisodesSection({
           });
         });
     } else {
-      // In demo/mock client mode
+      // No title to save to, as in a component preview
       const toastMsg = nextWatchedState
         ? `Watched S${seasonNum} E${epNumber}.`
         : `Unmarked S${seasonNum} E${epNumber}.`;

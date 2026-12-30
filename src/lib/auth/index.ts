@@ -1,14 +1,19 @@
 import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { prisma } from "@/lib/db";
+import { withDbRetry } from "@/lib/db/retry";
 import { loginSchema } from "@/lib/validation/auth";
 import { verifyOwnerCredentials } from "@/lib/auth/password";
-import { LOGIN_THROTTLED_CODE } from "@/lib/auth/errors";
+import { LOGIN_THROTTLED_CODE, LOGIN_UNAVAILABLE_CODE } from "@/lib/auth/errors";
 import { getClientAddress, loginThrottle } from "@/lib/security/login-throttle";
 import { safeLogger } from "@/lib/security/sanitizer";
 
 class LoginThrottledError extends CredentialsSignin {
   code = LOGIN_THROTTLED_CODE;
+}
+
+class LoginUnavailableError extends CredentialsSignin {
+  code = LOGIN_UNAVAILABLE_CODE;
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -45,33 +50,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         const ownerEmail = process.env.OWNER_EMAIL || "owner@akshelf.local";
 
-        // Get or create the owner in PostgreSQL database with resilient fallback
-        let userRecord: { id: string; email: string; name: string | null; image?: string | null } =
-          {
-            id: "owner-fallback-id",
-            email: ownerEmail,
-            name: "AkShelf Owner",
-            image: null,
-          };
-
+        // Get or create the owner. A session needs the real record: one made up during an outage
+        // would stay signed in afterwards with an empty shelf and fail to save anything.
         try {
-          const user = await prisma.user.upsert({
-            where: { email: ownerEmail },
-            update: {},
-            create: {
-              email: ownerEmail,
-              name: "AkShelf Owner",
-            },
-          });
-          userRecord = user;
-        } catch (dbError) {
-          safeLogger.warn(
-            "[Auth] Database unavailable during auth, using local owner session:",
-            dbError,
+          return await withDbRetry(
+            () =>
+              prisma.user.upsert({
+                where: { email: ownerEmail },
+                update: {},
+                create: {
+                  email: ownerEmail,
+                  name: "AkShelf Owner",
+                },
+              }),
+            { label: "authorize:owner" },
           );
+        } catch (dbError) {
+          safeLogger.error("[Auth] Database unavailable during sign in:", dbError);
+          throw new LoginUnavailableError();
         }
-
-        return userRecord;
       },
     }),
   ],

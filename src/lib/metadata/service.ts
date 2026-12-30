@@ -15,7 +15,6 @@ import {
   NormalizedEpisode,
   NormalizedSeason,
 } from "./types";
-import { demoTitles } from "@/lib/data/demo-titles";
 
 export interface MetadataServiceConfig {
   tmdbClient?: TmdbClient;
@@ -261,33 +260,8 @@ export class MetadataService {
     return this.cache.getOrSet(
       cacheKey,
       async () => {
-        try {
-          const raw = await this.tmdb.getTvSeason(numericId, seasonNumber);
-          return tmdbSeasonToNormalizedSeason(raw);
-        } catch (error) {
-          // Check local demo titles for offline fallback
-          const demo = demoTitles.find(
-            (t) => t.externalSource === "tmdb" && t.externalId === String(numericId),
-          );
-          if (demo && demo.seasons) {
-            const demoSeason = demo.seasons.find((s) => s.seasonNumber === seasonNumber);
-            if (demoSeason) {
-              return {
-                seasonNumber: demoSeason.seasonNumber,
-                name: demoSeason.name,
-                episodeCount: demoSeason.episodeCount,
-                episodes: demoSeason.episodes.map((ep) => ({
-                  externalId: `${demo.externalId}-s${demoSeason.seasonNumber}-e${ep.episodeNumber}`,
-                  episodeNumber: ep.episodeNumber,
-                  seasonNumber: demoSeason.seasonNumber,
-                  name: ep.name,
-                  runtime: ep.runtime ?? null,
-                })),
-              };
-            }
-          }
-          throw error;
-        }
+        const raw = await this.tmdb.getTvSeason(numericId, seasonNumber);
+        return tmdbSeasonToNormalizedSeason(raw);
       },
       DETAILS_CACHE_TTL,
     );
@@ -319,27 +293,6 @@ export class MetadataService {
           };
         } catch (error) {
           console.error("[MetadataService] getAnimeSeason failed:", error);
-          // Check local demo titles for offline fallback
-          const demo = demoTitles.find(
-            (t) => t.externalSource === "anilist" && t.externalId === String(numericId),
-          );
-          if (demo && demo.seasons) {
-            const demoSeason = demo.seasons.find((s) => s.seasonNumber === seasonNumber);
-            if (demoSeason) {
-              return {
-                seasonNumber: demoSeason.seasonNumber,
-                name: demoSeason.name,
-                episodeCount: demoSeason.episodeCount,
-                episodes: demoSeason.episodes.map((ep) => ({
-                  externalId: `${demo.externalId}-ep-${ep.episodeNumber}`,
-                  episodeNumber: ep.episodeNumber,
-                  seasonNumber: demoSeason.seasonNumber,
-                  name: ep.name,
-                  runtime: ep.runtime ?? null,
-                })),
-              };
-            }
-          }
           throw error;
         }
       },

@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { Check, CheckCheck, Clapperboard, RotateCcw, Calendar, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { Button } from "@/components/ui/button";
-import { Toast } from "@/components/ui/toast";
+import { Toast, useToast } from "@/components/ui/toast";
 import { WatchStatusType } from "@/components/ui/status-badge";
 import { MediaType } from "@/components/title/media-card";
 import { updateTitleStatusAction } from "@/actions/tracking";
@@ -147,13 +147,13 @@ export function MovieWatchSection({
           },
         });
       }
-    } catch {
+    } catch (err) {
       setStatus(prevStatus);
       setLocalWatchedAt(prevWatchedAt);
       onStatusChange?.(prevStatus);
       setActiveToast({
         type: "error",
-        message: "Network error while updating watch status",
+        message: (err instanceof Error && err.message) || "Failed to update watch status",
       });
     } finally {
       setIsPending(false);
@@ -359,6 +359,7 @@ export function MovieQuickCheckButton({
   }
 
   const isWatched = status === "WATCHED";
+  const { showToast } = useToast();
 
   const handleToggle = async () => {
     const prevStatus = status;
@@ -384,12 +385,15 @@ export function MovieQuickCheckButton({
       });
 
       if (!result.success) {
-        setStatus(prevStatus);
-        onStatusChange?.(prevStatus);
+        throw new Error(result.error);
       }
-    } catch {
+    } catch (err) {
       setStatus(prevStatus);
       onStatusChange?.(prevStatus);
+      showToast({
+        type: "error",
+        message: (err instanceof Error && err.message) || "Failed to update watch status",
+      });
     } finally {
       setIsPending(false);
     }

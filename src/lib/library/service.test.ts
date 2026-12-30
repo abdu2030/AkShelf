@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getLibraryItems } from "./service";
 import { prisma } from "@/lib/db";
 import { metadataService } from "@/lib/metadata/service";
-import { demoLibraryItems } from "@/lib/data/demo-titles";
 
 vi.mock("@/lib/metadata/service", () => ({
   metadataService: { getTitleSeasons: vi.fn(), getTitleDetails: vi.fn() },
@@ -23,9 +22,8 @@ describe("Library Service (getLibraryItems)", () => {
     ]);
   });
 
-  it("returns demo titles when userId is not provided", async () => {
-    const items = await getLibraryItems();
-    expect(items).toEqual(demoLibraryItems);
+  it("returns nothing without a userId", async () => {
+    expect(await getLibraryItems()).toEqual([]);
     expect(prisma.userTitle.findMany).not.toHaveBeenCalled();
   });
 
@@ -130,11 +128,10 @@ describe("Library Service (getLibraryItems)", () => {
     });
   });
 
-  it("safely falls back to demo titles if database query fails", async () => {
-    vi.mocked(prisma.userTitle.findMany).mockRejectedValueOnce(new Error("DB connection timeout"));
+  it("throws when the database cannot be read, so an outage is not shown as a shelf", async () => {
+    vi.mocked(prisma.userTitle.findMany).mockRejectedValueOnce(new Error("Query failed"));
 
-    const items = await getLibraryItems({ userId: "user-123" });
-    expect(items).toEqual(demoLibraryItems);
+    await expect(getLibraryItems({ userId: "user-123" })).rejects.toThrow("Query failed");
   });
 
   it("returns empty array if authenticated user has no library entries", async () => {

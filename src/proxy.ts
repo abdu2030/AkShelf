@@ -1,9 +1,11 @@
 import { auth } from "@/lib/auth";
+import { SIGNED_OUT_MESSAGE } from "@/lib/auth/errors";
 import { buildContentPolicy } from "@/lib/security/content-policy";
 import { NextResponse } from "next/server";
 
 export function handleProxy(req: {
   auth?: unknown;
+  method: string;
   headers: Headers;
   nextUrl: { pathname: string; search: string; origin: string };
 }) {
@@ -12,6 +14,15 @@ export function handleProxy(req: {
   const isLoginPage = pathname === "/login" || pathname.startsWith("/login/");
 
   if (!isLoginPage && !isLoggedIn) {
+    // A change sent by a page that was open when the session ended. A redirect would send the
+    // change on to /login. Next.js shows this text only if the type is exactly "text/plain".
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      return new NextResponse(SIGNED_OUT_MESSAGE, {
+        status: 401,
+        headers: { "Content-Type": "text/plain" },
+      });
+    }
+
     const loginUrl = new URL("/login", req.nextUrl.origin);
     loginUrl.searchParams.set("callbackUrl", `${pathname}${search}`);
     return NextResponse.redirect(loginUrl);

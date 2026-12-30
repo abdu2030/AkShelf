@@ -48,43 +48,64 @@ describe("GET /api/search", () => {
     expect(data).toEqual({ onShelf: [], results: [] });
   });
 
-  it("finds matching titles on user shelf and queries external metadata", async () => {
+  it("shows only catalog results, none marked as tracked, when the shelf is empty", async () => {
     vi.spyOn(metadataService, "search").mockResolvedValue([
       {
-        id: "tmdb:99999",
+        id: "tmdb:27205",
         externalSource: "tmdb",
-        externalId: "99999",
+        externalId: "27205",
         type: "MOVIE",
-        title: "Inception 2: The Return",
-        overview: "Dreaming again.",
-        year: 2026,
+        title: "Inception",
+        overview: "A thief who steals secrets through dreams.",
+        year: 2010,
         posterUrl: "https://image.tmdb.org/t/p/w500/test.jpg",
         genres: ["Action"],
       },
     ]);
 
-    const req = new NextRequest("http://localhost:3000/api/search?q=Inception");
-    const response = await GET(req);
+    const response = await GET(new NextRequest("http://localhost:3000/api/search?q=Inception"));
     const data = await response.json();
 
-    // Inception should be found in local shelf
-    expect(data.onShelf.length).toBeGreaterThan(0);
-    expect(data.onShelf[0].title).toBe("Inception");
-    expect(data.onShelf[0].isOnShelf).toBe(true);
-    expect(data.onShelf[0].status).toBe("WATCHED");
-
-    // External results returned from provider
-    expect(data.results.length).toBe(1);
-    expect(data.results[0].title).toBe("Inception 2: The Return");
+    expect(data.onShelf).toEqual([]);
+    expect(data.results).toHaveLength(1);
+    expect(data.results[0]).toMatchObject({ isOnShelf: false, status: null, rating: null });
   });
 
-  it("filters search results by media type when provided", async () => {
-    const req = new NextRequest("http://localhost:3000/api/search?q=Titan&type=ANIME");
-    const response = await GET(req);
+  it("reports a failure instead of offering tracked titles as new when the shelf cannot be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const search = vi.spyOn(metadataService, "search").mockClear();
+    vi.mocked(prisma.userTitle.findMany).mockRejectedValue(new Error("DB down"));
+
+    const response = await GET(new NextRequest("http://localhost:3000/api/search?q=Inception"));
+
+    expect(response.status).toBe(503);
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it("applies the media type filter to titles on the shelf", async () => {
+    vi.spyOn(metadataService, "search").mockResolvedValue([]);
+    vi.mocked(prisma.userTitle.findMany).mockResolvedValue(
+      (["ANIME", "MOVIE"] as const).map((type, i) => ({
+        status: "WATCHED",
+        rating: null,
+        title: {
+          id: `title-${i}`,
+          externalSource: "tmdb",
+          externalId: `${i}`,
+          type,
+          title: `Titan ${type}`,
+          genres: [],
+          seasons: [],
+        },
+      })) as unknown as never,
+    );
+
+    const response = await GET(
+      new NextRequest("http://localhost:3000/api/search?q=Titan&type=ANIME"),
+    );
     const data = await response.json();
 
-    // All returned onShelf items should have type ANIME
-    expect(data.onShelf.every((item: { type: string }) => item.type === "ANIME")).toBe(true);
+    expect(data.onShelf.map((item: { title: string }) => item.title)).toEqual(["Titan ANIME"]);
   });
 
   it("finds matching titles from PostgreSQL when user is authenticated", async () => {

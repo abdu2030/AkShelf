@@ -66,30 +66,24 @@ export function HistoryList({ initialItems, initialHasMore, className }: History
     }
   };
 
-  const handleFilterChange = (filter: MediaTypeFilter) => {
+  const loadHistory = (filter: MediaTypeFilter, offset: number) => {
+    const previousFilter = activeFilter;
     setActiveFilter(filter);
     startTransition(async () => {
-      const result = await fetchMoreHistoryAction({
-        typeFilter: filter,
-        limit: 50,
-        offset: 0,
-      });
-      setItems(result.items);
-      setHasMore(result.hasMore);
+      try {
+        const result = await fetchMoreHistoryAction({ typeFilter: filter, limit: 50, offset });
+        setItems((prev) => (offset === 0 ? result.items : [...prev, ...result.items]));
+        setHasMore(result.hasMore);
+      } catch {
+        setActiveFilter(previousFilter);
+        showToast({ type: "error", message: "Could not load your history. Try again." });
+      }
     });
   };
 
-  const handleLoadMore = () => {
-    startTransition(async () => {
-      const result = await fetchMoreHistoryAction({
-        typeFilter: activeFilter,
-        limit: 50,
-        offset: items.length,
-      });
-      setItems((prev) => [...prev, ...result.items]);
-      setHasMore(result.hasMore);
-    });
-  };
+  const handleFilterChange = (filter: MediaTypeFilter) => loadHistory(filter, 0);
+
+  const handleLoadMore = () => loadHistory(activeFilter, items.length);
 
   const dayGroups = groupHistoryByDay(items);
 

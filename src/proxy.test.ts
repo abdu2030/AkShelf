@@ -7,9 +7,13 @@ import { config, handleProxy } from "./proxy";
 const origin = "http://localhost:3000";
 const owner = { user: { id: "user-1", email: "owner@akshelf.local" } };
 
-function visit(pathname: string, { auth = null as unknown, search = "", headers = {} } = {}) {
+function visit(
+  pathname: string,
+  { auth = null as unknown, method = "GET", search = "", headers = {} } = {},
+) {
   return handleProxy({
     auth,
+    method,
     headers: new Headers(headers),
     nextUrl: { pathname, search, origin },
   });
@@ -51,6 +55,18 @@ describe("Route protection in the proxy", () => {
     expect(visit("/search", { search: "?q=oppenheimer&type=MOVIE" }).headers.get("location")).toBe(
       `${origin}/login?callbackUrl=%2Fsearch%3Fq%3Doppenheimer%26type%3DMOVIE`,
     );
+  });
+
+  it("refuses a change without a session with a message the page can show", async () => {
+    const response = visit("/title/tmdb-550", { method: "POST" });
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("content-type")).toBe("text/plain");
+    expect(response.headers.get("location")).toBeNull();
+    expect(await response.text()).toBe("You are signed out. Sign in to save your changes.");
+
+    expect(visit("/login", { method: "POST" }).status).toBe(200);
+    expect(visit("/title/tmdb-550", { method: "POST", auth: owner }).status).toBe(200);
   });
 
   it("protects addresses that have no page yet", () => {

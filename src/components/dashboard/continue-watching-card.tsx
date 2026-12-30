@@ -33,7 +33,7 @@ export function ContinueWatchingCard({ item, className }: ContinueWatchingCardPr
   const nextUp = totalEpisodes > 0 ? rawNextUp : null;
 
   // Prefer direct database record route if available (e.g. "db-cuid..."), else fallback to provider slug
-  const isDbId = Boolean(id && !id.startsWith("demo-") && !id.startsWith("cw-"));
+  const isDbId = Boolean(id && !id.startsWith("cw-"));
   const targetId = isDbId
     ? id.startsWith("db-")
       ? id

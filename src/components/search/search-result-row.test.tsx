@@ -6,7 +6,7 @@ import { SearchResultItem } from "@/app/api/search/route";
 
 describe("SearchResultRow Component", () => {
   const trackedMovie: SearchResultItem = {
-    id: "demo-tmdb-27205",
+    id: "tmdb:27205",
     externalSource: "tmdb",
     externalId: "27205",
     type: "MOVIE",
@@ -77,7 +77,7 @@ describe("SearchResultRow Component", () => {
 
   it("renders watching progress detail for in-progress series", () => {
     const watchingSeries: SearchResultItem = {
-      id: "demo-tmdb-66732",
+      id: "tmdb:66732",
       externalSource: "tmdb",
       externalId: "66732",
       type: "TV",

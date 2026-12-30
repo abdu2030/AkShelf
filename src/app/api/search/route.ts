@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { metadataService } from "@/lib/metadata";
-import { demoTitles } from "@/lib/data/demo-titles";
 import { MediaType } from "@/lib/metadata/types";
 import { WatchStatusType } from "@/components/ui/status-badge";
 import { auth } from "@/lib/auth";
@@ -163,51 +162,9 @@ export async function GET(request: NextRequest) {
         }
       }
     } catch (dbError) {
-      console.error("[API Search Route] Database query failed, falling back to demo:", dbError);
-    }
-  }
-
-  // Fallback to demoTitles if the user has nothing on their shelf yet
-  if (shelfMatches.length === 0 && shelfLookup.size === 0) {
-    for (const title of demoTitles) {
-      const key = `${title.externalSource}:${title.externalId}`;
-      shelfLookup.set(key, {
-        status: title.status,
-        rating: title.rating ?? null,
-        season: title.season || null,
-        episode: title.episode || null,
-        currentEpisode: title.currentEpisode || null,
-      });
-
-      if (type !== "ALL" && title.type !== type) continue;
-
-      const matchesTitle = title.title.toLowerCase().includes(queryLower);
-      const matchesOverview = title.overview?.toLowerCase().includes(queryLower);
-      const matchesGenre = title.genres.some((g) => g.toLowerCase().includes(queryLower));
-
-      if (matchesTitle || matchesOverview || matchesGenre) {
-        shelfMatches.push({
-          id: `demo-${title.externalSource}-${title.externalId}`,
-          externalSource: title.externalSource,
-          externalId: title.externalId,
-          type: title.type,
-          title: title.title,
-          overview: title.overview,
-          year: title.year,
-          posterUrl: title.posterUrl,
-          backdropUrl: title.backdropUrl,
-          genres: title.genres,
-          voteAverage: null,
-          totalEpisodes: title.totalEpisodes,
-          totalSeasons: title.seasons?.length || null,
-          isOnShelf: true,
-          status: title.status,
-          rating: title.rating,
-          season: title.season,
-          episode: title.episode,
-          currentEpisode: title.currentEpisode,
-        });
-      }
+      // Without the shelf, titles already tracked would be offered as new ones.
+      console.error("[API Search Route] Database query failed:", dbError);
+      return NextResponse.json({ error: "Search is unavailable" }, { status: 503 });
     }
   }
 

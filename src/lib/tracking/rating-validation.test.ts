@@ -123,21 +123,6 @@ describe("Rating Validation & Persistence Baseline Suite (Day 43)", () => {
       mockAuth.mockResolvedValue({ user: mockUser });
     });
 
-    it("simulates rating successfully in demo/unauthenticated mode", async () => {
-      mockAuth.mockResolvedValueOnce(null);
-
-      const result = await updateTitleRatingAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "27205",
-        rating: 9,
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.isDemo).toBe(true);
-      expect(result.rating).toBe(9);
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
-
     it("defaults status to WATCHED when rating an untracked title", async () => {
       let upsertCreateData: unknown = null;
       let historyData: unknown = null;

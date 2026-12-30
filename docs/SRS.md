@@ -21,16 +21,16 @@ Version 2.0 keeps that promise and adds four things: knowing **what is out next*
 
 ### 1.3 Definitions
 
-| Term      | Meaning                                                                     |
-| :-------- | :-------------------------------------------------------------------------- |
-| Owner     | The only user. Every tracked record belongs to this account.                |
-| Shelf     | All titles the owner tracks, in any status.                                 |
-| Title     | A movie, TV show or anime, identified by provider and provider id.          |
-| Status    | `WATCHED`, `WATCHING`, `PLAN_TO_WATCH`, `ON_HOLD` or `DROPPED`.             |
-| Provider  | TMDB (movies and TV) or AniList (anime).                                    |
-| Data API  | Supabase's public REST and GraphQL endpoint. AkShelf does not use it.       |
-| RLS       | PostgreSQL row level security.                                              |
-| Demo data | Built-in sample titles that the app shows when it has no database or shelf. |
+| Term      | Meaning                                                               |
+| :-------- | :-------------------------------------------------------------------- |
+| Owner     | The only user. Every tracked record belongs to this account.          |
+| Shelf     | All titles the owner tracks, in any status.                           |
+| Title     | A movie, TV show or anime, identified by provider and provider id.    |
+| Status    | `WATCHED`, `WATCHING`, `PLAN_TO_WATCH`, `ON_HOLD` or `DROPPED`.       |
+| Provider  | TMDB (movies and TV) or AniList (anime).                              |
+| Data API  | Supabase's public REST and GraphQL endpoint. AkShelf does not use it. |
+| RLS       | PostgreSQL row level security.                                        |
+| Demo data | Sample titles for development. The app itself never shows them.       |
 
 ### 1.4 How requirements are written
 
@@ -206,22 +206,22 @@ Supabase serves every table in the `public` schema over its Data API. Prisma cre
 
 ### 5.2 Everything else
 
-| Id     | Requirement                                                                                              | State      |
-| :----- | :------------------------------------------------------------------------------------------------------- | :--------- |
-| SEC-03 | At most 5 failed sign-ins per client in 15 minutes, on every sign-in endpoint.                           | Done       |
-| SEC-04 | Search, export, restore and backup checks require a session.                                             | Done       |
-| SEC-05 | Public responses never contain database errors, paths or secrets.                                        | Done       |
-| SEC-06 | CSV exports cannot run formulas in a spreadsheet.                                                        | Done       |
-| SEC-07 | The production content policy allows no `eval` and no third-party connections.                           | Done       |
-| SEC-08 | Sign-in throttling is shared by all server instances. Today each instance counts for itself.             | Week 2     |
-| SEC-09 | Changing the password signs out every other device. Today an old session stays valid for up to 30 days.  | Week 2     |
-| SEC-10 | Optional two-factor sign-in with an authenticator app, plus ten single-use recovery codes.               | Week 2     |
-| SEC-11 | Settings lists active sessions, with sign-out for each, and a log of security events.                    | Week 2     |
-| SEC-12 | Scripts run only with a per-request nonce, which removes `unsafe-inline`.                                | Done       |
-| SEC-13 | Tracking actions reject requests without a session. Today some fall back to demo mode and write nothing. | Week 1     |
-| SEC-14 | No known high or critical advisory in installed packages. Seven remain in Prisma and Vitest tooling.     | Week 1     |
-| SEC-15 | Two-factor secrets and backups are encrypted with a key that is not in the database.                     | Weeks 2, 7 |
-| SEC-16 | Scheduled job endpoints require a secret and compare it in constant time.                                | Week 4     |
+| Id     | Requirement                                                                                             | State      |
+| :----- | :------------------------------------------------------------------------------------------------------ | :--------- |
+| SEC-03 | At most 5 failed sign-ins per client in 15 minutes, on every sign-in endpoint.                          | Done       |
+| SEC-04 | Search, export, restore and backup checks require a session.                                            | Done       |
+| SEC-05 | Public responses never contain database errors, paths or secrets.                                       | Done       |
+| SEC-06 | CSV exports cannot run formulas in a spreadsheet.                                                       | Done       |
+| SEC-07 | The production content policy allows no `eval` and no third-party connections.                          | Done       |
+| SEC-08 | Sign-in throttling is shared by all server instances. Today each instance counts for itself.            | Week 2     |
+| SEC-09 | Changing the password signs out every other device. Today an old session stays valid for up to 30 days. | Week 2     |
+| SEC-10 | Optional two-factor sign-in with an authenticator app, plus ten single-use recovery codes.              | Week 2     |
+| SEC-11 | Settings lists active sessions, with sign-out for each, and a log of security events.                   | Week 2     |
+| SEC-12 | Scripts run only with a per-request nonce, which removes `unsafe-inline`.                               | Done       |
+| SEC-13 | Tracking actions reject requests without a session, and the app never shows demo data as the owner's.   | Done       |
+| SEC-14 | No known high or critical advisory in installed packages. Seven remain in Prisma and Vitest tooling.    | Week 1     |
+| SEC-15 | Two-factor secrets and backups are encrypted with a key that is not in the database.                    | Weeks 2, 7 |
+| SEC-16 | Scheduled job endpoints require a secret and compare it in constant time.                               | Week 4     |
 
 ---
 
@@ -323,4 +323,4 @@ The plan uses the default in each row until you say otherwise.
 | Which import source matters most?                     | Letterboxd, then IMDb, then MyAnimeList                          |
 | Which region for "Where to watch"?                    | Asked once in Settings. The section stays hidden until it is set |
 | Are push notifications worth it?                      | Yes, but they are the first thing cut if week 8 runs late        |
-| Keep the demo titles for visitors without a database? | Only in development. Week 1 removes them from production         |
+| Keep the demo titles for visitors without a database? | No. They exist only in the development seed (`npm run db:seed`)  |

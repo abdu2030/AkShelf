@@ -49,6 +49,7 @@ vi.mock("@/lib/db", () => {
       deleteMany: vi.fn(),
     },
     userTitle: {
+      findMany: vi.fn().mockResolvedValue([]),
       upsert: vi.fn(),
       findUnique: vi.fn(),
       updateMany: vi.fn(),
@@ -133,13 +134,10 @@ describe("Core MVP End-to-End Workflow Verification", () => {
       const searchData = await searchRes.json();
 
       expect(searchRes.status).toBe(200);
-      expect(searchData.onShelf.length + searchData.results.length).toBeGreaterThan(0);
-
-      // Verify that if it is on shelf (from demo dataset), it displays status and rating badge
-      if (searchData.onShelf.length > 0) {
-        expect(searchData.onShelf[0].isOnShelf).toBe(true);
-        expect(searchData.onShelf[0].title).toBe("Inception");
-      }
+      // The shelf is still empty, so the title is offered as a new one
+      expect(searchData.onShelf).toEqual([]);
+      expect(searchData.results).toHaveLength(1);
+      expect(searchData.results[0]).toMatchObject({ title: "Inception", isOnShelf: false });
 
       // -----------------------------------------------------------------------
       // Step 2: Track Status - Move to WATCHING

@@ -1159,7 +1159,7 @@ export const demoTitles: DemoTitleDefinition[] = [
 export const demoLibraryItems: MediaCardProps[] = demoTitles.map((item) => {
   const isMovie = item.type === "MOVIE";
   return {
-    id: `demo-${item.externalSource}-${item.externalId}`,
+    id: `${item.externalSource}-${item.externalId}`,
     title: item.title,
     mediaType: item.type,
     year: item.year,
