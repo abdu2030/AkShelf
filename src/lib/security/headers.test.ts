@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import nextConfig from "../../../next.config";
+import { buildContentPolicy } from "./content-policy";
 
 describe("Production Security Headers (next.config.ts)", () => {
   it("configures security headers for all routes (/:path*)", async () => {
@@ -18,17 +19,13 @@ describe("Production Security Headers (next.config.ts)", () => {
       headersMap.set(h.key, h.value);
     }
 
-    // 1. Content Security Policy (CSP)
-    const csp = headersMap.get("Content-Security-Policy");
-    expect(csp).toBeDefined();
-    expect(csp).toContain("default-src 'self'");
-    expect(csp).toContain("https://image.tmdb.org");
-    expect(csp).toContain("https://s4.anilist.co");
-    expect(csp).toContain("frame-ancestors 'none'");
-    expect(csp).toContain("upgrade-insecure-requests");
-    expect(csp).toContain("object-src 'none'");
-    expect(csp).toContain("connect-src 'self';");
-    expect(csp).not.toContain("unsafe-eval");
+    // 1. Content Security Policy: pages get theirs from src/proxy.ts. A second one here would
+    //    block their scripts, because browsers enforce every policy they receive.
+    expect(headersMap.has("Content-Security-Policy")).toBe(false);
+    const apiConfig = headerConfigs.find((c) => c.source.includes("api/"));
+    expect(apiConfig!.headers).toEqual([
+      { key: "Content-Security-Policy", value: buildContentPolicy() },
+    ]);
     expect(headersMap.get("Cross-Origin-Opener-Policy")).toBe("same-origin");
 
     // 2. Strict Transport Security (HSTS)
@@ -49,5 +46,31 @@ describe("Production Security Headers (next.config.ts)", () => {
     expect(permPolicy).toContain("camera=()");
     expect(permPolicy).toContain("microphone=()");
     expect(permPolicy).toContain("geolocation=()");
+  });
+});
+
+describe("Content Security Policy", () => {
+  const directive = (policy: string, name: string) =>
+    policy.split("; ").find((part) => part.startsWith(`${name} `));
+
+  it("runs only scripts that carry the nonce", () => {
+    expect(directive(buildContentPolicy("abc"), "script-src")).toBe(
+      "script-src 'self' 'nonce-abc' 'strict-dynamic'",
+    );
+  });
+
+  it("allows no inline scripts without a nonce", () => {
+    expect(directive(buildContentPolicy(), "script-src")).toBe("script-src 'self'");
+  });
+
+  it("keeps everything else on this origin, apart from posters", () => {
+    const policy = buildContentPolicy("abc");
+    expect(directive(policy, "default-src")).toBe("default-src 'self'");
+    expect(directive(policy, "connect-src")).toBe("connect-src 'self'");
+    expect(directive(policy, "object-src")).toBe("object-src 'none'");
+    expect(directive(policy, "frame-ancestors")).toBe("frame-ancestors 'none'");
+    expect(directive(policy, "img-src")).toContain("https://image.tmdb.org");
+    expect(directive(policy, "img-src")).toContain("https://s4.anilist.co");
+    expect(policy).toContain("upgrade-insecure-requests");
   });
 });

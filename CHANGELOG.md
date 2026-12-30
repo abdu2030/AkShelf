@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/api/search` and backup verification require a session. `/api/health` no longer returns database error details.
 - A changed password now also replaces the environment password when `OWNER_EMAIL` contains capital letters. Unknown emails take as long to reject as wrong passwords.
 - CSV exports neutralise cells that spreadsheets would run as formulas.
-- The production Content Security Policy no longer allows `unsafe-eval` or any third-party connection.
+- The Content Security Policy runs only scripts that carry a nonce, which is new for every request. Injected inline scripts, event handlers and `javascript:` links no longer run. `unsafe-eval` and third-party connections are gone in production.
+- Every address except `/login` needs a session by default, so a new page cannot be public by accident.
 - Dependency updates without breaking changes: `npm audit` findings down from 20 to 7, all in development tooling that needs a major upgrade.
 
 ### Added
@@ -29,7 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Floating navigation rail and mobile dock, new sign-in screen, and settings grouped in panels.
 - Library filters and sorting live in the URL, so they can be bookmarked and survive the back button.
-- Route protection moved from `src/middleware.ts` to `src/proxy.ts`, the name Next.js 16 expects, and now runs on Node.js. A test fails when a new page is not behind sign-in.
+- Route protection moved from `src/middleware.ts` to `src/proxy.ts`, the name Next.js 16 expects, and now runs on Node.js.
+- Pages render on demand, because a nonce cannot be added to pages built in advance.
 
 ### Fixed
 
