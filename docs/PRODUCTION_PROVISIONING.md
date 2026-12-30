@@ -59,8 +59,11 @@ Add the following keys to your Vercel Project Settings (or production `.env` fil
 Apply the Prisma schema to your remote database using the direct session connection:
 
 ```bash
-npm run db:migrate
+npm run db:deploy
+npm run deploy:check
 ```
+
+`deploy:check` fails when any table is missing row level security. If the database was created with `prisma db push`, follow [Closing the Supabase Data API](DEPLOYMENT_GUIDE.md#closing-the-supabase-data-api) first.
 
 ---
 
