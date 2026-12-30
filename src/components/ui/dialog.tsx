@@ -119,7 +119,10 @@ export function DialogContent({
   useEffect(() => {
     if (!isOpen) return;
 
-    const triggerEl = triggerRef.current;
+    // A dialog opened from code has no trigger: return to whatever had focus before it opened
+    const triggerEl =
+      triggerRef.current ??
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null);
 
     // Lock body scroll
     const originalOverflow = document.body.style.overflow;
@@ -187,10 +190,7 @@ export function DialogContent({
       }}
     >
       {/* Dimmed glass backdrop */}
-      <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-md animate-in fade-in-0 duration-200"
-        aria-hidden="true"
-      />
+      <div className="dialog-scrim fixed inset-0 bg-black/60 backdrop-blur-md" aria-hidden="true" />
 
       {/* Dialog Window */}
       <div
@@ -201,8 +201,8 @@ export function DialogContent({
         aria-describedby={descriptionId}
         tabIndex={-1}
         className={cn(
-          "relative z-10 w-full max-w-lg rounded-2xl glass-3 p-6 shadow-2xl",
-          "border border-divider backdrop-blur-2xl animate-in fade-in-0 zoom-in-95 duration-200",
+          "dialog-panel relative z-10 w-full max-w-lg rounded-2xl glass-3 p-6 shadow-2xl",
+          "border border-divider",
           "focus:outline-none",
           className,
         )}

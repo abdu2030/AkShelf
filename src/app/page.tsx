@@ -62,14 +62,14 @@ export default async function HomePage() {
             {/* Recently Watched Section (Week 6 Day 37) */}
             {recentlyWatched.length > 0 && <RecentlyWatchedSection items={recentlyWatched} />}
 
-            <section aria-label="Shelf summary statistics" className="space-y-4">
+            <section aria-label="Shelf summary statistics" className="scroll-reveal space-y-4">
               <p className="eyebrow">04 / Shelf at a glance</p>
               <StatsBand stats={stats} />
             </section>
             <AnalyticsStats analytics={analytics} />
 
             {/* Active Shelf Overview & Quick Navigation */}
-            <section aria-label="Shelf quick actions" className="space-y-4">
+            <section aria-label="Shelf quick actions" className="scroll-reveal space-y-4">
               <div className="border-t border-divider pt-6 space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">

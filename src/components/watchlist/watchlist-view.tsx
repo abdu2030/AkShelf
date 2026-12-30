@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { startTransition, useState } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import { MediaGrid } from "@/components/title/media-grid";
 import { MediaCardProps } from "@/components/title/media-card";
@@ -88,11 +88,7 @@ export function WatchlistView({ initialItems = [] }: WatchlistViewProps) {
           {/* Controls bar: Type filter chips & Sorting dropdown */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-3 md:p-4 glass-1 rounded-2xl border border-divider">
             {/* Type Filter Chips */}
-            <div
-              className="flex items-center gap-1.5 flex-wrap"
-              role="group"
-              aria-label="Filter watchlist by media type"
-            >
+            <div className="chip-row" role="group" aria-label="Filter watchlist by media type">
               {mediaTypeOptions.map((opt) => {
                 const isSelected = selectedType === opt.value;
                 const count = counts[opt.value];
@@ -102,7 +98,7 @@ export function WatchlistView({ initialItems = [] }: WatchlistViewProps) {
                   <button
                     key={opt.value}
                     type="button"
-                    onClick={() => setSelectedType(opt.value)}
+                    onClick={() => startTransition(() => setSelectedType(opt.value))}
                     aria-pressed={isSelected}
                     className={cn(
                       "inline-flex items-center gap-2 min-h-11 px-3.5 py-2 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer shrink-0",
@@ -131,16 +127,18 @@ export function WatchlistView({ initialItems = [] }: WatchlistViewProps) {
             <div className="shrink-0 flex items-center justify-end">
               <LibrarySort
                 sortField={sortField}
-                onSortFieldChange={setSortField}
+                onSortFieldChange={(field) => startTransition(() => setSortField(field))}
                 sortDirection={sortDirection}
-                onSortDirectionChange={setSortDirection}
+                onSortDirectionChange={(direction) =>
+                  startTransition(() => setSortDirection(direction))
+                }
               />
             </div>
           </div>
 
           {/* Grid or Filter Empty State */}
           {sortedItems.length > 0 ? (
-            <MediaGrid items={sortedItems} density="spacious" />
+            <MediaGrid items={sortedItems} density="spacious" animated />
           ) : (
             <div className="flex flex-col items-center justify-center p-12 text-center glass-1 rounded-[12px] border border-divider space-y-3">
               <Bookmark className="w-8 h-8 text-ink-muted" aria-hidden="true" />

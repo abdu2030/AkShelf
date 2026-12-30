@@ -1,6 +1,7 @@
 "use client";
 
-import React from "react";
+import React, { ViewTransition } from "react";
+import { posterTransitionName } from "@/lib/motion/poster-handoff";
 import { cn } from "@/lib/utils/cn";
 import { MediaCard, MediaCardProps, MediaCardSkeleton } from "./media-card";
 
@@ -15,7 +16,17 @@ export interface MediaGridProps extends React.HTMLAttributes<HTMLElement> {
   emptyState?: React.ReactNode;
   density?: GridDensity;
   as?: "div" | "section" | "ul";
+  /**
+   * Cards glide to their new place when items are filtered or sorted inside a React transition,
+   * and posters travel to the title page. Use it for one grid per page: names must be unique.
+   */
+  animated?: boolean;
 }
+
+/** Each moving card is a separate browser snapshot, so very long shelves switch instantly. */
+const MAX_ANIMATED_ITEMS = 80;
+/** Posters in the widest first row are loaded early: one of them is the largest paint. */
+const FIRST_ROW_ITEMS = 6;
 
 export interface MediaGridSkeletonProps extends React.HTMLAttributes<HTMLElement> {
   count?: number;
@@ -75,6 +86,7 @@ export function MediaGrid({
   density = "default",
   className,
   as: Component = "div",
+  animated = false,
   ...props
 }: MediaGridProps) {
   // If in loading state, render the skeleton grid
@@ -92,6 +104,7 @@ export function MediaGrid({
 
   const hasItems = Boolean(items && items.length > 0);
   const hasChildren = Boolean(children);
+  const movesCards = animated && Boolean(items && items.length <= MAX_ANIMATED_ITEMS);
 
   // If empty and emptyState is provided, render the empty state
   if (!hasItems && !hasChildren && emptyState) {
@@ -101,18 +114,37 @@ export function MediaGrid({
   return (
     <Component
       data-testid="media-grid"
-      className={cn("w-full", densityClasses[density], className)}
+      className={cn("w-full", animated && "stagger", densityClasses[density], className)}
       {...props}
     >
       {hasChildren
         ? children
-        : items?.map((item, index) =>
-            renderItem ? (
-              renderItem(item, index)
-            ) : (
-              <MediaCard key={item.id ?? `media-item-${index}`} {...item} />
-            ),
-          )}
+        : items?.map((item, index) => {
+            if (renderItem) return renderItem(item, index);
+
+            const key = item.id ?? `media-item-${index}`;
+            if (!animated) return <MediaCard key={key} {...item} />;
+
+            const card = (
+              <MediaCard
+                priority={index < FIRST_ROW_ITEMS}
+                {...item}
+                posterName={posterTransitionName(String(item.id))}
+              />
+            );
+            if (!movesCards) return <React.Fragment key={key}>{card}</React.Fragment>;
+            return (
+              <ViewTransition
+                key={key}
+                update="card-shift"
+                enter="card-in"
+                exit="card-out"
+                default="none"
+              >
+                {card}
+              </ViewTransition>
+            );
+          })}
     </Component>
   );
 }

@@ -19,7 +19,7 @@ test.describe("Cinematic archive responsive verification", () => {
     await page.goto("/search");
     const input = page.getByRole("searchbox", { name: "Search titles" });
     await input.fill("a title");
-    await expect(page.locator("main").getByRole("alert")).toContainText("Search is unavailable");
+    await expect(page.getByRole("main").getByRole("alert")).toContainText("Search is unavailable");
     await expect(input).toHaveValue("a title");
     await page.getByRole("button", { name: "Retry search" }).click();
     await expect(page.getByRole("heading", { name: "No matches found" })).toBeVisible();
@@ -32,7 +32,7 @@ test.describe("Cinematic archive responsive verification", () => {
       await page.addInitScript((value) => localStorage.setItem("akshelf-theme", value), theme);
       for (const route of ["/", "/library", "/search", "/watchlist", "/history", "/settings"]) {
         await page.goto(route);
-        await expect(page.locator("main h1")).toBeVisible();
+        await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
         if (route === "/library")
           await expect(page.getByTestId("library-header")).toBeVisible({ timeout: 60_000 });
         if (route === "/")

@@ -137,13 +137,13 @@ export function SearchResultRow({
               <span className="text-ink-muted uppercase text-[10px]">{item.externalSource}</span>
             </span>
 
-            {/* User Personal Rating (Gold Star + font-mono tabular-nums) */}
+            {/* User Personal Rating (Gold Star + tabular-nums) */}
             {item.rating != null ? (
               <>
                 <span className="text-ink-muted">•</span>
                 <span
                   data-testid="search-personal-rating"
-                  className="inline-flex items-center gap-1 font-semibold text-amber-400 font-mono tabular-nums"
+                  className="inline-flex items-center gap-1 font-semibold text-amber-400 tabular-nums"
                   title={`Your Rating: ${item.rating}/10`}
                 >
                   <Star
@@ -159,7 +159,7 @@ export function SearchResultRow({
                 <span className="text-ink-muted">•</span>
                 <span
                   data-testid="search-public-rating"
-                  className="inline-flex items-center gap-1 text-ink-soft font-mono tabular-nums"
+                  className="inline-flex items-center gap-1 text-ink-soft tabular-nums"
                   title={`Community Score: ${item.voteAverage.toFixed(1)}/10`}
                 >
                   <Star

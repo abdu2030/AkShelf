@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import { heroPosterClass } from "@/components/title/title-hero";
 import nextConfig from "../../../next.config";
 
 describe("Performance & Core Web Vitals Pass (Day 47)", () => {
@@ -152,9 +153,15 @@ describe("Performance & Core Web Vitals Pass (Day 47)", () => {
 
     it("ensures Title Detail loading skeleton preserves 2:3 poster frame aspect ratio", () => {
       const loadingPath = path.resolve(process.cwd(), "src/app/title/[id]/loading.tsx");
-      const content = fs.readFileSync(loadingPath, "utf-8");
+      const skeletonPath = path.resolve(
+        process.cwd(),
+        "src/components/title/title-hero-skeleton.tsx",
+      );
 
-      expect(content).toContain("aspect-[2/3]");
+      expect(fs.readFileSync(loadingPath, "utf-8")).toContain("<TitleHeroSkeleton />");
+      // The skeleton and the hero use the same frame, so the poster cannot shift on load.
+      expect(fs.readFileSync(skeletonPath, "utf-8")).toContain("className={heroPosterClass}");
+      expect(heroPosterClass).toContain("aspect-[2/3]");
     });
   });
 

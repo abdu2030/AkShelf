@@ -20,7 +20,7 @@ import {
   SortField,
   SortDirection,
 } from "@/components/library";
-import { useTheme } from "@/components/layout/theme-provider";
+import { useTheme } from "@/components/layout/theme";
 import { Search, Sparkles, Bookmark, Heart, SlidersHorizontal, Flame, Library } from "lucide-react";
 import { useState } from "react";
 import { demoLibraryItems } from "@/lib/data/demo-titles";
@@ -458,7 +458,7 @@ export default function DevComponentsGalleryPage() {
             <h2 className="text-lg font-bold font-display text-ink">
               10. Library View Header, Filter & Sort Controls (Spec 2, 3.1, 4.2 & 18.2)
             </h2>
-            <span className="text-xs font-mono text-accent">
+            <span className="text-xs tabular-nums text-accent">
               Active: {devFilterType} • {devFilterStatus} • {devSortField} ({devSortDirection})
             </span>
           </div>

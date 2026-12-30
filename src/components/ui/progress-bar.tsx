@@ -42,7 +42,7 @@ export function ProgressBar({
       {displayLabel && (
         <div className="flex items-center justify-between text-xs text-ink-muted font-medium">
           <span>{displayLabel}</span>
-          {showPercent && !label && <span className="font-mono">{percent}%</span>}
+          {showPercent && !label && <span className="tabular-nums">{percent}%</span>}
         </div>
       )}
 
@@ -60,7 +60,7 @@ export function ProgressBar({
       >
         {/* Animated fill */}
         <div
-          className="h-full rounded-full bg-status-watched-dot transition-all duration-300 ease-out"
+          className="progress-fill h-full rounded-full bg-status-watched-dot transition-[width] duration-300 ease-out"
           style={{ width: `${percent}%` }}
         />
       </div>

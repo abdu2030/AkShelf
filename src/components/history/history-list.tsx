@@ -97,11 +97,7 @@ export function HistoryList({ initialItems, initialHasMore, className }: History
     <div className={cn("space-y-6", className)}>
       {/* 1. Media Type Filter Chips & Clear Action */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div
-          className="flex flex-wrap items-center gap-2"
-          role="group"
-          aria-label="Filter history by media type"
-        >
+        <div className="chip-row" role="group" aria-label="Filter history by media type">
           <Chip
             selected={activeFilter === "ALL"}
             onClick={() => handleFilterChange("ALL")}
@@ -197,7 +193,7 @@ export function HistoryList({ initialItems, initialHasMore, className }: History
                 {/* Sticky Day Heading */}
                 <div className="px-4 py-2.5 bg-surface/80 backdrop-blur-md text-[11px] font-bold uppercase tracking-wider text-accent border-b border-divider sticky top-0 z-10 flex items-center justify-between">
                   <span>{group.dayLabel}</span>
-                  <span className="text-[10px] text-ink-muted font-mono font-medium">
+                  <span className="text-[10px] text-ink-muted tabular-nums font-medium">
                     {group.items.length} {group.items.length === 1 ? "event" : "events"}
                   </span>
                 </div>

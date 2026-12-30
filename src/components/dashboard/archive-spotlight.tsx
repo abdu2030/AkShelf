@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import type { ContinueWatchingItem, RecentlyWatchedItem } from "@/lib/dashboard";
+import { Backdrop } from "@/components/title/backdrop";
 import { ArchiveImage } from "@/components/ui/archive-image";
 import { formatMediaType } from "@/lib/utils/format";
 
@@ -27,16 +28,18 @@ export function ArchiveSpotlight({
     <section
       aria-label="From your personal archive"
       className="artwork-stage spotlight spotlight-reveal"
+      data-fx="parallax"
     >
-      <ArchiveImage
-        src={item.backdropUrl}
-        alt=""
-        sizes="(max-width: 767px) 100vw, 75vw"
-        priority
-        decorative
-      />
+      <div className="parallax-back">
+        <Backdrop
+          backdropUrl={item.backdropUrl}
+          posterUrl={item.posterUrl}
+          sizes="(max-width: 767px) 100vw, 75vw"
+          priority
+        />
+      </div>
       <div className="artwork-scrim" aria-hidden="true" />
-      <div className="spotlight-content">
+      <div className="spotlight-content stagger">
         <p className="text-[11px] uppercase tracking-[0.18em] text-[#dfa16f] font-semibold mb-5">
           {active ? "Where you left off" : "From your archive"}
         </p>
@@ -64,7 +67,7 @@ export function ArchiveSpotlight({
           className="spotlight-poster overflow-hidden rounded-lg hidden md:block"
           aria-hidden="true"
         >
-          <ArchiveImage src={item.posterUrl} alt={item.title} sizes="150px" />
+          <ArchiveImage src={item.posterUrl} alt={item.title} sizes="186px" priority />
         </div>
       )}
     </section>

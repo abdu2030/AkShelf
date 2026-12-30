@@ -126,7 +126,7 @@ export function EpisodeRow({
         {/* Tabular Episode Number */}
         <span
           className={cn(
-            "w-7 shrink-0 text-center font-mono text-xs sm:text-sm font-bold text-ink-muted",
+            "w-7 shrink-0 text-center tabular-nums text-xs sm:text-sm font-bold text-ink-muted",
             isNextUp && "text-accent",
           )}
         >

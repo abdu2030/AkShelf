@@ -81,7 +81,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
             </button>
           ) : (
             <div className="hidden sm:flex items-center gap-1 pointer-events-none">
-              <kbd className="px-2 py-0.5 text-[11px] font-mono font-medium rounded-md glass-1 border border-divider text-ink-muted shadow-sm">
+              <kbd className="px-2 py-0.5 text-[11px] tabular-nums font-medium rounded-md glass-1 border border-divider text-ink-muted shadow-sm">
                 /
               </kbd>
             </div>

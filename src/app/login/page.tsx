@@ -4,6 +4,7 @@ import { useActionState, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff, AlertTriangle } from "lucide-react";
 import { loginAction } from "@/actions/auth";
+import { LoginWall } from "@/components/login/login-wall";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
 
@@ -15,7 +16,7 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
 
   return (
-    <main id="main-content" className="w-full max-w-[380px] flex flex-col items-start">
+    <main id="main-content" className="stagger w-full max-w-[380px] flex flex-col items-start">
       {/* AkShelf Mark */}
       <div className="mb-6">
         <Logo size={44} showSubtitle={false} />
@@ -84,7 +85,7 @@ function LoginForm() {
         {state?.error && (
           <div
             role="alert"
-            className="flex items-center gap-2.5 p-3.5 rounded-[12px] bg-red-500/15 border border-red-500/30 text-error text-xs sm:text-sm font-medium"
+            className="login-shake flex items-center gap-2.5 p-3.5 rounded-[12px] bg-red-500/15 border border-red-500/30 text-error text-xs sm:text-sm font-medium"
           >
             <AlertTriangle className="h-4 w-4 shrink-0 text-error" aria-hidden="true" />
             <span>{state.error}</span>
@@ -106,37 +107,17 @@ export default function LoginPage() {
   return (
     <div className="login-layout">
       <aside className="login-art" aria-label="AkShelf private archive">
-        <Logo size={36} showSubtitle={false} textClassName="text-[#f0eee8]" />
-        <div>
-          <p className="text-[11px] text-[#dfa16f] tracking-[0.18em] uppercase mb-6">
-            A collection that is yours.
-          </p>
+        <LoginWall />
+        <div className="stagger relative mt-auto">
           <h2 className="editorial text-[clamp(2.8rem,4.5vw,5rem)] max-w-[12ch]">
             Your stories.
             <br />
             Your shelf.
           </h2>
-          <div className="archive-still-life" aria-hidden="true">
-            <div>
-              <span className="text-[10px] tracking-widest">01 / FILM</span>
-              <div className="mt-8 w-20 h-20 border border-current rounded-full opacity-50" />
-            </div>
-            <div>
-              <span className="text-[10px] tracking-widest">02 / SERIES</span>
-              <div className="editorial text-6xl mt-10">Aa</div>
-            </div>
-            <div>
-              <span className="text-[10px] tracking-widest">03 / ANIME</span>
-              <div className="mt-10 border-t border-b border-current h-16 opacity-50" />
-            </div>
-          </div>
-          <p className="text-sm text-[#aeb4b7] max-w-sm leading-relaxed">
+          <p className="mt-6 text-base text-[#c9cdcf] max-w-sm leading-relaxed">
             A private place for the films, series and anime that stay with you.
           </p>
         </div>
-        <p className="text-[10px] uppercase tracking-[0.2em] text-[#aeb4b7]">
-          Collect the stories. Keep the record.
-        </p>
       </aside>
       <div className="login-form-wrap">
         <Suspense

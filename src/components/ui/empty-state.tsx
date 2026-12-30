@@ -30,9 +30,8 @@ export function EmptyState({
         className,
       )}
     >
-      <div className="relative mb-6 flex items-center justify-center">
-        {/* 96px glass-2 circle with faint indigo glow */}
-        <div className="h-24 w-20 rounded-lg bg-surface-elevated flex items-center justify-center border border-divider text-accent rotate-[-6deg]">
+      <div className="empty-orbit rise mb-10 mt-6 flex items-center justify-center">
+        <div className="relative z-10 h-24 w-20 rounded-xl bg-surface-elevated flex items-center justify-center border border-divider text-accent rotate-[-6deg] shadow-xl">
           <span className="[&_svg]:h-12 [&_svg]:w-12 text-accent" aria-hidden="true">
             {icon}
           </span>
