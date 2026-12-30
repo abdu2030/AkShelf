@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Floating navigation rail and mobile dock, new sign-in screen, and settings grouped in panels.
 - Library filters and sorting live in the URL, so they can be bookmarked and survive the back button.
+- Route protection moved from `src/middleware.ts` to `src/proxy.ts`, the name Next.js 16 expects, and now runs on Node.js. A test fails when a new page is not behind sign-in.
 
 ### Fixed
 

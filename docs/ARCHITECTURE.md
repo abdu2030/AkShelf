@@ -57,6 +57,7 @@ AkShelf/
 ├── public/                     # Static media and favicons
 ├── scripts/                    # Operational tooling (deploy:check, db:clean, db:export)
 └── src/
+    ├── proxy.ts                # Redirects signed-out visitors to /login before a page renders
     ├── actions/                # Server Actions (auth, tracking, episodes, history, export)
     ├── app/                    # Next.js App Router pages, layouts, and route handlers
     │   ├── api/                # Health check, search proxy, and backup export endpoints
@@ -69,7 +70,7 @@ AkShelf/
     ├── components/             # Reusable UI component library (glassmorphism design system)
     │   ├── dashboard/          # Continue Watching shelf, stat tiles, recently watched
     │   ├── history/            # Activity rows and day-grouped timeline
-    │   ├── layout/             # App shell, navigation header, aurora backdrop, theme provider
+    │   ├── layout/             # App shell, navigation, ambient backdrop, theme preferences
     │   ├── library/            # Media card grid, filter chips, and sorting controls
     │   ├── search/             # Debounced search bar, filter tabs, and result cards
     │   ├── title/              # Title hero, status selector, decimal rating, episode checklist
@@ -136,4 +137,4 @@ Every mutation in AkShelf executes through type-safe Next.js Server Actions:
 4. **SQL Injection Immunity**: 100% of database queries execute through Prisma's parameterized engine.
 5. **Closed Data API**: Row level security is on for every table and the Supabase `anon` and `authenticated` roles hold no privileges. Prisma connects as the table owner, so the app is unaffected. `src/lib/db/rls-coverage.test.ts` fails when a new model lacks this, and `npm run deploy:check` verifies the live database.
 6. **Sign-in Throttling**: 5 failed attempts per client (100 overall) in 15 minutes lock sign-in, on both the form and `/api/auth/callback/credentials`. The counter lives in memory, so each server instance counts separately.
-7. **Private by Default**: Search, exports and backup verification require a session, so the deployment cannot be used as an open proxy to the metadata providers.
+7. **Private by Default**: Search, exports and backup verification require a session, so the deployment cannot be used as an open proxy to the metadata providers. `src/proxy.ts` sends signed-out visitors to `/login`, and `src/proxy.test.ts` fails when a new page is missing from it.
