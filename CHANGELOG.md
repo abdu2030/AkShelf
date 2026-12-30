@@ -1,0 +1,176 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Security
+
+- **Supabase Data API closed** (`prisma/migrations/20261230120000_secure_public_schema`): row level security on every table, no grants for `anon` and `authenticated`, and explicit deny policies. Existing databases must apply this migration; see `docs/DEPLOYMENT_GUIDE.md`. A test fails when a new model lacks row level security, and `npm run deploy:check` verifies the live database.
+- Sign-in is limited to 5 failed attempts per client in 15 minutes, on the form and on the Auth.js endpoint.
+- `/api/search` and backup verification require a session. `/api/health` no longer returns database error details.
+- A changed password now also replaces the environment password when `OWNER_EMAIL` contains capital letters. Unknown emails take as long to reject as wrong passwords.
+- CSV exports neutralise cells that spreadsheets would run as formulas.
+- The production Content Security Policy no longer allows `unsafe-eval` or any third-party connection.
+- Dependency updates without breaking changes: `npm audit` findings down from 20 to 7, all in development tooling that needs a major upgrade.
+
+### Added
+
+- **Quick find** (`Ctrl K` / `⌘ K`): search titles, open pages, switch theme or download a backup from any page.
+- **Motion system** (`src/app/motion.css`): posters travel into the title page, cards glide when filtering and sorting, 3D poster tilt, a circular theme reveal, rolling numbers and an ambient backdrop. All of it respects reduced motion and reduced transparency.
+- Collection DNA shows a format chart and a rating gauge.
+- `npm run db:deploy` and `npm run db:baseline`.
+- Requirements for version 2.0 (`docs/SRS.md`) and an eight-week plan, day by day (`docs/ROADMAP.md`).
+
+### Changed
+
+- Floating navigation rail and mobile dock, new sign-in screen, and settings grouped in panels.
+- Library filters and sorting live in the URL, so they can be bookmarked and survive the back button.
+
+### Fixed
+
+- Links from Home such as "Watched" or "View highest rated" opened the library unfiltered.
+- The `users.password_hash` column was missing from the migration history.
+- Pages were briefly rendered twice while loading, because reading the saved theme discarded content that was still arriving.
+- Dialogs opened from code return focus to where it was, instead of losing it.
+
+---
+
+## [1.0.0] - 2026-10-17
+
+### Added
+
+- **Production Deployment Configuration & Connection Pooling** (`src/lib/db/prisma.ts`, `vercel.json`): Serverless connection reuse via `globalForPrisma`, Supabase Transaction Pooler support (port 6543) with `pgbouncer=true&connection_limit=1`, and dedicated migration direct session routing (port 5432).
+- **Production Health Monitoring Endpoint** (`/api/health`, `src/app/api/health/route.ts`): Real-time health check reporting application status, version (`1.0.0`), uptime, and active database connection pool latency.
+- **Deployment Pre-Flight Check CLI** (`npm run deploy:check`, `scripts/verify-deployment.ts`): Automated 9-point pre-flight validation auditing environment variables, connection pool latency, and relational database schema tables.
+- **Enterprise Security Headers Suite** (`next.config.ts`, `src/lib/security/headers.test.ts`): Enforced Content Security Policy (CSP), HTTP Strict Transport Security (HSTS with 2-year max-age, includeSubDomains, preload), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and restrictive `Permissions-Policy`.
+- **Multi-Device & Responsive Smoke Test Suite** (`e2e/smoke.spec.ts`): Automated cross-viewport Playwright smoke test covering Desktop Chromium, Mobile Safari (iPhone 14, 390x844), and Mobile Chrome (Pixel 7, 412x915) validating zero-horizontal-overflow, accessible touch targets (>=44x44px), and backup export links.
+- **Production Owner Provisioning & Clean Seed Engine** (`src/lib/auth/provision.ts`, `scripts/provision-owner.ts`): Idempotent single-owner provisioning CLI (`npm run db:provision`), offline salted bcrypt hash generation (`--hash-only`), database zero-pollution auditing (`--audit-only`), and clean seed mode (`npm run db:seed:clean`).
+- **Complete Operational Documentation Suite** (`docs/`):
+  - `docs/ARCHITECTURE.md`: Complete system architecture, topology, serverless pooling, data model, and security invariants.
+  - `docs/USER_MANUAL.md`: Operator manual covering search, tracking, decimal ratings, episode checklists, and multi-dimensional library filters.
+  - `docs/BACKUP_AND_RECOVERY.md`: JSON snapshot backups, CSV exports, transactional restore, and disaster recovery procedures.
+  - `docs/DEPLOYMENT_GUIDE.md`: Step-by-step Supabase connection pooling and Vercel production setup.
+  - `docs/DOMAIN_SSL_GUIDE.md`: Custom domain DNS, Let's Encrypt TLS 1.3, and security headers guide.
+  - `docs/SMOKE_TESTING_REPORT.md`: Responsive viewport audit across Desktop, iPhone 14, and Pixel 7.
+  - `docs/PRODUCTION_PROVISIONING.md`: Clean seed routines, credential management, and zero-pollution guarantees.
+  - `docs/FINAL_AUDIT_REPORT.md`: Comprehensive quality gates sign-off for the v1.0.0 production release.
+
+### Changed
+
+- Bumped official application release version to `1.0.0` in `package.json`, `package-lock.json`, `/api/health`, export service, and settings page.
+- Updated Prisma seed script (`prisma/seed.ts`) to detect clean mode via `SEED_MODE=clean`, `--clean`, or `NODE_ENV=production`, ensuring zero mock titles are inserted in production environments.
+
+---
+
+## [1.0.0-rc.1] - 2026-10-16
+
+### Added
+
+- **Data Safety, Export & Restore Engine** (`src/lib/export/export-service.ts`, `src/lib/export/types.ts`): Comprehensive backup generator producing full structured JSON snapshots (titles, ratings, episodes, audit history) and RFC 4180 CSV library spreadsheets.
+- **Dedicated Export Download Endpoints** (`/api/export/json`, `/api/export/csv`): Secure session-authenticated route handlers delivering downloadable backup attachments.
+- **Settings Data Safety Panel Controls** (`src/app/settings/page.tsx`): One-click download buttons for JSON full backups and CSV spreadsheets.
+- **Automated CLI Backup Script** (`npm run db:export` via `scripts/export-data.ts`): Command-line tool to dump offline database backups straight to `backups/`.
+- **Inline Decimal Float Ratings** (`src/components/title/rating-control.tsx`): Direct decimal input (`step="0.1"`, `min="1"`, `max="10"`) with pill synchronization, gold highlighting, Enter key submission, and blur race protection.
+- **Database Reset Tooling** (`npm run db:clean` via `scripts/wipe-dummy-data.ts`): Safe cleanup utility to wipe all mock and dummy records from PostgreSQL while keeping the owner account intact.
+- **Testing & Security Hardening Pass**: Added 15 new test cases across export services and API routes, achieving 73 test suites and 541 passing tests. Audited all server actions for permission boundaries and server-derived identity.
+- **Week 7 Review & Production Hardening Documentation** (`docs/WEEK_7_REVIEW.md`): Detailed milestone audit, security checklist, and transition roadmap to Week 8 v1.0.
+
+### Changed
+
+- Bumped application version to `1.0.0-rc.1` in `package.json` and `package-lock.json`.
+- Removed demo fallback data in `src/lib/library/service.ts` and `src/lib/history/service.ts` so authenticated accounts with zero records render genuine, clean Empty States.
+- Updated Settings page version indicator to `AkShelf Version 1.0.0-rc.1 (Week 7)`.
+
+---
+
+## [0.5.0] - 2026-10-15
+
+### Added
+
+- **TV & Anime Progress Stability Test Suite** (`src/actions/tv-anime-progress-flow.test.tsx`): 18 comprehensive automated integration scenarios covering interrupted viewing, non-linear skip-aheads, multi-season rollovers, database persistence across re-openings, 24+ episode anime series, and component integration.
+- **Series Progress & Next-Up Engine** (`src/lib/progress/service.ts`, `src/lib/progress/index.ts`): Pure `computeSeriesProgress` algorithm calculating series and season watched counts, completion percentages, and chronological next-up unwatched episode detection ($\min(\text{season}, \text{episode})$ where unwatched and aired).
+- **Database Progress Hydration** (`getTitleProgressFromDb`): Single-query set-based retrieval of title hierarchy (`Title`, `Season`, `Episode`) and authenticated `UserEpisode` records on the Title Details page.
+- **Continue Watching & All Episodes Watched Controls**: Prominent dynamic primary action button (`Continue S{x} E{y}`) with automatic season tab switching and an `All Episodes Watched` completion badge.
+- **Progress Bar UI**: Formatted season progress indicators (`12 / 24 episodes - 50%`) with accessible ARIA progressbar roles.
+- **Interactive Episode Checklist & Catch-Up Actions**: Optimistic checkmark toggling, "Mark Season Watched / Unwatched", and "Watch up to Episode N" batch controls with 6-second floating `Toast` notifications with instant Undo rollbacks.
+- **Lazy Metadata Persistence** (`src/lib/season/storage.ts`, `src/lib/episode/storage.ts`): On-demand synchronization of season summaries and episode details to prevent premature catalog bloat.
+- **Normalized Season & Episode Data Flow** (`EpisodeItem`, `SeasonItem`): Extended TMDB and AniList translators with uniform structure, runtime, overview, and air date normalization.
+
+### Changed
+
+- Bumped application version to `0.5.0` in `package.json`.
+- Updated `README.md` roadmap status to `Week 5 - Complete v0.5.0` and checked off all Week 5 deliverables.
+- Enhanced Title Details page (`src/app/title/[id]/page.tsx`) to hydrate real user episode progress from database for authenticated sessions.
+- Upgraded `SeasonEpisodesSection` to default to the season containing the next unwatched episode when re-opening a series mid-watch.
+
+---
+
+## [0.4.0] - 2026-10-15
+
+### Added
+
+- **Core MVP End-to-End Verification Test Suite** (`src/actions/core-mvp-flow.test.ts`): Comprehensive automated test covering the full user flow (Search $\rightarrow$ Status Check $\rightarrow$ Status Transition $\rightarrow$ Rate Title $\rightarrow$ Track Dates $\rightarrow$ Verify Presence & Consistency in Library & History Feed).
+- **Watch History Feed Service** (`src/lib/history/service.ts`): Production service querying PostgreSQL `WatchHistory` with pagination, demo fallback, and media type filtering (`ALL`, `MOVIE`, `TV`, `ANIME`).
+- **History Action Sentence & Day Grouping Engine** (`src/lib/history/format.ts`): Section 10.7-compliant natural language sentence generator (e.g. "Marked as Watched", "Rated 9/10", "Watched S1 E1", "Updated watch dates") and calendar day grouping (`TODAY`, `YESTERDAY`, `MMM D, YYYY`).
+- **History UI Components** (`src/components/history/history-list.tsx`, `history-row.tsx`): Responsive glassmorphic timeline cards with media poster thumbnails, action badges, relative time stamps, and media filter tabs.
+- **Dedicated History Page** (`src/app/history/page.tsx`): Standalone view for inspecting personal chronological viewing timeline with empty state and direct title links.
+- **Date Tracking Mutation Engine & UI** (`src/actions/tracking.ts`, `src/components/title/date-tracker.tsx`): `updateTitleDatesAction` supporting custom `startedAt` and `watchedAt` timestamps with transactional persistence and audit logging.
+- **Personal 1–10 Rating System** (`src/components/title/rating-control.tsx`, `src/actions/tracking.ts`): Type-safe `updateTitleRatingAction` with 1–10 rating bounds, half-point support, clear action, and instant optimistic badge updates.
+- **Watch Status Controls & Mutation Engine** (`src/components/title/status-selector.tsx`, `src/actions/tracking.ts`): `updateTitleStatusAction` supporting `WATCHED`, `WATCHING`, `PLAN_TO_WATCH`, `ON_HOLD`, `DROPPED`, and shelf removal (`null`), with optimistic UI feedback and automatic date pre-fills.
+
+### Changed
+
+- Bumped application version to `0.4.0` in `package.json`.
+- Updated `README.md` milestone status badge and completed Week 4 roadmap deliverables.
+- Enhanced route revalidation across tracking server actions (`/title/[id]`, `/library`, `/watchlist`, `/history`, `/`).
+- Enforced automatic timestamp derivation so transitioning to `WATCHED` automatically populates `watchedAt` if previously empty.
+
+### Fixed
+
+- Fixed unauthenticated demo mode fallbacks in tracking actions to allow seamless guest exploration without database errors.
+- Secured all tracking actions by deriving `userId` strictly from server session (`auth()`), rejecting client-supplied user parameters.
+
+---
+
+## [0.3.0] - 2026-10-12
+
+### Added
+
+- **External Metadata Providers**: TMDB REST client and AniList GraphQL client with token bucket rate-limiting (35 req/10s for TMDB, 80 req/60s for AniList) and retry backoff.
+- **Normalized Metadata Translator & Cache Layer**: Two-tier memory cache (`MetadataCache`) normalizing external catalogs into internal `MediaResult` models.
+- **Global Multi-Source Search UI**: Debounced (300ms) search input (`SearchView`) with filter chips, keyboard shortcuts (`/`, `Ctrl+K`), and instant shelf memory badges (`[Watched • 9/10]`).
+- **Title Detail View**: Dynamic `/title/[id]` page with responsive hero backdrop (`TitleHero`), formatted synopsis, cast preview (`CastPreview`), and metadata overview panel (`MetadataPanel`).
+- **Season & Episode Breakdown**: Interactive season selector (`SeasonSelector`), episode checklist (`EpisodeRow`), next-up indicator, and "Continue S{x} E{y}" action.
+- **Episode Progress Mutations**: `toggleEpisodeProgressAction` and `batchSeasonProgressAction` with database transactions and audit logging.
+
+### Changed
+
+- Migrated client-side recent searches store to React 19 `useSyncExternalStore` for zero SSR hydration mismatches.
+
+---
+
+## [0.2.0] - 2026-10-11
+
+### Added
+
+- **Personal Library UI**: Responsive media grid (`MediaGrid`) and media card (`MediaCard`) declaring fixed 2:3 aspect ratios, status badges, and hover state transitions.
+- **Multi-Dimensional Filters**: Header filter controls for media types (`ALL`, `MOVIE`, `TV`, `ANIME`) and watch statuses (`WATCHING`, `WATCHED`, `PLAN_TO_WATCH`, `ON_HOLD`, `DROPPED`).
+- **Deterministic Sorting Engine**: Library sort selector supporting `DATE_ADDED`, `TITLE`, `RATING`, and `RELEASE_YEAR` in ascending and descending directions.
+- **Context-Aware Empty States**: Zero-state screens with single-click filter reset actions.
+- **Seeded Demo Catalog**: Expanded 28-title database seed fixture for movies, television series, and anime.
+
+---
+
+## [0.1.0] - 2026-10-10
+
+### Added
+
+- **Project Foundation**: Next.js 16 (App Router), React 19, TypeScript, and Tailwind CSS.
+- **Quality Tooling**: ESLint 9, Prettier, Husky git hooks, Commitlint, and GitHub Actions CI.
+- **Database Architecture**: PostgreSQL schema managed via Prisma ORM (`User`, `Title`, `Season`, `Episode`, `UserTitle`, `UserEpisode`, `WatchHistory`).
+- **Single-Owner Authentication**: Auth.js credentials provider with bcrypt password hashing and middleware route protection.
+- **Glassmorphic Layout Shell**: Calm, obsidian-dark/light theme tokens, responsive navigation bar, and accessible layout containers.

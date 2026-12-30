@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <title>AkShelf</title>
+  <rect x="0.5" y="0.5" width="47" height="47" rx="11.5" fill="#171B21" stroke="#353B43"/>
+  <path d="M10 32L21 10H27L38 32H31L28.5 27H19.5L17 32H10ZM20 23H28L24 15L20 23Z" fill="#DFA16F" fill-rule="evenodd"/>
+  <path d="M10 36H38V40H10V36Z" fill="#F0EEE8"/>
+</svg>

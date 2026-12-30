@@ -1,43 +1,163 @@
-export default function Home() {
+import { ArchiveSpotlight } from "@/components/dashboard/archive-spotlight";
+import { AppShell } from "@/components/layout/app-shell";
+import { PageHeader } from "@/components/layout/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import {
+  StatsBand,
+  ContinueWatchingShelf,
+  RecentlyWatchedSection,
+  AnalyticsStats,
+} from "@/components/dashboard";
+import {
+  getDashboardStats,
+  getContinueWatching,
+  getRecentlyWatched,
+  getDashboardAnalytics,
+} from "@/lib/dashboard";
+import { auth } from "@/lib/auth";
+import { LayoutDashboard, Film, Bookmark, Clock, ArrowRight } from "lucide-react";
+import Link from "next/link";
+
+export default async function HomePage() {
+  const session = await auth();
+  const userId = session?.user?.id;
+
+  const [stats, continueWatching, recentlyWatched, analytics] = await Promise.all([
+    getDashboardStats({ userId }),
+    getContinueWatching({ userId, limit: 4 }),
+    getRecentlyWatched({ userId, limit: 8 }),
+    getDashboardAnalytics({ userId }),
+  ]);
+
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-950 p-6 text-zinc-100 selection:bg-indigo-500 selection:text-white">
-      <main className="w-full max-w-2xl rounded-2xl border border-zinc-800 bg-zinc-900/60 p-8 shadow-2xl backdrop-blur sm:p-12">
-        <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 text-xs font-medium text-indigo-400">
-          <span>Week 1</span>
-          <span className="text-zinc-600">•</span>
-          <span>Foundation & Tooling Ready</span>
-        </div>
+    <AppShell>
+      <div className="space-y-10 pb-16 w-full">
+        <PageHeader
+          title="Your shelf"
+          subtitle="Track what you watch, what is next, and your ratings."
+          eyebrow="01 / Your private screening room"
+          actions={
+            <Link href="/search" className="archive-action">
+              Find a title <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </Link>
+          }
+        />
 
-        <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">AkShelf</h1>
-        <p className="mt-2 text-lg text-zinc-400">Personal Movie, TV Show & Anime Tracker</p>
+        {/* 2. Main content: Spec empty state if no tracked titles, or active dashboard shelves */}
+        {stats.totalTracked === 0 ? (
+          <EmptyState
+            icon={<LayoutDashboard />}
+            headline="Your shelf is empty"
+            body="Search for a movie, show or anime to start."
+            actionLabel="Search titles"
+            actionHref="/search"
+          />
+        ) : (
+          <div className="space-y-10">
+            <ArchiveSpotlight watching={continueWatching} recent={recentlyWatched} />
 
-        <p className="mt-4 text-sm leading-relaxed text-zinc-300">
-          Designed to answer one question with zero friction:{" "}
-          <strong className="text-indigo-300">&ldquo;Did I watch this?&rdquo;</strong> Fast capture,
-          personal ratings, episode progress, and private watch history.
-        </p>
+            {/* Continue Watching Shelf (Week 6 Day 37) */}
+            {continueWatching.length > 0 && <ContinueWatchingShelf items={continueWatching} />}
 
-        <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/50 p-4">
-            <h3 className="text-sm font-semibold text-white">Stack</h3>
-            <p className="mt-1 text-xs text-zinc-400">
-              Next.js 16, TypeScript, Tailwind CSS, Prisma, PostgreSQL &amp; Auth.js
-            </p>
+            {/* Recently Watched Section (Week 6 Day 37) */}
+            {recentlyWatched.length > 0 && <RecentlyWatchedSection items={recentlyWatched} />}
+
+            <section aria-label="Shelf summary statistics" className="scroll-reveal space-y-4">
+              <p className="eyebrow">04 / Shelf at a glance</p>
+              <StatsBand stats={stats} />
+            </section>
+            <AnalyticsStats analytics={analytics} />
+
+            {/* Active Shelf Overview & Quick Navigation */}
+            <section aria-label="Shelf quick actions" className="scroll-reveal space-y-4">
+              <div className="border-t border-divider pt-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <h2 className="text-lg font-bold font-display text-ink tracking-tight">
+                      Active Shelf Overview
+                    </h2>
+                    <p className="text-xs text-ink-muted">
+                      Quickly navigate to your tracked collection, active watching queue, or
+                      watchlist.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <Link
+                      href="/library"
+                      className="px-4 py-2 min-h-[44px] rounded-xl text-xs font-semibold glass-1 border border-divider hover:border-divider text-ink hover:text-ink transition-all inline-flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    >
+                      <span>View Library</span>
+                      <ArrowRight className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
+                    </Link>
+                    <Link
+                      href="/search"
+                      className="px-4 py-2 min-h-[44px] rounded-xl text-xs font-semibold bg-accent-fill text-accent-ink hover:bg-accent-fill-hover transition-all inline-flex items-center justify-center gap-1.5 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    >
+                      <span>Search titles</span>
+                    </Link>
+                  </div>
+                </div>
+
+                {/* Quick Jump Shortcuts */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-divider">
+                  <Link
+                    href="/library?status=WATCHING"
+                    className="flex items-center gap-3 p-3.5 rounded-xl glass-1 hover:bg-white/[0.04] border border-divider hover:border-divider transition-all text-xs font-medium text-ink group min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
+                      <Clock className="w-4 h-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-ink group-hover:text-amber-400 transition-colors">
+                        Watching ({stats.watching})
+                      </div>
+                      <div className="text-[11px] text-ink-muted truncate">
+                        Resume in-progress series
+                      </div>
+                    </div>
+                  </Link>
+
+                  <Link
+                    href="/library?status=PLAN_TO_WATCH"
+                    className="flex items-center gap-3 p-3.5 rounded-xl glass-1 hover:bg-white/[0.04] border border-divider hover:border-divider transition-all text-xs font-medium text-ink group min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-sky-500/15 text-status-watching-text flex items-center justify-center shrink-0">
+                      <Bookmark className="w-4 h-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-ink group-hover:text-status-watching-text transition-colors">
+                        Plan to Watch ({stats.planToWatch})
+                      </div>
+                      <div className="text-[11px] text-ink-muted truncate">
+                        Explore your backlog queue
+                      </div>
+                    </div>
+                  </Link>
+
+                  <Link
+                    href="/library?status=WATCHED"
+                    className="flex items-center gap-3 p-3.5 rounded-xl glass-1 hover:bg-white/[0.04] border border-divider hover:border-divider transition-all text-xs font-medium text-ink group min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-emerald-500/15 text-status-watched-text flex items-center justify-center shrink-0">
+                      <Film className="w-4 h-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-ink group-hover:text-status-watched-text transition-colors">
+                        Watched ({stats.watched})
+                      </div>
+                      <div className="text-[11px] text-ink-muted truncate">
+                        Review finished collection
+                      </div>
+                    </div>
+                  </Link>
+                </div>
+              </div>
+            </section>
           </div>
-          <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/50 p-4">
-            <h3 className="text-sm font-semibold text-white">Guiding Principle</h3>
-            <p className="mt-1 text-xs text-zinc-400">
-              Personal actions stored privately; external metadata fetched on demand.
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-8 border-t border-zinc-800/80 pt-6">
-          <p className="text-xs text-zinc-500">
-            Day 2 Complete • Tooling, linting, formatting, testing, and CI configured.
-          </p>
-        </div>
-      </main>
-    </div>
+        )}
+        {stats.totalTracked === 0 && <StatsBand stats={stats} />}
+      </div>
+    </AppShell>
   );
 }

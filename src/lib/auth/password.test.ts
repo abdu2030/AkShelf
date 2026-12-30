@@ -1,0 +1,148 @@
+import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
+import bcrypt from "bcryptjs";
+import {
+  verifyPasswordHash,
+  verifyOwnerCredentials,
+  type VerifyOwnerCredentialsOptions,
+} from "./password";
+
+describe("Password verification", () => {
+  const originalEnv = process.env;
+  const testPassword = "secretPassword42";
+  const testHash = bcrypt.hashSync(testPassword, 10);
+
+  beforeEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+  });
+
+  describe("verifyPasswordHash", () => {
+    it("returns true for matching password and hash", async () => {
+      const result = await verifyPasswordHash(testPassword, testHash);
+      expect(result).toBe(true);
+    });
+
+    it("returns false for incorrect password", async () => {
+      const result = await verifyPasswordHash("wrongPassword", testHash);
+      expect(result).toBe(false);
+    });
+
+    it("fails fast by throwing if hash is undefined or empty", async () => {
+      await expect(verifyPasswordHash(testPassword, undefined)).rejects.toThrow(
+        "Missing required environment variable: OWNER_PASSWORD_HASH",
+      );
+      await expect(verifyPasswordHash(testPassword, "")).rejects.toThrow(
+        "Missing required environment variable: OWNER_PASSWORD_HASH",
+      );
+    });
+  });
+
+  describe("verifyOwnerCredentials", () => {
+    it("returns true for valid owner email and password", async () => {
+      process.env.OWNER_EMAIL = "owner@test.com";
+      process.env.OWNER_PASSWORD_HASH = testHash;
+
+      const result = await verifyOwnerCredentials("owner@test.com", testPassword);
+      expect(result).toBe(true);
+    });
+
+    it("is case-insensitive for email", async () => {
+      process.env.OWNER_EMAIL = "Owner@Test.com";
+      process.env.OWNER_PASSWORD_HASH = testHash;
+
+      const result = await verifyOwnerCredentials("OWNER@TEST.COM", testPassword);
+      expect(result).toBe(true);
+    });
+
+    it("returns false for wrong email", async () => {
+      process.env.OWNER_EMAIL = "owner@test.com";
+      process.env.OWNER_PASSWORD_HASH = testHash;
+
+      const result = await verifyOwnerCredentials("stranger@test.com", testPassword);
+      expect(result).toBe(false);
+    });
+
+    it("fails fast if OWNER_PASSWORD_HASH is unset", async () => {
+      process.env.OWNER_EMAIL = "owner@test.com";
+      delete process.env.OWNER_PASSWORD_HASH;
+
+      await expect(verifyOwnerCredentials("owner@test.com", testPassword)).rejects.toThrow(
+        "Missing required environment variable: OWNER_PASSWORD_HASH",
+      );
+    });
+  });
+
+  describe("verifyOwnerCredentials with database support", () => {
+    it("uses database passwordHash when present", async () => {
+      process.env.OWNER_EMAIL = "owner@test.com";
+      const dbPassword = "dbSecretPassword123";
+      const dbHash = bcrypt.hashSync(dbPassword, 10);
+      const mockPrisma = {
+        user: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: "u1",
+            email: "owner@test.com",
+            passwordHash: dbHash,
+          }),
+        },
+      };
+
+      const valid = await verifyOwnerCredentials("owner@test.com", dbPassword, {
+        prismaClient: mockPrisma as unknown as VerifyOwnerCredentialsOptions["prismaClient"],
+      });
+      expect(valid).toBe(true);
+
+      const invalid = await verifyOwnerCredentials("owner@test.com", "wrongDbPassword", {
+        prismaClient: mockPrisma as unknown as VerifyOwnerCredentialsOptions["prismaClient"],
+      });
+      expect(invalid).toBe(false);
+    });
+
+    it("honors a changed password when OWNER_EMAIL contains capital letters", async () => {
+      process.env.OWNER_EMAIL = "Owner@Test.com";
+      process.env.OWNER_PASSWORD_HASH = testHash;
+      const dbHash = bcrypt.hashSync("changedPassword123", 10);
+      // PostgreSQL compares text case-sensitively, and the record keeps the configured casing.
+      const mockPrisma = {
+        user: {
+          findUnique: vi.fn(async ({ where }: { where: { email: string } }) =>
+            where.email === "Owner@Test.com"
+              ? { id: "u1", email: "Owner@Test.com", passwordHash: dbHash }
+              : null,
+          ),
+        },
+      };
+
+      expect(
+        await verifyOwnerCredentials("owner@test.com", testPassword, { prismaClient: mockPrisma }),
+      ).toBe(false);
+      expect(
+        await verifyOwnerCredentials("owner@test.com", "changedPassword123", {
+          prismaClient: mockPrisma,
+        }),
+      ).toBe(true);
+    });
+
+    it("falls back to process.env.OWNER_PASSWORD_HASH when database passwordHash is null", async () => {
+      process.env.OWNER_EMAIL = "owner@test.com";
+      process.env.OWNER_PASSWORD_HASH = testHash;
+      const mockPrisma = {
+        user: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: "u1",
+            email: "owner@test.com",
+            passwordHash: null,
+          }),
+        },
+      };
+
+      const valid = await verifyOwnerCredentials("owner@test.com", testPassword, {
+        prismaClient: mockPrisma as unknown as VerifyOwnerCredentialsOptions["prismaClient"],
+      });
+      expect(valid).toBe(true);
+    });
+  });
+});
