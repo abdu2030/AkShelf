@@ -1,5 +1,12 @@
 import bcrypt from "bcryptjs";
 import { prisma as defaultPrisma } from "@/lib/db";
+import { safeLogger } from "@/lib/security/sanitizer";
+
+/**
+ * Hash of a discarded random value. Compared against when the email is wrong, so that response
+ * time does not reveal whether an email is the owner's.
+ */
+const TIMING_DECOY_HASH = "$2b$10$Kay6kqwlvxlhCMjttK5go.qG1JI7RAjlsX7b/e8Vyx4hIz2y.XyCy";
 
 export interface VerifyOwnerCredentialsOptions {
   prismaClient?: {
@@ -43,6 +50,7 @@ export async function verifyOwnerCredentials(
   const ownerEmail = process.env.OWNER_EMAIL || "owner@akshelf.local";
 
   if (email.toLowerCase().trim() !== ownerEmail.toLowerCase().trim()) {
+    await bcrypt.compare(password, TIMING_DECOY_HASH);
     return false;
   }
 
@@ -51,7 +59,9 @@ export async function verifyOwnerCredentials(
   let dbUserPasswordHash: string | null = null;
   try {
     const user = await client.user.findUnique({
-      where: { email: email.toLowerCase().trim() },
+      // The record is created with OWNER_EMAIL exactly as configured. Looking it up in another
+      // letter case would miss a changed password and keep the old OWNER_PASSWORD_HASH valid.
+      where: { email: ownerEmail },
     });
     if (
       user &&
@@ -63,7 +73,10 @@ export async function verifyOwnerCredentials(
     }
   } catch (error) {
     // If DB is temporarily unavailable during initial connect, fall back to env hash
-    console.warn("[Auth] Failed to check database password_hash, falling back to env hash:", error);
+    safeLogger.warn(
+      "[Auth] Failed to check database password_hash, falling back to env hash:",
+      error,
+    );
   }
 
   const activeHash = dbUserPasswordHash || process.env.OWNER_PASSWORD_HASH;

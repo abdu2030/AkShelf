@@ -101,6 +101,31 @@ describe("Password verification", () => {
       expect(invalid).toBe(false);
     });
 
+    it("honors a changed password when OWNER_EMAIL contains capital letters", async () => {
+      process.env.OWNER_EMAIL = "Owner@Test.com";
+      process.env.OWNER_PASSWORD_HASH = testHash;
+      const dbHash = bcrypt.hashSync("changedPassword123", 10);
+      // PostgreSQL compares text case-sensitively, and the record keeps the configured casing.
+      const mockPrisma = {
+        user: {
+          findUnique: vi.fn(async ({ where }: { where: { email: string } }) =>
+            where.email === "Owner@Test.com"
+              ? { id: "u1", email: "Owner@Test.com", passwordHash: dbHash }
+              : null,
+          ),
+        },
+      };
+
+      expect(
+        await verifyOwnerCredentials("owner@test.com", testPassword, { prismaClient: mockPrisma }),
+      ).toBe(false);
+      expect(
+        await verifyOwnerCredentials("owner@test.com", "changedPassword123", {
+          prismaClient: mockPrisma,
+        }),
+      ).toBe(true);
+    });
+
     it("falls back to process.env.OWNER_PASSWORD_HASH when database passwordHash is null", async () => {
       process.env.OWNER_EMAIL = "owner@test.com";
       process.env.OWNER_PASSWORD_HASH = testHash;

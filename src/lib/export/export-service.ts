@@ -10,12 +10,14 @@ import {
 
 /**
  * Escapes a cell value for RFC 4180 compliant CSV formatting.
+ * Text that a spreadsheet would run as a formula gets a leading apostrophe, because titles come
+ * from public catalogs that anyone can edit.
  */
 export function escapeCsv(value: unknown): string {
   if (value === null || value === undefined) {
     return "";
   }
-  const str = String(value);
+  const str = typeof value === "string" && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value);
   if (str.includes(",") || str.includes('"') || str.includes("\n") || str.includes("\r")) {
     return `"${str.replace(/"/g, '""')}"`;
   }

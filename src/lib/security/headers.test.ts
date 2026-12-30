@@ -26,6 +26,10 @@ describe("Production Security Headers (next.config.ts)", () => {
     expect(csp).toContain("https://s4.anilist.co");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain("upgrade-insecure-requests");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("connect-src 'self';");
+    expect(csp).not.toContain("unsafe-eval");
+    expect(headersMap.get("Cross-Origin-Opener-Policy")).toBe("same-origin");
 
     // 2. Strict Transport Security (HSTS)
     const hsts = headersMap.get("Strict-Transport-Security");

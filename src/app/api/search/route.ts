@@ -30,9 +30,24 @@ export interface SearchResultItem {
   currentEpisode?: number | null;
 }
 
+const MAX_QUERY_LENGTH = 200;
+
 export async function GET(request: NextRequest) {
+  let session = null;
+  try {
+    session = await auth();
+  } catch {
+    session = null;
+  }
+  const userId = session?.user?.id;
+
+  // Only signed-in pages call this route. Left open, it is a free proxy to our TMDB quota.
+  if (!userId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   const { searchParams } = new URL(request.url);
-  const q = searchParams.get("q")?.trim() || "";
+  const q = searchParams.get("q")?.trim().slice(0, MAX_QUERY_LENGTH) || "";
   const rawType = searchParams.get("type")?.toUpperCase();
   const type: MediaType | "ALL" =
     rawType === "MOVIE" || rawType === "TV" || rawType === "ANIME" ? rawType : "ALL";
@@ -42,14 +57,6 @@ export async function GET(request: NextRequest) {
   }
 
   const queryLower = q.toLowerCase();
-
-  let session = null;
-  try {
-    session = await auth();
-  } catch {
-    session = null;
-  }
-  const userId = session?.user?.id;
 
   const shelfMatches: SearchResultItem[] = [];
   const shelfLookup = new Map<
@@ -160,8 +167,8 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // Fallback to demoTitles if unauthenticated or if user has no shelf matches
-  if (!userId || (shelfMatches.length === 0 && shelfLookup.size === 0)) {
+  // Fallback to demoTitles if the user has nothing on their shelf yet
+  if (shelfMatches.length === 0 && shelfLookup.size === 0) {
     for (const title of demoTitles) {
       const key = `${title.externalSource}:${title.externalId}`;
       shelfLookup.set(key, {

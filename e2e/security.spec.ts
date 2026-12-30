@@ -41,11 +41,10 @@ test.describe("Security Boundaries & Permission Controls (Day 45)", () => {
 
     test("protects against unauthorized data leakage on API endpoints", async ({ request }) => {
       const response = await request.get("/api/search?q=Inception");
-      expect(response.ok()).toBe(true);
+      expect(response.status()).toBe(401);
 
       const data = await response.json();
-      expect(data).toHaveProperty("onShelf");
-      expect(data).toHaveProperty("results");
+      expect(data).toEqual({ error: "Unauthorized" });
 
       // Verify no sensitive session or database user secrets are leaked
       const rawText = JSON.stringify(data);
@@ -57,10 +56,7 @@ test.describe("Security Boundaries & Permission Controls (Day 45)", () => {
 
     test("guards against short-query scraping or database probing", async ({ request }) => {
       const response = await request.get("/api/search?q=x");
-      expect(response.ok()).toBe(true);
-
-      const data = await response.json();
-      expect(data).toEqual({ onShelf: [], results: [] });
+      expect(response.status()).toBe(401);
     });
   });
 

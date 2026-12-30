@@ -24,8 +24,22 @@ const mockAuth = auth as unknown as {
 describe("GET /api/search", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockAuth.mockResolvedValue(null);
+    mockAuth.mockResolvedValue({ user: { id: "user-1", email: "owner@example.com" } });
+    vi.mocked(prisma.userTitle.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.userEpisode.findMany).mockResolvedValue([]);
   });
+
+  it("rejects visitors without a session before calling the catalog providers", async () => {
+    mockAuth.mockResolvedValue(null);
+    const search = vi.spyOn(metadataService, "search");
+
+    const response = await GET(new NextRequest("http://localhost:3000/api/search?q=Inception"));
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "Unauthorized" });
+    expect(search).not.toHaveBeenCalled();
+  });
+
   it("returns empty arrays when query length is less than 2", async () => {
     const req = new NextRequest("http://localhost:3000/api/search?q=a");
     const response = await GET(req);
