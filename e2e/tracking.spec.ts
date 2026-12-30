@@ -2,7 +2,7 @@ import { test, expect } from "playwright/test";
 
 test.describe("Tracking Flow: Status Transitions, Ratings & Dates (Day 44)", () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto("/title/demo-tmdb-27205");
+    await page.goto("/title/tmdb-27205");
   });
 
   test("renders title hero with metadata, poster, and interactive tracking controls", async ({

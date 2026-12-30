@@ -1,6 +1,5 @@
 import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
-import { demoTitles } from "@/lib/data/demo-titles";
 import { computeSeriesProgress, ProgressSeasonItem } from "@/lib/progress/service";
 
 export interface DashboardStats {
@@ -107,7 +106,8 @@ export function computeDashboardStats(
 
 /**
  * Retrieve live dashboard statistics for the given user from PostgreSQL.
- * If no userId is supplied (guest/demo mode), falls back to demo title counts.
+ * Without a userId there is no shelf, so every count is 0.
+ * A failed query throws: zeros would make Home say that the shelf is empty.
  */
 export async function getDashboardStats(params: {
   userId?: string | null;
@@ -115,145 +115,57 @@ export async function getDashboardStats(params: {
   const { userId } = params;
 
   if (!userId) {
-    // Guest or demo mode: aggregate counts from demo titles
-    return computeDashboardStats(demoTitles);
+    return computeDashboardStats([]);
   }
 
-  try {
-    const statusGroups = await withDbRetry(
-      () =>
-        prisma.userTitle.groupBy({
-          by: ["status"],
-          where: { userId },
-          _count: { status: true },
-        }),
-      { label: "getDashboardStats" },
-    );
-
-    let totalTracked = 0;
-    let watched = 0;
-    let watching = 0;
-    let planToWatch = 0;
-    let onHold = 0;
-    let dropped = 0;
-
-    for (const group of statusGroups) {
-      const count = group._count.status;
-      totalTracked += count;
-
-      switch (group.status) {
-        case "WATCHED":
-          watched += count;
-          break;
-        case "WATCHING":
-          watching += count;
-          break;
-        case "PLAN_TO_WATCH":
-          planToWatch += count;
-          break;
-        case "ON_HOLD":
-          onHold += count;
-          break;
-        case "DROPPED":
-          dropped += count;
-          break;
-      }
-    }
-
-    return {
-      totalTracked,
-      watched,
-      watching,
-      planToWatch,
-      onHold,
-      dropped,
-    };
-  } catch (error) {
-    console.warn(
-      "[DashboardService] Failed to fetch live dashboard stats from DB, falling back to 0s:",
-      error instanceof Error ? error.message : error,
-    );
-    return {
-      totalTracked: 0,
-      watched: 0,
-      watching: 0,
-      planToWatch: 0,
-      onHold: 0,
-      dropped: 0,
-    };
-  }
-}
-
-/**
- * Returns synthetic demo items for the continue watching shelf.
- */
-export function getDemoContinueWatchingItems(): ContinueWatchingItem[] {
-  const watchingDemoTitles = demoTitles.filter(
-    (t) => t.status === "WATCHING" && (t.type === "TV" || t.type === "ANIME"),
+  const statusGroups = await withDbRetry(
+    () =>
+      prisma.userTitle.groupBy({
+        by: ["status"],
+        where: { userId },
+        _count: { status: true },
+      }),
+    { label: "getDashboardStats" },
   );
 
-  return watchingDemoTitles.map((t) => {
-    let nextUp: ContinueWatchingItem["nextUp"] = null;
-    let totalEpisodes = t.totalEpisodes || 12;
-    let watchedEpisodes = t.currentEpisode || 1;
-    let percentage = Math.round((watchedEpisodes / totalEpisodes) * 100);
+  let totalTracked = 0;
+  let watched = 0;
+  let watching = 0;
+  let planToWatch = 0;
+  let onHold = 0;
+  let dropped = 0;
 
-    if (t.externalId === "1399") {
-      // Breaking Bad demo
-      totalEpisodes = 62;
-      watchedEpisodes = 6;
-      percentage = 10;
-      nextUp = {
-        seasonNumber: 1,
-        episodeNumber: 7,
-        name: "A No-Rough-Stuff-Type Deal",
-      };
-    } else if (t.externalId === "16498") {
-      // Attack on Titan demo
-      totalEpisodes = 87;
-      watchedEpisodes = 4;
-      percentage = 5;
-      nextUp = {
-        seasonNumber: 1,
-        episodeNumber: 5,
-        name: "First Battle: The Struggle for Trost, Part 1",
-      };
-    } else if (t.externalId === "94605") {
-      // Arcane demo
-      totalEpisodes = 9;
-      watchedEpisodes = 3;
-      percentage = 33;
-      nextUp = {
-        seasonNumber: 1,
-        episodeNumber: 4,
-        name: "Happy Progress Day!",
-      };
-    } else {
-      nextUp = {
-        seasonNumber: t.season || 1,
-        episodeNumber: (t.episode || 1) + 1,
-        name: `Episode ${(t.episode || 1) + 1}`,
-      };
+  for (const group of statusGroups) {
+    const count = group._count.status;
+    totalTracked += count;
+
+    switch (group.status) {
+      case "WATCHED":
+        watched += count;
+        break;
+      case "WATCHING":
+        watching += count;
+        break;
+      case "PLAN_TO_WATCH":
+        planToWatch += count;
+        break;
+      case "ON_HOLD":
+        onHold += count;
+        break;
+      case "DROPPED":
+        dropped += count;
+        break;
     }
+  }
 
-    return {
-      id: `demo-${t.externalSource}-${t.externalId}`,
-      externalSource: t.externalSource,
-      externalId: t.externalId,
-      title: t.title,
-      type: t.type as "TV" | "ANIME",
-      posterUrl: t.posterUrl,
-      backdropUrl: t.backdropUrl,
-      year: t.year,
-      userRating: t.rating,
-      totalEpisodes,
-      watchedEpisodes,
-      percentage,
-      nextUp,
-      isCompleted: false,
-      updatedAt: t.addedAt,
-    };
-  });
+  return {
+    totalTracked,
+    watched,
+    watching,
+    planToWatch,
+    onHold,
+    dropped,
+  };
 }
 
 /**
@@ -267,7 +179,7 @@ export async function getContinueWatching(params: {
   const { userId, limit = 6 } = params;
 
   if (!userId) {
-    return getDemoContinueWatchingItems().slice(0, limit);
+    return [];
   }
 
   try {
@@ -401,27 +313,6 @@ export async function getContinueWatching(params: {
 }
 
 /**
- * Returns synthetic demo items for the recently watched section.
- */
-export function getDemoRecentlyWatchedItems(): RecentlyWatchedItem[] {
-  const watchedDemoTitles = demoTitles.filter((t) => t.status === "WATCHED");
-
-  return watchedDemoTitles.map((t) => ({
-    id: `demo-${t.externalSource}-${t.externalId}`,
-    externalSource: t.externalSource,
-    externalId: t.externalId,
-    title: t.title,
-    type: t.type as "MOVIE" | "TV" | "ANIME",
-    posterUrl: t.posterUrl,
-    backdropUrl: t.backdropUrl,
-    year: t.year,
-    rating: t.rating,
-    status: "WATCHED" as const,
-    watchedAt: t.watchedAt || t.addedAt,
-  }));
-}
-
-/**
  * Retrieve recently completed/watched titles for the dashboard.
  */
 export async function getRecentlyWatched(params: {
@@ -431,7 +322,7 @@ export async function getRecentlyWatched(params: {
   const { userId, limit = 8 } = params;
 
   if (!userId) {
-    return getDemoRecentlyWatchedItems().slice(0, limit);
+    return [];
   }
 
   try {
@@ -511,17 +402,6 @@ export function computeDashboardAnalytics(
 }
 
 /**
- * Returns synthetic demo dashboard analytics.
- */
-export function getDemoDashboardAnalytics(): DashboardAnalytics {
-  const demoEpisodesWatched = demoTitles
-    .filter((t) => t.status === "WATCHING" && t.currentEpisode)
-    .reduce((acc, t) => acc + (t.currentEpisode || 0), 0);
-
-  return computeDashboardAnalytics(demoTitles, demoEpisodesWatched || 13);
-}
-
-/**
  * Retrieves simple analytics for the dashboard (Day 38):
  * - Title counts by type (Movies, TV, Anime)
  * - Average personal rating and count of rated titles
@@ -533,7 +413,7 @@ export async function getDashboardAnalytics(params: {
   const { userId } = params;
 
   if (!userId) {
-    return getDemoDashboardAnalytics();
+    return computeDashboardAnalytics([], 0);
   }
 
   try {

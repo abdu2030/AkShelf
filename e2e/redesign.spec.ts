@@ -81,8 +81,8 @@ test.describe("Cinematic archive responsive verification", () => {
     for (const width of [1440, 360]) {
       await page.setViewportSize({ width, height: 1000 });
       for (const [id, type] of [
-        ["demo-tmdb-27205", "MOVIE"],
-        ["demo-tmdb-1399", "TV"],
+        ["tmdb-27205", "MOVIE"],
+        ["tmdb-1399", "TV"],
       ]) {
         await page.goto(`/title/${id}?type=${type}`);
         await expect(page.locator("#your-shelf-heading")).toBeVisible({ timeout: 60_000 });

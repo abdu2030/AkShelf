@@ -54,6 +54,13 @@ test.describe("Security Boundaries & Permission Controls (Day 45)", () => {
       expect(rawText).not.toContain("AUTH_SECRET");
     });
 
+    test("refuses a change sent without a session", async ({ request }) => {
+      const response = await request.post("/title/tmdb-27205", { data: "[]", maxRedirects: 0 });
+
+      expect(response.status()).toBe(401);
+      expect(await response.text()).toBe("You are signed out. Sign in to save your changes.");
+    });
+
     test("guards against short-query scraping or database probing", async ({ request }) => {
       const response = await request.get("/api/search?q=x");
       expect(response.status()).toBe(401);
@@ -68,6 +75,27 @@ test.describe("Security Boundaries & Permission Controls (Day 45)", () => {
       // Logged in owner should immediately bounce away from login page
       await page.waitForURL((url) => !url.pathname.includes("/login"), { timeout: 15000 });
       expect(new URL(page.url()).pathname).toBe("/");
+    });
+
+    test("explains that a change was not saved when the session has ended", async ({
+      page,
+      context,
+    }) => {
+      await page.goto("/title/tmdb-1399?type=TV");
+      const rating = page.getByRole("radiogroup", { name: "Your rating" });
+      const chosen = rating.getByRole("radio", { checked: true });
+      // Wait for open requests to finish, because each response renews the session cookie
+      await page.waitForLoadState("networkidle");
+      const before = await chosen.count();
+      await context.clearCookies();
+
+      await rating.getByRole("radio", { name: "Rate 1 out of 10" }).click();
+
+      await expect(
+        page.getByText("You are signed out. Sign in to save your changes."),
+      ).toBeVisible();
+      await expect(chosen).toHaveCount(before);
+      await expect(rating.getByRole("radio", { name: "Rate 1 out of 10" })).not.toBeChecked();
     });
 
     test("loads every page without the content policy blocking anything", async ({ page }) => {

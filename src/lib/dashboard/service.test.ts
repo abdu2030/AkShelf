@@ -4,11 +4,8 @@ import {
   getDashboardStats,
   getContinueWatching,
   getRecentlyWatched,
-  getDemoContinueWatchingItems,
-  getDemoRecentlyWatchedItems,
   computeDashboardAnalytics,
   getDashboardAnalytics,
-  getDemoDashboardAnalytics,
 } from "./service";
 import { prisma } from "@/lib/db";
 
@@ -107,33 +104,28 @@ describe("Dashboard Service (Day 36, Day 37 & Day 38)", () => {
       expect(stats.dropped).toBe(0);
     });
 
-    it("falls back to demo title counts when no userId is supplied (guest mode)", async () => {
-      const stats = await getDashboardStats({ userId: null });
-
-      expect(stats.totalTracked).toBeGreaterThan(0);
-      expect(stats.watched).toBeGreaterThan(0);
+    it("counts nothing without a userId", async () => {
+      expect(await getDashboardStats({ userId: null })).toEqual({
+        totalTracked: 0,
+        watched: 0,
+        watching: 0,
+        planToWatch: 0,
+        onHold: 0,
+        dropped: 0,
+      });
       expect(prisma.userTitle.groupBy).not.toHaveBeenCalled();
     });
 
-    it("handles database query errors safely and returns zero fallback", async () => {
-      vi.mocked(prisma.userTitle.groupBy).mockRejectedValueOnce(new Error("Connection timeout"));
+    it("throws when the database cannot be read, so an outage is not shown as an empty shelf", async () => {
+      vi.mocked(prisma.userTitle.groupBy).mockRejectedValueOnce(new Error("Query failed"));
 
-      const stats = await getDashboardStats({ userId: "owner-123" });
-
-      expect(stats.totalTracked).toBe(0);
-      expect(stats.watched).toBe(0);
-      expect(stats.watching).toBe(0);
-      expect(stats.planToWatch).toBe(0);
+      await expect(getDashboardStats({ userId: "owner-123" })).rejects.toThrow("Query failed");
     });
   });
 
   describe("getContinueWatching (Day 37)", () => {
-    it("returns demo continue watching items in guest mode", async () => {
-      const items = await getContinueWatching({ userId: null });
-
-      expect(items.length).toBeGreaterThan(0);
-      expect(items[0]).toHaveProperty("nextUp");
-      expect(items[0].percentage).toBeGreaterThanOrEqual(0);
+    it("returns nothing without a userId", async () => {
+      expect(await getContinueWatching({ userId: null })).toEqual([]);
       expect(prisma.userTitle.findMany).not.toHaveBeenCalled();
     });
 
@@ -229,11 +221,8 @@ describe("Dashboard Service (Day 36, Day 37 & Day 38)", () => {
   });
 
   describe("getRecentlyWatched (Day 37)", () => {
-    it("returns demo recently watched items in guest mode", async () => {
-      const items = await getRecentlyWatched({ userId: null });
-
-      expect(items.length).toBeGreaterThan(0);
-      expect(items[0].status).toBe("WATCHED");
+    it("returns nothing without a userId", async () => {
+      expect(await getRecentlyWatched({ userId: null })).toEqual([]);
       expect(prisma.userTitle.findMany).not.toHaveBeenCalled();
     });
 
@@ -310,14 +299,13 @@ describe("Dashboard Service (Day 36, Day 37 & Day 38)", () => {
   });
 
   describe("getDashboardAnalytics (Day 38 Database Integration)", () => {
-    it("returns demo analytics in guest mode", async () => {
-      const analytics = await getDashboardAnalytics({ userId: null });
-
-      expect(analytics.countsByType.movies).toBeGreaterThan(0);
-      expect(analytics.countsByType.tv).toBeGreaterThan(0);
-      expect(analytics.countsByType.anime).toBeGreaterThan(0);
-      expect(analytics.averageRating).toBeGreaterThan(0);
-      expect(analytics.totalWatchedEpisodes).toBeGreaterThan(0);
+    it("counts nothing without a userId", async () => {
+      expect(await getDashboardAnalytics({ userId: null })).toEqual({
+        countsByType: { movies: 0, tv: 0, anime: 0 },
+        averageRating: null,
+        ratedCount: 0,
+        totalWatchedEpisodes: 0,
+      });
       expect(prisma.userTitle.count).not.toHaveBeenCalled();
     });
 
@@ -353,28 +341,6 @@ describe("Dashboard Service (Day 36, Day 37 & Day 38)", () => {
       expect(analytics.averageRating).toBeNull();
       expect(analytics.ratedCount).toBe(0);
       expect(analytics.totalWatchedEpisodes).toBe(0);
-    });
-  });
-
-  describe("Synthetic Demo Generators", () => {
-    it("getDemoContinueWatchingItems returns valid items with nextUp", () => {
-      const demoItems = getDemoContinueWatchingItems();
-      expect(demoItems.length).toBeGreaterThan(0);
-      expect(demoItems.every((item) => item.nextUp !== null)).toBe(true);
-      expect(demoItems.every((item) => item.type === "TV" || item.type === "ANIME")).toBe(true);
-    });
-
-    it("getDemoRecentlyWatchedItems returns watched titles", () => {
-      const demoItems = getDemoRecentlyWatchedItems();
-      expect(demoItems.length).toBeGreaterThan(0);
-      expect(demoItems.every((item) => item.status === "WATCHED")).toBe(true);
-    });
-
-    it("getDemoDashboardAnalytics returns valid analytics", () => {
-      const demoAnalytics = getDemoDashboardAnalytics();
-      expect(demoAnalytics.countsByType.movies).toBeGreaterThan(0);
-      expect(demoAnalytics.averageRating).toBeGreaterThan(0);
-      expect(demoAnalytics.totalWatchedEpisodes).toBeGreaterThan(0);
     });
   });
 });

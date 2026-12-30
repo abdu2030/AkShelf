@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -8,8 +8,12 @@ vi.mock("@/components/layout/app-shell", () => ({
   ),
 }));
 
-vi.mock("@/lib/auth", () => ({
-  auth: vi.fn().mockResolvedValue(null),
+vi.mock("@/lib/auth", () => ({ auth: vi.fn() }));
+
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn((path: string) => {
+    throw new Error(`redirect ${path}`);
+  }),
 }));
 
 vi.mock("@/lib/db", () => ({
@@ -18,15 +22,86 @@ vi.mock("@/lib/db", () => ({
       findUnique: vi.fn().mockResolvedValue(null),
       update: vi.fn().mockResolvedValue({}),
     },
+    season: { upsert: vi.fn() },
+    userEpisode: { findMany: vi.fn() },
   },
 }));
 
 import { prisma } from "@/lib/db";
 import { auth } from "@/lib/auth";
 import { metadataService } from "@/lib/metadata/service";
+import { demoTitles } from "@/lib/data/demo-titles";
 import TitleDetailPage from "./page";
 
+/** A sample title as the catalog returns it, without anyone's status or rating. */
+function catalogTitle(externalId: string) {
+  const sample = demoTitles.find((t) => t.externalId === externalId)!;
+  return {
+    ...sample,
+    id: `${sample.externalSource}:${externalId}`,
+    status: sample.statusText,
+    rating: undefined,
+  } as unknown as Awaited<ReturnType<typeof metadataService.getTitleDetails>>;
+}
+
+const mockAuth = auth as unknown as { mockResolvedValue: (value: unknown) => void };
+
 describe("TitleDetailPage Component", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+    mockAuth.mockResolvedValue({ user: { id: "owner" } });
+    vi.mocked(prisma.title.findUnique).mockResolvedValue(null);
+    vi.mocked(prisma.userEpisode.findMany).mockResolvedValue([]);
+    // No catalog unless a test supplies one.
+    vi.spyOn(metadataService, "getTitleDetails").mockRejectedValue(new Error("offline"));
+    vi.spyOn(metadataService, "getTvSeason").mockRejectedValue(new Error("offline"));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  it("sends visitors without a session to sign in before reading anything", async () => {
+    mockAuth.mockResolvedValue(null);
+
+    await expect(
+      TitleDetailPage({ params: Promise.resolve({ id: "tmdb-27205" }) }),
+    ).rejects.toThrow("redirect /login");
+    expect(prisma.title.findUnique).not.toHaveBeenCalled();
+    expect(metadataService.getTitleDetails).not.toHaveBeenCalled();
+  });
+
+  it("does not show a title from the sample data as tracked when it is not on the shelf", async () => {
+    vi.mocked(metadataService.getTitleDetails).mockResolvedValue(catalogTitle("27205"));
+
+    const html = renderToStaticMarkup(
+      await TitleDetailPage({ params: Promise.resolve({ id: "tmdb-27205" }) }),
+    );
+
+    expect(html).toContain("Inception");
+    expect(html).toContain("Not on your shelf yet");
+    expect(html).not.toContain("9.5/10");
+  });
+
+  it("fails when the shelf cannot be read, instead of showing a tracked title as untracked", async () => {
+    vi.mocked(prisma.title.findUnique).mockRejectedValue(new Error("Query failed"));
+    vi.mocked(metadataService.getTitleDetails).mockResolvedValue(catalogTitle("27205"));
+
+    for (const id of ["tmdb-27205", "db-inception"]) {
+      await expect(TitleDetailPage({ params: Promise.resolve({ id }) })).rejects.toThrow(
+        "Query failed",
+      );
+    }
+  });
+
+  it("reads only the signed-in owner's status and rating", async () => {
+    await TitleDetailPage({ params: Promise.resolve({ id: "tmdb-27205" }) });
+
+    expect(prisma.title.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({ userTitles: { where: { userId: "owner" } } }),
+      }),
+    );
+  });
+
   it("keeps a partially watched series Watching and exposes every season, including an unloaded next season", async () => {
     const counts = [23, 22, 23, 22, 13];
     const seasons = counts.map((episodeCount, index) => ({
@@ -103,8 +178,16 @@ describe("TitleDetailPage Component", () => {
     }
   });
   it("renders movie detail view with synopsis, cast preview, and metadata panel", async () => {
+    vi.mocked(metadataService.getTitleDetails).mockResolvedValue(catalogTitle("27205"));
+    vi.mocked(prisma.title.findUnique).mockResolvedValue({
+      ...catalogTitle("27205"),
+      id: "inception",
+      seasons: [],
+      userTitles: [{ status: "WATCHED", rating: 9.5, startedAt: null, watchedAt: null }],
+    } as never);
+
     const page = await TitleDetailPage({
-      params: Promise.resolve({ id: "demo-tmdb-27205" }),
+      params: Promise.resolve({ id: "tmdb-27205" }),
     });
     const html = renderToStaticMarkup(page);
 
@@ -141,8 +224,10 @@ describe("TitleDetailPage Component", () => {
   });
 
   it("renders anime detail view with cast, metadata, and episodes breakdown", async () => {
+    vi.mocked(metadataService.getTitleDetails).mockResolvedValue(catalogTitle("16498"));
+
     const page = await TitleDetailPage({
-      params: Promise.resolve({ id: "demo-anilist-16498" }),
+      params: Promise.resolve({ id: "anilist-16498" }),
     });
     const html = renderToStaticMarkup(page);
 

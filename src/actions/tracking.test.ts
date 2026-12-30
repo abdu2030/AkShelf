@@ -66,24 +66,6 @@ describe("Tracking Server Actions", () => {
       expect(result.error).toContain("Invalid episode tracking input");
     });
 
-    it("returns simulated success when unauthenticated (demo mode)", async () => {
-      mockAuth.mockResolvedValueOnce(null);
-
-      const result = await toggleEpisodeProgressAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "1399",
-        seasonNumber: 1,
-        episodeNumber: 1,
-        watched: true,
-        titleName: "Game of Thrones",
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.isDemo).toBe(true);
-      expect(result.watched).toBe(true);
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
-
     it("executes transaction and updates records when authenticated", async () => {
       mockAuth.mockResolvedValueOnce({
         user: { id: "user-123", email: "owner@akshelf.local" },
@@ -393,20 +375,6 @@ describe("Tracking Server Actions", () => {
       expect(result.error).toContain("Invalid status update input");
     });
 
-    it("returns simulated success when unauthenticated (demo mode)", async () => {
-      mockAuth.mockResolvedValueOnce(null);
-
-      const result = await updateTitleStatusAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "27205",
-        status: "PLAN_TO_WATCH",
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.isDemo).toBe(true);
-      expect(result.status).toBe("PLAN_TO_WATCH");
-    });
-
     it("updates title status to WATCHED in transaction when authenticated", async () => {
       mockAuth.mockResolvedValueOnce({
         user: { id: "user-123" },
@@ -556,20 +524,6 @@ describe("Tracking Server Actions", () => {
       expect(result.error).toContain("Invalid rating input");
     });
 
-    it("returns isDemo true when user is unauthenticated", async () => {
-      vi.mocked(auth).mockResolvedValueOnce(null as unknown as Awaited<ReturnType<typeof auth>>);
-
-      const result = await updateTitleRatingAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "27205",
-        rating: 8,
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.rating).toBe(8);
-      expect(result.isDemo).toBe(true);
-    });
-
     it("upserts UserTitle and records RATED_9 in watchHistory when authenticated", async () => {
       mockAuth.mockResolvedValueOnce({
         user: { id: "user-123", email: "owner@akshelf.local" },
@@ -685,20 +639,6 @@ describe("Tracking Server Actions", () => {
       expect(result.error).toContain("Invalid date input");
     });
 
-    it("returns isDemo true when user is unauthenticated", async () => {
-      mockAuth.mockResolvedValueOnce(null);
-
-      const result = await updateTitleDatesAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "27205",
-        startedAt: "2026-10-01",
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.isDemo).toBe(true);
-      expect(result.startedAt).toBeInstanceOf(Date);
-    });
-
     it("upserts UserTitle and records DATES_UPDATED in watchHistory when authenticated", async () => {
       mockAuth.mockResolvedValueOnce({
         user: { id: "user-123", email: "owner@akshelf.local" },
@@ -810,47 +750,6 @@ describe("Tracking Server Actions", () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain("Invalid season sync input");
-    });
-
-    it("simulates season sync in demo mode without database calls", async () => {
-      mockAuth.mockResolvedValueOnce(null);
-
-      const result = await syncTitleSeasonsAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "1399",
-        titleName: "Game of Thrones",
-        mediaType: "TV",
-        seasons: [
-          { seasonNumber: 1, name: "Season 1", episodeCount: 10 },
-          { seasonNumber: 2, name: "Season 2", episodeCount: 10 },
-        ],
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.isDemo).toBe(true);
-      expect(result.count).toBe(2);
-      expect(result.seasons).toHaveLength(2);
-      expect(result.seasons?.[0].seasonNumber).toBe(1);
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
-
-    it("simulates selective season sync in demo mode", async () => {
-      mockAuth.mockResolvedValueOnce(null);
-
-      const result = await syncTitleSeasonsAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "1399",
-        seasons: [
-          { seasonNumber: 1, name: "Season 1", episodeCount: 10 },
-          { seasonNumber: 2, name: "Season 2", episodeCount: 10 },
-        ],
-        selectedSeasonNumber: 2,
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.isDemo).toBe(true);
-      expect(result.count).toBe(1);
-      expect(result.seasons).toEqual([{ seasonNumber: 2, name: "Season 2", episodeCount: 10 }]);
     });
 
     it("persists season summaries in database when authenticated", async () => {
@@ -990,54 +889,6 @@ describe("Tracking Server Actions", () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain("Invalid episode sync input");
-    });
-
-    it("simulates episode sync in demo mode without database calls", async () => {
-      mockAuth.mockResolvedValueOnce(null);
-
-      const result = await syncSeasonEpisodesAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "1399",
-        seasonNumber: 1,
-        seasonName: "Season 1",
-        titleName: "Game of Thrones",
-        mediaType: "TV",
-        episodes: [
-          { episodeNumber: 1, name: "Winter Is Coming", runtime: 62 },
-          { episodeNumber: 2, name: "The Kingsroad", runtime: 56 },
-        ],
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.isDemo).toBe(true);
-      expect(result.count).toBe(2);
-      expect(result.seasonNumber).toBe(1);
-      expect(result.episodes).toHaveLength(2);
-      expect(result.episodes?.[0].episodeNumber).toBe(1);
-      expect(result.episodes?.[0].name).toBe("Winter Is Coming");
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
-
-    it("simulates selective episode sync in demo mode", async () => {
-      mockAuth.mockResolvedValueOnce(null);
-
-      const result = await syncSeasonEpisodesAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "1399",
-        seasonNumber: 1,
-        episodes: [
-          { episodeNumber: 1, name: "Winter Is Coming" },
-          { episodeNumber: 2, name: "The Kingsroad" },
-        ],
-        selectiveEpisodeNumbers: [2],
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.isDemo).toBe(true);
-      expect(result.count).toBe(1);
-      expect(result.episodes).toEqual([
-        { episodeNumber: 2, name: "The Kingsroad", airDate: null, runtime: null },
-      ]);
     });
 
     it("persists episode details in database when authenticated", async () => {
@@ -1202,35 +1053,8 @@ describe("Tracking Server Actions", () => {
       expect(result.error).toContain("Invalid fetch season input");
     });
 
-    it("fetches TMDB season episodes in demo mode without database calls", async () => {
-      mockAuth.mockResolvedValueOnce(null);
-
-      vi.mocked(metadataService.getTvSeason).mockResolvedValueOnce({
-        seasonNumber: 1,
-        name: "Season 1",
-        episodeCount: 2,
-        episodes: [
-          { episodeNumber: 1, name: "Winter Is Coming", runtime: 62 },
-          { episodeNumber: 2, name: "The Kingsroad", runtime: 56 },
-        ],
-      } as unknown as never);
-
-      const result = await fetchSeasonEpisodesAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "1399",
-        seasonNumber: 1,
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.isDemo).toBe(true);
-      expect(result.count).toBe(2);
-      expect(result.episodes).toHaveLength(2);
-      expect(result.episodes?.[0].name).toBe("Winter Is Coming");
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
-
-    it("fetches AniList anime episodes in demo mode", async () => {
-      mockAuth.mockResolvedValueOnce(null);
+    it("fetches AniList anime episodes", async () => {
+      mockAuth.mockResolvedValueOnce({ user: { id: "user-123" }, expires: "2099-01-01" });
 
       vi.mocked(metadataService.getAnimeDetails).mockResolvedValueOnce({
         id: "anilist:16498",

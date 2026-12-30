@@ -17,12 +17,11 @@ export function ArchiveSpotlight({
   const item = active ?? recent[0];
   if (!item) return null;
   const next = active && active.totalEpisodes > 0 ? active.nextUp : null;
-  const target =
-    item.id.startsWith("demo-") || item.id.startsWith("cw-")
-      ? `${item.externalSource}-${item.externalId}`
-      : item.id.startsWith("db-")
-        ? item.id
-        : `db-${item.id}`;
+  const target = item.id.startsWith("cw-")
+    ? `${item.externalSource}-${item.externalId}`
+    : item.id.startsWith("db-")
+      ? item.id
+      : `db-${item.id}`;
   const href = `/title/${target}?${next ? `season=${next.seasonNumber}&` : ""}type=${item.type}`;
   return (
     <section

@@ -70,7 +70,7 @@ describe("demoTitles dataset", () => {
     expect(demoLibraryItems.length).toBe(demoTitles.length);
 
     for (const item of demoLibraryItems) {
-      expect(item.id).toMatch(/^demo-(tmdb|anilist)-/);
+      expect(item.id).toMatch(/^(tmdb|anilist)-/);
       expect(item.title.trim().length).toBeGreaterThan(0);
       expect(item.mediaType).toMatch(/^(MOVIE|TV|ANIME)$/);
       expect(item.status).toMatch(/^(WATCHED|WATCHING|PLAN_TO_WATCH|ON_HOLD|DROPPED)$/);

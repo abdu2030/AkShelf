@@ -18,7 +18,7 @@ export function RecentlyWatchedCard({ item, className }: RecentlyWatchedCardProp
   const { id, externalSource, externalId, title, type, posterUrl, year, rating, watchedAt } = item;
 
   // Prefer direct database record route if available (e.g. "db-cuid..."), else fallback to provider slug
-  const isDbId = Boolean(id && !id.startsWith("demo-") && !id.startsWith("rw-"));
+  const isDbId = Boolean(id && !id.startsWith("rw-"));
   const targetId = isDbId
     ? id.startsWith("db-")
       ? id

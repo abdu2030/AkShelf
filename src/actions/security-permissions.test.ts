@@ -9,10 +9,12 @@ import {
   updateTitleRatingAction,
   updateTitleStatusAction,
 } from "./tracking";
+import * as tracking from "./tracking";
 import { loginAction } from "./auth";
 import { fetchMoreHistoryAction } from "./history";
 import { auth, signIn } from "@/lib/auth";
 import { AuthError } from "next-auth";
+import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { metadataService } from "@/lib/metadata/service";
 
@@ -25,6 +27,7 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/metadata/service", () => ({
   metadataService: {
     getTvSeason: vi.fn(),
+    getTitleDetails: vi.fn(),
     getAnimeDetails: vi.fn(),
     search: vi.fn(),
   },
@@ -66,148 +69,66 @@ describe("Security Validation & Permission Boundaries Suite (Day 45)", () => {
     vi.clearAllMocks();
   });
 
-  describe("1. Unauthorized Server Action Defense (Zero Database Mutation)", () => {
-    it("updateTitleStatusAction rejects unauthorized database mutations when unauthenticated", async () => {
-      mockAuth.mockResolvedValueOnce(null as unknown as Awaited<ReturnType<typeof auth>>);
+  describe("1. Requests Without a Session", () => {
+    const show = { titleExternalSource: "tmdb", titleExternalId: "1399" } as const;
+    // Every action exported from tracking.ts, with input that would be accepted from the owner.
+    const requests: Record<string, () => Promise<tracking.TrackingActionResult>> = {
+      toggleEpisodeProgressAction: () =>
+        toggleEpisodeProgressAction({ ...show, seasonNumber: 1, episodeNumber: 1, watched: true }),
+      batchSeasonProgressAction: () =>
+        batchSeasonProgressAction({
+          ...show,
+          seasonNumber: 1,
+          episodeNumbers: [1, 2, 3, 4],
+          watched: true,
+        }),
+      batchSeriesProgressAction: () =>
+        tracking.batchSeriesProgressAction({
+          ...show,
+          watched: true,
+          seasons: [{ seasonNumber: 1, episodeCount: 2 }],
+        }),
+      updateTitleStatusAction: () => updateTitleStatusAction({ ...show, status: "WATCHED" }),
+      updateTitleRatingAction: () => updateTitleRatingAction({ ...show, rating: 9 }),
+      updateTitleDatesAction: () => updateTitleDatesAction({ ...show, startedAt: "2026-01-01" }),
+      syncTitleSeasonsAction: () =>
+        syncTitleSeasonsAction({
+          ...show,
+          seasons: [{ seasonNumber: 1, name: "Season 1", episodeCount: 10 }],
+        }),
+      syncSeasonEpisodesAction: () =>
+        syncSeasonEpisodesAction({
+          ...show,
+          seasonNumber: 1,
+          episodes: [{ episodeNumber: 1, name: "Winter Is Coming" }],
+        }),
+      fetchSeasonEpisodesAction: () => fetchSeasonEpisodesAction({ ...show, seasonNumber: 1 }),
+    };
 
-      const result = await updateTitleStatusAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "550",
-        status: "WATCHED",
-        titleName: "Fight Club",
-        mediaType: "MOVIE",
+    it("covers every tracking action", () => {
+      expect(Object.keys(requests).sort()).toEqual(Object.keys(tracking).sort());
+    });
+
+    it.each(Object.entries(requests))("%s is refused and does nothing", async (_name, request) => {
+      mockAuth.mockResolvedValueOnce(null);
+
+      expect(await request()).toEqual({
+        success: false,
+        error: "You are signed out. Sign in to save your changes.",
       });
-
-      expect(result.success).toBe(true);
-      expect(result.isDemo).toBe(true);
-      expect(result.status).toBe("WATCHED");
       expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.title.upsert).not.toHaveBeenCalled();
+      expect(metadataService.getTvSeason).not.toHaveBeenCalled();
+      expect(metadataService.getTitleDetails).not.toHaveBeenCalled();
+      expect(revalidatePath).not.toHaveBeenCalled();
     });
 
-    it("updateTitleRatingAction rejects unauthorized database mutations when unauthenticated", async () => {
-      mockAuth.mockResolvedValueOnce(null as unknown as Awaited<ReturnType<typeof auth>>);
-
-      const result = await updateTitleRatingAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "550",
-        rating: 9,
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.isDemo).toBe(true);
-      expect(result.rating).toBe(9);
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
-
-    it("updateTitleDatesAction rejects unauthorized database mutations when unauthenticated", async () => {
-      mockAuth.mockResolvedValueOnce(null as unknown as Awaited<ReturnType<typeof auth>>);
-
-      const result = await updateTitleDatesAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "550",
-        startedAt: "2026-01-01",
-        watchedAt: "2026-01-02",
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.isDemo).toBe(true);
-      expect(result.startedAt).toBeInstanceOf(Date);
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
-
-    it("toggleEpisodeProgressAction rejects unauthorized database mutations when unauthenticated", async () => {
-      mockAuth.mockResolvedValueOnce(null as unknown as Awaited<ReturnType<typeof auth>>);
-
-      const result = await toggleEpisodeProgressAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "1399",
-        seasonNumber: 1,
-        episodeNumber: 1,
-        watched: true,
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.isDemo).toBe(true);
-      expect(result.watched).toBe(true);
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
-
-    it("batchSeasonProgressAction rejects unauthorized database mutations when unauthenticated", async () => {
-      mockAuth.mockResolvedValueOnce(null as unknown as Awaited<ReturnType<typeof auth>>);
-
-      const result = await batchSeasonProgressAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "1399",
-        seasonNumber: 1,
-        episodeNumbers: [1, 2, 3, 4],
-        watched: true,
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.isDemo).toBe(true);
-      expect(result.count).toBe(4);
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
-
-    it("syncTitleSeasonsAction simulates metadata in memory without database writes when unauthenticated", async () => {
-      mockAuth.mockResolvedValueOnce(null as unknown as Awaited<ReturnType<typeof auth>>);
-
-      const result = await syncTitleSeasonsAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "1399",
-        seasons: [{ seasonNumber: 1, name: "Season 1", episodeCount: 10 }],
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.isDemo).toBe(true);
-      expect(result.seasons).toHaveLength(1);
-      expect(prisma.season.upsert).not.toHaveBeenCalled();
-    });
-
-    it("syncSeasonEpisodesAction simulates episode sync in memory without database writes when unauthenticated", async () => {
-      mockAuth.mockResolvedValueOnce(null as unknown as Awaited<ReturnType<typeof auth>>);
-
-      const result = await syncSeasonEpisodesAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "1399",
-        seasonNumber: 1,
-        episodes: [{ episodeNumber: 1, name: "Winter Is Coming" }],
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.isDemo).toBe(true);
-      expect(result.episodes).toHaveLength(1);
-      expect(prisma.episode.upsert).not.toHaveBeenCalled();
-    });
-
-    it("fetchSeasonEpisodesAction fetches provider metadata without writing to database when unauthenticated", async () => {
-      mockAuth.mockResolvedValueOnce(null as unknown as Awaited<ReturnType<typeof auth>>);
-      vi.mocked(metadataService.getTvSeason).mockResolvedValueOnce({
-        seasonNumber: 1,
-        name: "Season 1",
-        episodeCount: 1,
-        episodes: [{ episodeNumber: 1, name: "Pilot" }],
-      });
-
-      const result = await fetchSeasonEpisodesAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "1399",
-        seasonNumber: 1,
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.isDemo).toBe(true);
-      expect(result.episodes).toHaveLength(1);
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
-
-    it("fetchMoreHistoryAction falls back to demo history without querying real database when unauthenticated", async () => {
-      mockAuth.mockResolvedValueOnce(null as unknown as Awaited<ReturnType<typeof auth>>);
+    it("fetchMoreHistoryAction returns nothing and does not query the database", async () => {
+      mockAuth.mockResolvedValueOnce(null);
 
       const result = await fetchMoreHistoryAction({ limit: 10, offset: 0 });
 
-      expect(result.items.length).toBeGreaterThan(0);
-      expect(result.items[0].id).toContain("demo-hist");
+      expect(result).toEqual({ items: [], totalCount: 0, hasMore: false });
       expect(prisma.watchHistory.findMany).not.toHaveBeenCalled();
     });
   });

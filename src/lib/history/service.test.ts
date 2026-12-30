@@ -26,23 +26,18 @@ describe("getWatchHistory Service", () => {
     vi.clearAllMocks();
   });
 
-  it("returns demo history items when user is unauthenticated", async () => {
+  it("returns nothing without a session", async () => {
     mockAuth.mockResolvedValueOnce(null);
 
-    const result = await getWatchHistory();
-
-    expect(result.items.length).toBeGreaterThan(0);
-    expect(result.totalCount).toBeGreaterThan(0);
-    expect(result.items[0]).toHaveProperty("titleName");
-    expect(result.items[0]).toHaveProperty("actionSentence");
+    expect(await getWatchHistory()).toEqual({ items: [], totalCount: 0, hasMore: false });
+    expect(prisma.watchHistory.findMany).not.toHaveBeenCalled();
   });
 
-  it("filters demo history items by media type", async () => {
-    mockAuth.mockResolvedValueOnce(null);
+  it("throws when the database cannot be read, so an outage is not shown as history", async () => {
+    mockAuth.mockResolvedValueOnce({ user: { id: "user-123" }, expires: "2099-01-01" });
+    vi.mocked(prisma.watchHistory.findMany).mockRejectedValueOnce(new Error("DB down"));
 
-    const result = await getWatchHistory({ typeFilter: "MOVIE" });
-
-    expect(result.items.every((i) => i.mediaType === "MOVIE")).toBe(true);
+    await expect(getWatchHistory()).rejects.toThrow("DB down");
   });
 
   it("queries prisma database when user is authenticated", async () => {

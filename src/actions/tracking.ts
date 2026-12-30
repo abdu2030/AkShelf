@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
+import { SIGNED_OUT_MESSAGE } from "@/lib/auth/errors";
 import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
 import { ensureSeasonRecord, persistTitleSeasons } from "@/lib/season/storage";
@@ -43,7 +44,6 @@ export type TrackingActionResult = {
   rating?: number | null;
   startedAt?: Date | null;
   watchedAt?: Date | null;
-  isDemo?: boolean;
   seasons?: Array<{
     seasonNumber: number;
     name: string | null;
@@ -55,6 +55,12 @@ export type TrackingActionResult = {
     airDate?: string | null;
     runtime?: number | null;
   }>;
+};
+
+/** Answer to every request without a session. Nothing is read or written for it. */
+const SIGNED_OUT: TrackingActionResult = {
+  success: false,
+  error: SIGNED_OUT_MESSAGE,
 };
 
 /**
@@ -91,16 +97,7 @@ export async function toggleEpisodeProgressAction(
   const userId = session?.user?.id;
 
   if (!userId) {
-    // If running in demo mode or without authentication, return simulated success
-    return {
-      success: true,
-      watched,
-      seasonNumber,
-      episodeNumber,
-      isDemo: true,
-      statusTransitioned: false,
-      status: "WATCHING",
-    };
+    return SIGNED_OUT;
   }
 
   try {
@@ -232,7 +229,6 @@ export async function toggleEpisodeProgressAction(
     revalidatePath(`/title/${titleExternalSource}-${titleExternalId}`);
     revalidatePath("/watchlist");
     revalidatePath(`/title/${titleExternalSource}:${titleExternalId}`);
-    revalidatePath(`/title/demo-${titleExternalSource}-${titleExternalId}`);
     revalidatePath("/");
     revalidatePath("/library");
     revalidatePath("/history");
@@ -286,14 +282,7 @@ export async function batchSeasonProgressAction(
   const userId = session?.user?.id;
 
   if (!userId) {
-    return {
-      success: true,
-      watched,
-      seasonNumber,
-      count: episodeNumbers.length,
-      isDemo: true,
-      status: allSeasonsWatched ? "WATCHED" : watched ? "WATCHING" : "PLAN_TO_WATCH",
-    };
+    return SIGNED_OUT;
   }
 
   try {
@@ -480,7 +469,6 @@ export async function batchSeasonProgressAction(
 
     revalidatePath(`/title/${titleExternalSource}:${titleExternalId}`);
     revalidatePath(`/title/${titleExternalSource}-${titleExternalId}`);
-    revalidatePath(`/title/demo-${titleExternalSource}-${titleExternalId}`);
     if (resolvedDbTitleId) {
       revalidatePath(`/title/db-${resolvedDbTitleId}`);
       revalidatePath(`/title/${resolvedDbTitleId}`);
@@ -543,11 +531,7 @@ export async function updateTitleStatusAction(
   const userId = session?.user?.id;
 
   if (!userId) {
-    return {
-      success: true,
-      status,
-      isDemo: true,
-    };
+    return SIGNED_OUT;
   }
 
   // Auto-enrich poster and metadata if not explicitly provided
@@ -711,7 +695,6 @@ export async function updateTitleStatusAction(
     });
 
     revalidatePath(`/title/${titleExternalSource}:${titleExternalId}`);
-    revalidatePath(`/title/demo-${titleExternalSource}-${titleExternalId}`);
     if (resolvedDbTitleId) {
       revalidatePath(`/title/db-${resolvedDbTitleId}`);
       revalidatePath(`/title/${resolvedDbTitleId}`);
@@ -770,11 +753,7 @@ export async function updateTitleRatingAction(
   const userId = session?.user?.id;
 
   if (!userId) {
-    return {
-      success: true,
-      rating,
-      isDemo: true,
-    };
+    return SIGNED_OUT;
   }
 
   try {
@@ -871,7 +850,6 @@ export async function updateTitleRatingAction(
     });
 
     revalidatePath(`/title/${titleExternalSource}:${titleExternalId}`);
-    revalidatePath(`/title/demo-${titleExternalSource}-${titleExternalId}`);
     if (resolvedDbTitleId) {
       revalidatePath(`/title/db-${resolvedDbTitleId}`);
       revalidatePath(`/title/${resolvedDbTitleId}`);
@@ -933,12 +911,7 @@ export async function updateTitleDatesAction(
   const parsedWatchedAt = watchedAt ? new Date(watchedAt) : watchedAt === null ? null : undefined;
 
   if (!userId) {
-    return {
-      success: true,
-      startedAt: parsedStartedAt ?? null,
-      watchedAt: parsedWatchedAt ?? null,
-      isDemo: true,
-    };
+    return SIGNED_OUT;
   }
 
   try {
@@ -1011,7 +984,6 @@ export async function updateTitleDatesAction(
     });
 
     revalidatePath(`/title/${titleExternalSource}:${titleExternalId}`);
-    revalidatePath(`/title/demo-${titleExternalSource}-${titleExternalId}`);
     if (resolvedDbTitleId) {
       revalidatePath(`/title/db-${resolvedDbTitleId}`);
       revalidatePath(`/title/${resolvedDbTitleId}`);
@@ -1065,21 +1037,7 @@ export async function syncTitleSeasonsAction(
   const userId = session?.user?.id;
 
   if (!userId) {
-    const targetSeasons =
-      selectedSeasonNumber !== undefined
-        ? seasons.filter((s) => s.seasonNumber === selectedSeasonNumber)
-        : seasons;
-
-    return {
-      success: true,
-      count: targetSeasons.length,
-      seasons: targetSeasons.map((s) => ({
-        seasonNumber: s.seasonNumber,
-        name: s.name ?? null,
-        episodeCount: s.episodeCount,
-      })),
-      isDemo: true,
-    };
+    return SIGNED_OUT;
   }
 
   try {
@@ -1109,7 +1067,6 @@ export async function syncTitleSeasonsAction(
     });
 
     revalidatePath(`/title/${titleExternalSource}:${titleExternalId}`);
-    revalidatePath(`/title/demo-${titleExternalSource}-${titleExternalId}`);
 
     return {
       success: true,
@@ -1161,22 +1118,7 @@ export async function syncSeasonEpisodesAction(
   const userId = session?.user?.id;
 
   if (!userId) {
-    const targetEpisodes = selectiveEpisodeNumbers
-      ? episodes.filter((ep) => selectiveEpisodeNumbers.includes(ep.episodeNumber))
-      : episodes;
-
-    return {
-      success: true,
-      count: targetEpisodes.length,
-      seasonNumber,
-      episodes: targetEpisodes.map((ep) => ({
-        episodeNumber: ep.episodeNumber,
-        name: ep.name ?? null,
-        airDate: ep.airDate ?? null,
-        runtime: ep.runtime ?? null,
-      })),
-      isDemo: true,
-    };
+    return SIGNED_OUT;
   }
 
   try {
@@ -1212,7 +1154,6 @@ export async function syncSeasonEpisodesAction(
     });
 
     revalidatePath(`/title/${titleExternalSource}:${titleExternalId}`);
-    revalidatePath(`/title/demo-${titleExternalSource}-${titleExternalId}`);
 
     return {
       success: true,
@@ -1252,6 +1193,11 @@ export async function fetchSeasonEpisodesAction(
   }
 
   const { titleExternalSource, titleExternalId, seasonNumber, titleName, mediaType } = parsed.data;
+
+  const session = await auth();
+  if (!session?.user?.id) {
+    return SIGNED_OUT;
+  }
 
   try {
     let episodes: Array<{
@@ -1298,11 +1244,8 @@ export async function fetchSeasonEpisodesAction(
       }
     }
 
-    // 2. If authenticated and episodes found, persist them lazily (Day 31 storage integration)
-    const session = await auth();
-    const userId = session?.user?.id;
-
-    if (userId && episodes.length > 0) {
+    // 2. If episodes were found, persist them lazily (Day 31 storage integration)
+    if (episodes.length > 0) {
       try {
         await prisma.$transaction(
           async (tx) => {
@@ -1342,7 +1285,6 @@ export async function fetchSeasonEpisodesAction(
       seasonNumber,
       count: episodes.length,
       episodes,
-      isDemo: !userId,
     };
   } catch (error) {
     safeLogger.error("[TrackingAction] Failed to fetch season episodes:", error);
@@ -1377,12 +1319,7 @@ export async function batchSeriesProgressAction(
   const userId = session?.user?.id;
 
   if (!userId) {
-    return {
-      success: true,
-      watched,
-      isDemo: true,
-      status: watched ? "WATCHED" : "PLAN_TO_WATCH",
-    };
+    return SIGNED_OUT;
   }
 
   try {
@@ -1571,7 +1508,6 @@ export async function batchSeriesProgressAction(
     );
 
     revalidatePath(`/title/${titleExternalSource}:${titleExternalId}`);
-    revalidatePath(`/title/demo-${titleExternalSource}-${titleExternalId}`);
     if (resolvedDbTitleId) {
       revalidatePath(`/title/db-${resolvedDbTitleId}`);
       revalidatePath(`/title/${resolvedDbTitleId}`);

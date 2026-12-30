@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { ChevronDown, BookmarkPlus, Check, Trash2, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { StatusBadge, WatchStatusType, statusConfig } from "@/components/ui/status-badge";
+import { useToast } from "@/components/ui/toast";
 import { updateTitleStatusAction } from "@/actions/tracking";
 
 export interface StatusSelectorProps {
@@ -46,6 +47,7 @@ export function StatusSelector({
   const [status, setStatus] = useState<WatchStatusType | null | undefined>(currentStatus);
   const [isPending, setIsPending] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const { showToast } = useToast();
 
   // Sync internal state if prop changes externally
   if (prevPropStatus !== currentStatus) {
@@ -101,14 +103,16 @@ export function StatusSelector({
         });
 
         if (!result.success) {
-          // Revert optimistic update on failure
-          setStatus(previousStatus);
-          onStatusChange?.(previousStatus ?? null);
+          throw new Error(result.error);
         }
       } catch (err) {
-        console.error("[StatusSelector] Failed to update status:", err);
+        // Revert optimistic update on failure
         setStatus(previousStatus);
         onStatusChange?.(previousStatus ?? null);
+        showToast({
+          type: "error",
+          message: (err instanceof Error && err.message) || "Could not save the status. Try again.",
+        });
       } finally {
         setIsPending(false);
       }

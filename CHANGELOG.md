@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CSV exports neutralise cells that spreadsheets would run as formulas.
 - The Content Security Policy runs only scripts that carry a nonce, which is new for every request. Injected inline scripts, event handlers and `javascript:` links no longer run. `unsafe-eval` and third-party connections are gone in production.
 - Every address except `/login` needs a session by default, so a new page cannot be public by accident.
+- Tracking actions refuse requests without a session. They used to answer "saved" and write nothing.
+- Signing in while the database is unreachable is refused with a clear message. It used to open a session for an account that does not exist, which stayed empty and could not save.
 - Dependency updates without breaking changes: `npm audit` findings down from 20 to 7, all in development tooling that needs a major upgrade.
 
 ### Added
@@ -32,9 +34,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Library filters and sorting live in the URL, so they can be bookmarked and survive the back button.
 - Route protection moved from `src/middleware.ts` to `src/proxy.ts`, the name Next.js 16 expects, and now runs on Node.js.
 - Pages render on demand, because a nonce cannot be added to pages built in advance.
+- When the database cannot be reached, pages say so and offer to try again (`src/app/error.tsx`), instead of showing an empty shelf or sample titles.
+
+### Removed
+
+- Sample titles no longer appear in the app. An empty shelf used to mark them as watched in search and on title pages, and Library and History showed them when the database failed. They remain in `npm run db:seed` and on `/dev/components`.
 
 ### Fixed
 
+- A status or movie change that could not be saved now says why, instead of silently switching back.
 - Links from Home such as "Watched" or "View highest rated" opened the library unfiltered.
 - The `users.password_hash` column was missing from the migration history.
 - Pages were briefly rendered twice while loading, because reading the saved theme discarded content that was still arriving.
