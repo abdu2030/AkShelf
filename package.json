@@ -16,6 +16,8 @@
     "test:smoke": "playwright test e2e/smoke.spec.ts --project=chromium",
     "test:smoke:devices": "playwright test e2e/smoke.spec.ts",
     "db:migrate": "node --env-file=.env.local node_modules/prisma/build/index.js migrate dev",
+    "db:deploy": "node --env-file=.env.local node_modules/prisma/build/index.js migrate deploy",
+    "db:baseline": "node --env-file=.env.local node_modules/prisma/build/index.js migrate resolve --applied 20261008162125_init_schema",
     "db:seed": "node --env-file=.env.local node_modules/prisma/build/index.js db seed",
     "db:seed:clean": "node --env-file=.env.local node_modules/prisma/build/index.js db seed -- --clean",
     "db:provision": "tsx --env-file=.env.local scripts/provision-owner.ts",
