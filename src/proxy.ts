@@ -1,28 +1,19 @@
 import { auth } from "@/lib/auth";
+import { buildContentPolicy } from "@/lib/security/content-policy";
 import { NextResponse } from "next/server";
 
 export function handleProxy(req: {
   auth?: unknown;
+  headers: Headers;
   nextUrl: { pathname: string; search: string; origin: string };
 }) {
   const isLoggedIn = !!req.auth;
   const { pathname, search } = req.nextUrl;
   const isLoginPage = pathname === "/login" || pathname.startsWith("/login/");
 
-  const isProtected =
-    pathname === "/" ||
-    pathname.startsWith("/search") ||
-    pathname.startsWith("/title") ||
-    pathname.startsWith("/library") ||
-    pathname.startsWith("/watchlist") ||
-    pathname.startsWith("/history") ||
-    pathname.startsWith("/settings") ||
-    pathname.startsWith("/dev");
-
-  if (isProtected && !isLoggedIn) {
+  if (!isLoginPage && !isLoggedIn) {
     const loginUrl = new URL("/login", req.nextUrl.origin);
-    const callback = `${pathname}${search}`;
-    loginUrl.searchParams.set("callbackUrl", callback);
+    loginUrl.searchParams.set("callbackUrl", `${pathname}${search}`);
     return NextResponse.redirect(loginUrl);
   }
 
@@ -30,21 +21,23 @@ export function handleProxy(req: {
     return NextResponse.redirect(new URL("/", req.nextUrl.origin));
   }
 
-  return NextResponse.next();
+  // Next.js reads the nonce from the request's policy and puts it on its own scripts. The root
+  // layout reads x-nonce for ours.
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const policy = buildContentPolicy(nonce);
+  const headers = new Headers(req.headers);
+  headers.set("x-nonce", nonce);
+  headers.set("Content-Security-Policy", policy);
+
+  const response = NextResponse.next({ request: { headers } });
+  response.headers.set("Content-Security-Policy", policy);
+  return response;
 }
 
 export default auth((req) => handleProxy(req));
 
+// Every address except the API, which checks the session itself, and images in the site root.
+// Do not exclude prefetch requests: anyone can send that header and would skip the sign-in check.
 export const config = {
-  matcher: [
-    "/",
-    "/search/:path*",
-    "/title/:path*",
-    "/library/:path*",
-    "/watchlist/:path*",
-    "/history/:path*",
-    "/settings/:path*",
-    "/dev/:path*",
-    "/login",
-  ],
+  matcher: ["/((?!api/|_next/|[^/]+\\.(?:ico|png|svg)$).*)"],
 };

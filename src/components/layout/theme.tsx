@@ -42,7 +42,7 @@ const THEME_INIT_SCRIPT = `(function() {
   } catch (e) {}
 })();`;
 
-export function ThemeScript() {
+export function ThemeScript({ nonce }: { nonce?: string }) {
   const isInserted = useRef(false);
 
   useServerInsertedHTML(() => {
@@ -51,6 +51,7 @@ export function ThemeScript() {
     return (
       <script
         key="akshelf-theme-init"
+        nonce={nonce}
         dangerouslySetInnerHTML={{
           __html: THEME_INIT_SCRIPT,
         }}

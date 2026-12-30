@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { headers } from "next/headers";
 import "./globals.css";
 import "./motion.css";
 import { AmbientBackdrop } from "@/components/layout/ambient-backdrop";
@@ -26,11 +27,14 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Reading the request also renders every page on demand, which a new nonce per request needs
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
+
   return (
     <html lang="en" suppressHydrationWarning className={inter.variable}>
       <body className="min-h-screen flex flex-col font-sans antialiased text-ink">
@@ -42,7 +46,7 @@ export default function RootLayout({
         </a>
         <AmbientBackdrop />
         <PointerEffects />
-        <ThemeScript />
+        <ThemeScript nonce={nonce} />
         <ToastProvider>{children}</ToastProvider>
       </body>
     </html>

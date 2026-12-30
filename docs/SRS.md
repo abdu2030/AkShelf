@@ -217,7 +217,7 @@ Supabase serves every table in the `public` schema over its Data API. Prisma cre
 | SEC-09 | Changing the password signs out every other device. Today an old session stays valid for up to 30 days.  | Week 2     |
 | SEC-10 | Optional two-factor sign-in with an authenticator app, plus ten single-use recovery codes.               | Week 2     |
 | SEC-11 | Settings lists active sessions, with sign-out for each, and a log of security events.                    | Week 2     |
-| SEC-12 | Scripts run only with a per-request nonce, which removes `unsafe-inline`.                                | Week 1     |
+| SEC-12 | Scripts run only with a per-request nonce, which removes `unsafe-inline`.                                | Done       |
 | SEC-13 | Tracking actions reject requests without a session. Today some fall back to demo mode and write nothing. | Week 1     |
 | SEC-14 | No known high or critical advisory in installed packages. Seven remain in Prisma and Vitest tooling.     | Week 1     |
 | SEC-15 | Two-factor secrets and backups are encrypted with a key that is not in the database.                     | Weeks 2, 7 |

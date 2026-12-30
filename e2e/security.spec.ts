@@ -69,5 +69,43 @@ test.describe("Security Boundaries & Permission Controls (Day 45)", () => {
       await page.waitForURL((url) => !url.pathname.includes("/login"), { timeout: 15000 });
       expect(new URL(page.url()).pathname).toBe("/");
     });
+
+    test("loads every page without the content policy blocking anything", async ({ page }) => {
+      const blocked: string[] = [];
+      await page.exposeFunction("reportBlocked", (entry: string) => blocked.push(entry));
+      await page.addInitScript(() => {
+        document.addEventListener("securitypolicyviolation", (event) => {
+          const report = (window as unknown as { reportBlocked: (entry: string) => void })
+            .reportBlocked;
+          report(`${location.pathname}: ${event.violatedDirective} ${event.blockedURI}`);
+        });
+      });
+
+      const routes = ["/", "/library", "/watchlist", "/history", "/settings", "/search"];
+      for (const route of [...routes, "/title/tmdb:27205?type=MOVIE", "/not-a-page"]) {
+        const response = await page.goto(route);
+        const policy = response?.headers()["content-security-policy"];
+        expect(policy, route).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic';/);
+        await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+      }
+      expect(blocked).toEqual([]);
+    });
+
+    test("does not run scripts that the server did not approve", async ({ page }) => {
+      // Stands in for a stored attack: a script that ended up in the page's HTML
+      await page.route("**/settings", async (route) => {
+        const response = await route.fetch();
+        const body = (await response.text()).replace(
+          "</body>",
+          `<script>document.title = "attacked"</script></body>`,
+        );
+        await route.fulfill({ response, body });
+      });
+
+      await page.goto("/settings");
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      expect(await page.content()).toContain('document.title = "attacked"');
+      await expect(page).not.toHaveTitle("attacked");
+    });
   });
 });
