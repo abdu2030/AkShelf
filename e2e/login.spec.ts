@@ -8,7 +8,7 @@ test.describe("Login Flow & Route Protection (Day 44)", () => {
     await page.goto("/login");
 
     // Check header and branding
-    await expect(page.locator("h1")).toContainText("Welcome back");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Welcome back");
     await expect(page.getByText("Your movies, shows and anime, on one shelf.")).toBeVisible();
 
     // Check input fields

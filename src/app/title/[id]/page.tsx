@@ -10,6 +10,7 @@ import { metadataService } from "@/lib/metadata";
 import { CastMemberItem, CastPreview } from "@/components/title/cast-preview";
 import { MetadataPanel } from "@/components/title/metadata-panel";
 import { TitleHero } from "@/components/title/title-hero";
+import { posterTransitionName } from "@/lib/motion/poster-handoff";
 import { SeasonEpisodesSection } from "@/components/title/season-episodes-section";
 import { StatusSelector } from "@/components/title/status-selector";
 import { RatingControl } from "@/components/title/rating-control";
@@ -584,6 +585,7 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
         <div>
           <Link
             href="/library"
+            transitionTypes={["nav-back"]}
             className="inline-flex items-center gap-2 text-sm font-medium text-ink-muted hover:text-ink transition-colors px-3 py-1.5 rounded-lg hover:bg-surface-elevated/40"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
@@ -606,10 +608,14 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
           status={titleData.userStatus}
           rating={titleData.userRating}
           voteAverage={titleData.voteAverage}
+          posterName={posterTransitionName(id)}
         />
 
         {/* 2. Your Shelf Panel (Section 10.4 & Page 38) */}
-        <section aria-labelledby="your-shelf-heading" className="surface-1 p-5 sm:p-6 space-y-4">
+        <section
+          aria-labelledby="your-shelf-heading"
+          className="surface-1 rise rounded-2xl p-5 sm:p-6 space-y-4"
+        >
           <div className="flex items-center justify-between">
             <h2
               id="your-shelf-heading"
@@ -662,13 +668,13 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
 
               {!isMovie &&
                 (dbProgress ? (
-                  <span className="text-xs text-ink-muted font-mono font-medium">
+                  <span className="text-xs text-ink-muted tabular-nums font-medium">
                     {knownTotal
                       ? `Progress: ${seriesProgress!.watchedEpisodes} / ${seriesProgress!.totalEpisodes} eps (${seriesProgress!.percentage}%)`
                       : `${seriesProgress!.watchedEpisodes} episodes watched · total unconfirmed`}
                   </span>
                 ) : titleData.currentEpisode != null && titleData.currentEpisode > 0 ? (
-                  <span className="text-xs text-ink-muted font-mono font-medium">
+                  <span className="text-xs text-ink-muted tabular-nums font-medium">
                     Progress: S{titleData.season || 1} E{titleData.currentEpisode}
                   </span>
                 ) : null)}

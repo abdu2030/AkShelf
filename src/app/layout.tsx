@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
-import { ThemeProvider } from "@/components/layout/theme-provider";
+import "./motion.css";
+import { AmbientBackdrop } from "@/components/layout/ambient-backdrop";
+import { ThemeScript } from "@/components/layout/theme";
+import { PointerEffects } from "@/components/motion/pointer-effects";
 import { ToastProvider } from "@/components/ui/toast";
 
 const inter = Inter({
@@ -37,9 +40,10 @@ export default function RootLayout({
         >
           Skip to content
         </a>
-        <ThemeProvider>
-          <ToastProvider>{children}</ToastProvider>
-        </ThemeProvider>
+        <AmbientBackdrop />
+        <PointerEffects />
+        <ThemeScript />
+        <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
   );

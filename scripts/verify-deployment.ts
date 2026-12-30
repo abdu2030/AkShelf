@@ -81,7 +81,45 @@ async function main() {
     });
   }
 
-  // 4. Print Summary Table
+  // 4. Supabase publishes the public schema through its Data API, so every table needs RLS.
+  try {
+    const tables = await prisma.$queryRaw<
+      { name: string; rowSecurity: boolean; apiAccess: boolean }[]
+    >`
+      SELECT c.relname AS "name",
+             c.relrowsecurity AS "rowSecurity",
+             EXISTS (
+               SELECT 1 FROM pg_roles r
+               WHERE r.rolname IN ('anon', 'authenticated')
+                 AND has_table_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, DELETE')
+             ) AS "apiAccess"
+      FROM pg_class c
+      WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
+      ORDER BY c.relname`;
+    const open = tables.filter((table) => !table.rowSecurity);
+    const granted = tables.filter((table) => table.apiAccess);
+    results.push({
+      name: "Row Level Security",
+      category: "Database",
+      status: open.length > 0 ? "FAIL" : granted.length > 0 ? "WARN" : "PASS",
+      message:
+        open.length > 0
+          ? `Off on ${open.length} tables: npm run db:deploy`
+          : granted.length > 0
+            ? `On, but ${granted.length} tables keep API grants`
+            : `On for all ${tables.length} tables`,
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    results.push({
+      name: "Row Level Security",
+      category: "Database",
+      status: "FAIL",
+      message: `Could not verify: ${msg.split("\n")[0]}`,
+    });
+  }
+
+  // 5. Print Summary Table
   console.log(
     "┌─────────────────────────────┬─────────────┬────────┬──────────────────────────────────────────┐",
   );

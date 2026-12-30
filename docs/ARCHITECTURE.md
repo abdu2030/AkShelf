@@ -131,6 +131,9 @@ Every mutation in AkShelf executes through type-safe Next.js Server Actions:
 ## 5. Security & Defensive Invariants
 
 1. **Server-Derived Identity**: The client never passes `userId` in any payload. All mutations extract `userId = session.user.id` on the server.
-2. **Defensive Headers**: `Content-Security-Policy` limits script/style/image execution to trusted origins (`image.tmdb.org`, `s4.anilist.co`, `supabase.co`). `Strict-Transport-Security` enforces HTTPS for 2 years.
+2. **Defensive Headers**: `Content-Security-Policy` limits scripts, styles and network calls to the app's own origin (no `unsafe-eval` in production) and images to the poster hosts (`image.tmdb.org`, `s4.anilist.co` and similar). `Strict-Transport-Security` enforces HTTPS for 2 years.
 3. **Secret Redaction**: `sanitizeErrorForClient` suppresses raw database connection strings, passwords, and file paths from ever reaching browser logs.
 4. **SQL Injection Immunity**: 100% of database queries execute through Prisma's parameterized engine.
+5. **Closed Data API**: Row level security is on for every table and the Supabase `anon` and `authenticated` roles hold no privileges. Prisma connects as the table owner, so the app is unaffected. `src/lib/db/rls-coverage.test.ts` fails when a new model lacks this, and `npm run deploy:check` verifies the live database.
+6. **Sign-in Throttling**: 5 failed attempts per client (100 overall) in 15 minutes lock sign-in, on both the form and `/api/auth/callback/credentials`. The counter lives in memory, so each server instance counts separately.
+7. **Private by Default**: Search, exports and backup verification require a session, so the deployment cannot be used as an open proxy to the metadata providers.

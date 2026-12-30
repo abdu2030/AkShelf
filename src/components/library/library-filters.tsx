@@ -136,11 +136,7 @@ export function LibraryFilters({
     >
       {/* Top Row: Media Type Filter Chips & Sorting Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="group"
-          aria-label="Filter by media type"
-          className="flex items-center gap-2 flex-wrap"
-        >
+        <div role="group" aria-label="Filter by media type" className="chip-row">
           {mediaTypeOptions.map((opt) => {
             const isSelected = selectedType === opt.value;
             const count = counts?.byType?.[opt.value];
@@ -166,7 +162,7 @@ export function LibraryFilters({
                 {count !== undefined ? (
                   <span
                     className={cn(
-                      "text-[11px] font-mono px-1.5 py-0.2 rounded-full",
+                      "text-[11px] tabular-nums px-1.5 py-0.2 rounded-full",
                       isSelected ? "bg-black/10 text-accent-ink" : "bg-white/6 text-ink-muted",
                     )}
                   >
@@ -206,11 +202,7 @@ export function LibraryFilters({
       </div>
 
       {/* Bottom Row: Watch Status Pills */}
-      <div
-        role="group"
-        aria-label="Filter by watch status"
-        className="flex items-center gap-2 flex-wrap pt-1 border-t border-divider"
-      >
+      <div role="group" aria-label="Filter by watch status" className="chip-row">
         {statusFilterOptions.map((opt) => {
           const isSelected = selectedStatus === opt.value;
           const count = counts?.byStatus?.[opt.value];
@@ -247,7 +239,7 @@ export function LibraryFilters({
               {count !== undefined ? (
                 <span
                   className={cn(
-                    "text-[10px] font-mono px-1 rounded-full",
+                    "text-[10px] tabular-nums px-1 rounded-full",
                     isSelected ? "bg-black/20" : "bg-white/6 text-ink-muted",
                   )}
                 >

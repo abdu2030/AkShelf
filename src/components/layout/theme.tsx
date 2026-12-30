@@ -1,12 +1,12 @@
 "use client";
 
-import React, { createContext, useContext, useRef, useSyncExternalStore } from "react";
+import React, { useRef, useSyncExternalStore } from "react";
 import { useServerInsertedHTML } from "next/navigation";
 
 export type ThemeChoice = "dark" | "light" | "system";
 export type ResolvedTheme = "dark" | "light";
 
-export interface ThemeContextType {
+export interface ThemeState {
   theme: ThemeChoice;
   resolvedTheme: ResolvedTheme;
   setTheme: (theme: ThemeChoice) => void;
@@ -16,8 +16,6 @@ export interface ThemeContextType {
   setReduceMotion: (value: boolean) => void;
   mounted: boolean;
 }
-
-const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 const THEME_INIT_SCRIPT = `(function() {
   try {
@@ -154,7 +152,50 @@ function getMountedServerSnapshot(): boolean {
   return false;
 }
 
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
+function setTheme(choice: ThemeChoice) {
+  try {
+    localStorage.setItem("akshelf-theme", choice);
+    const isLight =
+      choice === "light" ||
+      (choice === "system" && window.matchMedia("(prefers-color-scheme: light)").matches);
+    const resolved: ResolvedTheme = isLight ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", resolved);
+    notify();
+  } catch {}
+}
+
+function setReduceTransparency(enabled: boolean) {
+  try {
+    if (enabled) {
+      localStorage.setItem("akshelf-transparency", "reduced");
+      document.documentElement.setAttribute("data-transparency", "reduced");
+    } else {
+      localStorage.removeItem("akshelf-transparency");
+      document.documentElement.removeAttribute("data-transparency");
+    }
+    notify();
+  } catch {}
+}
+
+function setReduceMotion(enabled: boolean) {
+  try {
+    if (enabled) {
+      localStorage.setItem("akshelf-motion", "reduced");
+      document.documentElement.setAttribute("data-motion", "reduced");
+    } else {
+      localStorage.removeItem("akshelf-motion");
+      document.documentElement.removeAttribute("data-motion");
+    }
+    notify();
+  } catch {}
+}
+
+/**
+ * Reads the display preferences. Every component subscribes for itself instead of through a
+ * context: these values change right after hydration, and a context change above the page makes
+ * React discard streamed content that has not hydrated yet and render it a second time.
+ */
+export function useTheme(): ThemeState {
   const theme = useSyncExternalStore(subscribe, getThemeSnapshot, getThemeServerSnapshot);
   const resolvedTheme = useSyncExternalStore(
     subscribe,
@@ -169,67 +210,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const reduceMotion = useSyncExternalStore(subscribe, getMotionSnapshot, getMotionServerSnapshot);
   const mounted = useSyncExternalStore(subscribe, getMountedSnapshot, getMountedServerSnapshot);
 
-  const setTheme = (choice: ThemeChoice) => {
-    try {
-      localStorage.setItem("akshelf-theme", choice);
-      const isLight =
-        choice === "light" ||
-        (choice === "system" && window.matchMedia("(prefers-color-scheme: light)").matches);
-      const resolved: ResolvedTheme = isLight ? "light" : "dark";
-      document.documentElement.setAttribute("data-theme", resolved);
-      notify();
-    } catch {}
+  return {
+    theme,
+    resolvedTheme,
+    setTheme,
+    reduceTransparency,
+    setReduceTransparency,
+    reduceMotion,
+    setReduceMotion,
+    mounted,
   };
-
-  const setReduceTransparency = (enabled: boolean) => {
-    try {
-      if (enabled) {
-        localStorage.setItem("akshelf-transparency", "reduced");
-        document.documentElement.setAttribute("data-transparency", "reduced");
-      } else {
-        localStorage.removeItem("akshelf-transparency");
-        document.documentElement.removeAttribute("data-transparency");
-      }
-      notify();
-    } catch {}
-  };
-
-  const setReduceMotion = (enabled: boolean) => {
-    try {
-      if (enabled) {
-        localStorage.setItem("akshelf-motion", "reduced");
-        document.documentElement.setAttribute("data-motion", "reduced");
-      } else {
-        localStorage.removeItem("akshelf-motion");
-        document.documentElement.removeAttribute("data-motion");
-      }
-      notify();
-    } catch {}
-  };
-
-  return (
-    <ThemeContext.Provider
-      value={{
-        theme,
-        resolvedTheme,
-        setTheme,
-        reduceTransparency,
-        setReduceTransparency,
-        reduceMotion,
-        setReduceMotion,
-        mounted,
-      }}
-    >
-      <ThemeScript />
-      {children}
-    </ThemeContext.Provider>
-  );
-}
-
-export function useTheme() {
-  const context = useContext(ThemeContext);
-  if (!context) {
-    throw new Error("useTheme must be used within a ThemeProvider");
-  }
-  return context;
 }

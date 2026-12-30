@@ -159,11 +159,15 @@ TMDB_API_KEY="your-tmdb-api-key-here"
 
 ### 5. Setup the Database
 
-Push the Prisma schema to your database:
+Apply the versioned migrations to your database:
 
 ```bash
-npx prisma db push
+npm run db:deploy
 ```
+
+> 🔒 **Use migrations, not `prisma db push`.** The migrations also turn on row level security. `db push` creates the same tables without it, and on Supabase that leaves them readable through the public Data API.
+>
+> **Already created your database with `db push`?** Run `npm run db:baseline` once, then `npm run db:deploy`. See [Closing the Supabase Data API](docs/DEPLOYMENT_GUIDE.md#closing-the-supabase-data-api).
 
 _(Optional)_ Provision your initial owner account:
 
@@ -236,13 +240,15 @@ npm start             # Start production server locally
 npm run typecheck     # Typecheck entire codebase with TypeScript (tsc --noEmit)
 npm run lint          # Run ESLint across all components and actions
 npm run format        # Format codebase with Prettier
-npm test              # Run 590+ unit and integration tests via Vitest
+npm test              # Run 680+ unit and integration tests via Vitest
 npm run test:e2e      # Run browser end-to-end test suite via Playwright
 npm run test:smoke    # Run responsive viewport smoke tests
 
 # Database & Utilities
-npm run db:migrate    # Run Prisma schema development migrations
-npm run db:push       # Synchronize schema directly to database
+npm run db:migrate    # Create and apply migrations during development
+npm run db:deploy     # Apply pending migrations (production, first setup)
+npm run db:baseline   # One-time step for databases created with `prisma db push`
+npm run deploy:check  # Check configuration, connectivity and row level security
 npm run db:provision  # Verify and provision clean owner account
 npm run db:export     # Dump personal library data to JSON and CSV offline backups
 ```
@@ -293,6 +299,8 @@ AkShelf/
 
 For advanced operational guides and deep architectural documentation, check the [`docs/`](docs/) directory:
 
+- 📋 **[Requirements Specification (SRS)](docs/SRS.md)**: What the app does today, what version 2.0 adds, and the security requirements.
+- 🗓️ **[Roadmap to 2.0](docs/ROADMAP.md)**: The eight-week plan, day by day.
 - 📐 **[System Architecture Guide](docs/ARCHITECTURE.md)**: Network topology, serverless connection pooling, data model, and mutation lifecycles.
 - 📘 **[User Manual & Operator Guide](docs/USER_MANUAL.md)**: Complete guide to searching, tracking, decimal ratings, episode checklists, and library filters.
 - 🚀 **[Production Deployment Guide](docs/DEPLOYMENT_GUIDE.md)**: Step-by-step Supabase connection pooling and hosting setup.

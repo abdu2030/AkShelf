@@ -1,8 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LibraryView } from "./library-view";
 import { MediaCardProps } from "@/components/title/media-card";
+
+let query = "";
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(query) }));
 
 vi.mock("@/components/layout/app-shell", () => ({
   AppShell: ({ children }: { children: React.ReactNode }) => (
@@ -33,6 +36,21 @@ describe("LibraryView Component", () => {
       updatedAt: "2026-03-15T00:00:00Z",
     },
   ];
+
+  beforeEach(() => {
+    query = "";
+  });
+
+  it("applies the filters and sort order from the address bar", () => {
+    query = "status=WATCHED";
+    const watched = renderToStaticMarkup(<LibraryView initialItems={sampleItems} />);
+    expect(watched).toContain("Attack on Titan");
+    expect(watched).not.toContain("Inception");
+
+    query = "sort=rating-asc";
+    const lowestFirst = renderToStaticMarkup(<LibraryView initialItems={sampleItems} />);
+    expect(lowestFirst.indexOf("Inception")).toBeLessThan(lowestFirst.indexOf("Attack on Titan"));
+  });
 
   it("renders library header, title counts, and media grid", () => {
     const html = renderToStaticMarkup(<LibraryView initialItems={sampleItems} />);

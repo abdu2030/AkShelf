@@ -88,7 +88,7 @@ export function HistoryRow({ item, className }: HistoryRowProps) {
       <div className="shrink-0 text-right">
         <time
           dateTime={item.occurredAt}
-          className="text-xs font-mono font-medium text-ink-muted tabular-nums whitespace-nowrap"
+          className="text-xs font-medium text-ink-muted tabular-nums whitespace-nowrap"
         >
           {item.timeFormatted}
         </time>

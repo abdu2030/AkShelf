@@ -92,7 +92,7 @@ export function SeasonSelector({
             {hasCount ? (
               <span
                 className={cn(
-                  "font-mono text-[10px] px-1.5 py-0.5 rounded-full transition-colors",
+                  "tabular-nums text-[10px] px-1.5 py-0.5 rounded-full transition-colors",
                   isSelected ? "bg-white/20 text-white" : "bg-surface-elevated text-ink-muted",
                 )}
               >
@@ -101,7 +101,7 @@ export function SeasonSelector({
             ) : (
               <span
                 className={cn(
-                  "font-mono text-[10px] px-1.5 py-0.5 rounded-full",
+                  "tabular-nums text-[10px] px-1.5 py-0.5 rounded-full",
                   isSelected ? "bg-white/20 text-white" : "bg-surface-elevated text-ink-muted",
                 )}
               >

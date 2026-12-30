@@ -879,7 +879,7 @@ export function SeasonEpisodesSection({
 
             {/* Overall series completion badge (Day 34) */}
             {seriesProgress.totalEpisodes > 0 && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-mono font-medium glass-2 text-ink-muted border border-divider">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs tabular-nums font-medium glass-2 text-ink-muted border border-divider">
                 <span className="w-1.5 h-1.5 rounded-full bg-accent" />
                 {knownTotal
                   ? `${seriesProgress.watchedEpisodes} / ${seriesProgress.totalEpisodes} (${seriesProgress.percentage}%)`
@@ -910,7 +910,7 @@ export function SeasonEpisodesSection({
             Continue S{seriesProgress.nextUp.seasonNumber} E{seriesProgress.nextUp.episodeNumber}
           </Button>
         ) : seriesProgress.isCompleted ? (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 text-status-watched-text border border-emerald-500/25 text-xs font-bold font-mono self-start sm:self-auto">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 text-status-watched-text border border-emerald-500/25 text-xs font-bold tabular-nums self-start sm:self-auto">
             <Check className="w-4 h-4 text-status-watched-text stroke-[2.5]" aria-hidden="true" />
             All Episodes Watched
           </span>

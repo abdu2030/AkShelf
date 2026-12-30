@@ -54,11 +54,39 @@ Before starting deployment, ensure you have:
 Run Prisma migration deploy against your production database using `DIRECT_URL`:
 
 ```bash
-# Set your production direct URL and run migrations
-npx prisma migrate deploy
+# Reads DIRECT_URL from .env.local and applies pending migrations
+npm run db:deploy
 ```
 
 This applies all versioned migrations (`prisma/migrations/*`) and ensures the relational schema (`users`, `titles`, `seasons`, `episodes`, `user_titles`, `user_episodes`, `watch_history`) is created identically to your development environment.
+
+---
+
+#### Closing the Supabase Data API
+
+Supabase publishes every table in the `public` schema through a REST and GraphQL API. Without row level security, anyone who has the project's public `anon` key can read and change those tables, including `users.password_hash`. The Security Advisor reports this as **RLS Disabled in Public** and **Sensitive Columns Exposed**.
+
+The migration `20261230120000_secure_public_schema` closes it by enabling row level security on every table, revoking the `anon` and `authenticated` grants, and adding explicit deny policies. AkShelf itself is unaffected, because Prisma connects as the owner of the tables. The migration changes permissions only; it does not touch your data.
+
+How to apply it depends on how the database was created:
+
+| Your database was created with             | Do this                                                                                                                                                                           |
+| :----------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `migrate deploy` or `migrate dev`          | `npm run db:deploy`                                                                                                                                                               |
+| `prisma db push` (no `_prisma_migrations`) | `npm run db:baseline` once, then `npm run db:deploy`                                                                                                                              |
+| You only have the Supabase dashboard       | Paste [`migration.sql`](../prisma/migrations/20261230120000_secure_public_schema/migration.sql) into the **SQL Editor** and run it. It is safe to run again later via `db:deploy` |
+
+Then confirm it:
+
+1. `npm run deploy:check` must show **Row Level Security: PASS**.
+2. In Supabase, open **Advisors → Security Advisor** and press **Rerun linter**. The errors for these tables should be gone.
+
+If the advisor warned about `users.password_hash`, treat the old hash as exposed: change your password in **Settings → Change Password** after the migration, and rotate `AUTH_SECRET`, which also signs out every existing session.
+
+AkShelf does not use the Data API at all, so you can also switch it off under **Project Settings → Data API**.
+
+> [!WARNING]
+> Never add `FORCE ROW LEVEL SECURITY`. That applies the policies to the table owner too, and the app would see an empty database.
 
 ---
 

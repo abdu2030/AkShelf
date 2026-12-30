@@ -1,11 +1,17 @@
 import { NextResponse } from "next/server";
 import { checkDatabaseConnection } from "@/lib/db/health";
+import { safeLogger } from "@/lib/security/sanitizer";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const dbHealth = await checkDatabaseConnection();
   const isHealthy = dbHealth.connected;
+
+  // This endpoint is public, so the reason (host names, driver output) stays in the server log.
+  if (dbHealth.error) {
+    safeLogger.error("[Health] Database check failed:", dbHealth.error);
+  }
 
   const payload = {
     status: isHealthy ? "ok" : "degraded",
@@ -16,7 +22,6 @@ export async function GET() {
     services: {
       database: {
         status: dbHealth.connected ? "connected" : "disconnected",
-        ...(dbHealth.error ? { message: dbHealth.error } : {}),
       },
     },
   };

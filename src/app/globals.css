@@ -279,15 +279,14 @@ body {
   }
   .archive-rail {
     background: var(--surface-1);
-    border-right: 1px solid var(--divider);
+    border: 1px solid var(--divider);
+    border-radius: 20px;
+    box-shadow: var(--shadow-2);
   }
   .archive-nav-link {
-    border-left: 2px solid transparent;
-    border-radius: 0 8px 8px 0;
+    border-radius: 12px;
   }
   .archive-nav-link[aria-current="page"] {
-    background: var(--surface-2);
-    border-left-color: var(--accent);
     color: var(--text-primary);
     font-weight: 600;
   }
@@ -340,26 +339,7 @@ body {
   .spotlight-reveal {
     animation: archive-reveal 420ms ease-out both;
   }
-  .collection-metrics {
-    border-top: 1px solid var(--divider);
-    border-bottom: 1px solid var(--divider);
-  }
-  .collection-metrics > a {
-    background: transparent;
-    box-shadow: none;
-    border: 0;
-    border-radius: 0;
-  }
-  .collection-metrics > a + a {
-    border-left: 1px solid var(--divider);
-  }
-  .settings-sections > section {
-    background: transparent;
-    border: 0;
-    border-top: 1px solid var(--divider);
-    border-radius: 0;
-    padding: 28px 0;
-  }
+
   .login-layout {
     min-height: 100svh;
     display: grid;
@@ -375,38 +355,7 @@ body {
     overflow: hidden;
     position: relative;
   }
-  .archive-still-life {
-    position: relative;
-    height: 240px;
-    margin: 40px 0;
-  }
-  .archive-still-life > div {
-    position: absolute;
-    height: 210px;
-    width: 148px;
-    border: 1px solid #f0eee830;
-    border-radius: 4px;
-    padding: 16px;
-    box-shadow: 0 20px 40px #0004;
-  }
-  .archive-still-life > div:nth-child(1) {
-    background: #3b514e;
-    left: 8%;
-    transform: rotate(-12deg);
-    top: 18px;
-  }
-  .archive-still-life > div:nth-child(2) {
-    background: #9c7054;
-    left: 34%;
-    transform: rotate(3deg);
-  }
-  .archive-still-life > div:nth-child(3) {
-    background: #c7baa0;
-    color: #182027;
-    left: 59%;
-    transform: rotate(13deg);
-    top: 28px;
-  }
+
   .login-form-wrap {
     display: flex;
     align-items: center;
@@ -458,15 +407,15 @@ h3 {
 }
 @media (min-width: 768px) {
   .archive-main {
-    margin-left: 76px;
-    width: calc(100% - 76px);
+    margin-left: 92px;
+    width: calc(100% - 92px);
     padding: 32px 28px 64px;
   }
 }
 @media (min-width: 1024px) {
   .archive-main {
-    margin-left: 224px;
-    width: calc(100% - 224px);
+    margin-left: 240px;
+    width: calc(100% - 240px);
     padding: 40px clamp(32px, 3vw, 44px) 64px;
   }
 }
@@ -499,9 +448,6 @@ h3 {
   .login-form-wrap {
     min-height: 100svh;
     padding: 32px 24px;
-  }
-  .collection-metrics > a:nth-child(3) {
-    border-left: 0;
   }
 }
 [data-motion="reduced"] .poster-object,

@@ -17,7 +17,7 @@ test.describe("Production Smoke Test Suite across Viewports & Devices (Day 52)",
     await page.waitForLoadState("domcontentloaded");
 
     // Verify main content is rendered
-    await expect(page.locator("main")).toBeVisible();
+    await expect(page.getByRole("main")).toBeVisible();
 
     // Verify no horizontal overflow (responsive safety)
     const overflow = await page.evaluate(() => {

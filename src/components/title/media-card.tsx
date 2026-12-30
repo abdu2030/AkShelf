@@ -11,6 +11,7 @@ import {
   formatRating,
   calculateProgressPercentage,
 } from "@/lib/utils/format";
+import { SharedPoster } from "@/components/motion/shared-poster";
 import { StatusBadge, statusConfig, WatchStatusType } from "@/components/ui/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -48,6 +49,8 @@ export interface MediaCardProps {
   completedSeasons?: number[];
   href?: string;
   priority?: boolean;
+  /** View-transition name that carries this poster to the title page. Must be unique per page. */
+  posterName?: string;
   className?: string;
   onQuickAction?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onStatusClick?: (event: React.MouseEvent<HTMLButtonElement>) => void;
@@ -101,6 +104,7 @@ export function MediaCard({
   completedSeasons,
   href,
   priority = false,
+  posterName,
   className,
   onQuickAction,
   onStatusClick,
@@ -177,95 +181,102 @@ export function MediaCard({
       data-testid="media-card"
     >
       {/* 2:3 Poster Frame */}
-      <div className="poster-object relative aspect-[2/3] w-full overflow-hidden focus-within:ring-2 focus-within:ring-accent focus-within:ring-offset-2 focus-within:ring-offset-canvas">
-        {/* Full frame clickable link to title */}
-        <Link
-          href={resolvedHref}
-          aria-label={accessibleLabel}
-          className="absolute inset-0 z-0 block focus:outline-none"
-          tabIndex={0}
+      <SharedPoster name={posterName}>
+        <div
+          data-fx="tilt"
+          data-poster=""
+          className="poster-object relative aspect-[2/3] w-full overflow-hidden focus-within:ring-2 focus-within:ring-accent focus-within:ring-offset-2 focus-within:ring-offset-canvas"
         >
-          {hasPoster ? (
-            <Image
-              src={resolvedPoster as string}
-              alt=""
-              fill
-              sizes="(max-width: 479px) 46vw, (max-width: 767px) 30vw, (max-width: 1279px) 20vw, 16vw"
-              className="object-cover"
-              preload={priority}
-              onError={() => setImageError(true)}
-            />
-          ) : (
-            /* Spec 8.4 Missing image fallback */
-            <div data-testid="poster-fallback" className="archive-placeholder">
-              <MediaTypeIcon type={resolvedType} className="h-12 w-12 text-ink-muted shrink-0" />
-              <p className="mt-3 line-clamp-3 text-xs font-medium text-ink-soft">{title}</p>
-            </div>
-          )}
-        </Link>
-
-        {/* 1. Top-left: 28px status dot badge (tracked only) */}
-        {resolvedStatus ? (
-          <div
-            data-testid="status-dot-overlay"
-            className="absolute top-2.5 left-2.5 z-10 pointer-events-none"
-          >
-            <StatusBadge status={resolvedStatus} variant="dot" />
-          </div>
-        ) : null}
-
-        {/* 2. Top-right: 44px hit-target glass-2 quick action icon button */}
-        {onQuickAction || onStatusClick || onMenuClick ? (
-          <button
-            type="button"
-            onClick={handleQuickAction}
-            aria-label={`Change status for ${title}`}
-            data-testid="quick-action-button"
-            className="absolute top-2.5 right-2.5 z-20 flex h-11 w-11 items-center justify-center rounded-full glass-2 text-ink shadow-sm border border-divider transition-all duration-150 active:scale-95 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-          </button>
-        ) : (
+          {/* Full frame clickable link to title */}
           <Link
-            href={`${resolvedHref}#your-shelf-heading`}
-            aria-label={`Change status for ${title}`}
-            data-testid="quick-action-button"
-            className="absolute top-2.5 right-2.5 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-surface border border-divider text-ink shadow-sm"
+            href={resolvedHref}
+            transitionTypes={["nav-forward"]}
+            aria-label={accessibleLabel}
+            className="absolute inset-0 z-0 block focus:outline-none"
+            tabIndex={0}
           >
-            <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+            {hasPoster ? (
+              <Image
+                src={resolvedPoster as string}
+                alt=""
+                fill
+                sizes="(max-width: 479px) 46vw, (max-width: 767px) 30vw, (max-width: 1279px) 20vw, 16vw"
+                className="object-cover"
+                preload={priority}
+                onError={() => setImageError(true)}
+              />
+            ) : (
+              /* Spec 8.4 Missing image fallback */
+              <div data-testid="poster-fallback" className="archive-placeholder">
+                <MediaTypeIcon type={resolvedType} className="h-12 w-12 text-ink-muted shrink-0" />
+                <p className="mt-3 line-clamp-3 text-xs font-medium text-ink-soft">{title}</p>
+              </div>
+            )}
           </Link>
-        )}
 
-        {/* 3. Bottom-right: Solid 85% navy rating chip with gold star (rated only) */}
-        {resolvedRating !== null && resolvedRating !== undefined ? (
-          <div
-            data-testid="rating-chip-overlay"
-            className="absolute bottom-2.5 right-2.5 z-10 inline-flex items-center gap-1 h-6 px-2 rounded-full bg-[#171b21] backdrop-blur-none text-white text-xs font-semibold shadow-md select-none border border-divider pointer-events-none"
-            aria-label={`Rated ${resolvedRating} out of 10`}
-          >
-            <Star className="h-3 w-3 fill-amber-400 text-amber-400 shrink-0" aria-hidden="true" />
-            <span>{formatRating(resolvedRating).replace("/10", "")}</span>
-          </div>
-        ) : null}
-
-        {/* 4. Bottom edge: 4px progress bar for WATCHING series (not movies) */}
-        {isWatching && !isMovie ? (
-          <div
-            role="progressbar"
-            data-testid="watching-progress-bar"
-            aria-valuenow={progressPercent}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label={`Progress: ${progressPercent}%`}
-            className="absolute bottom-0 left-0 right-0 z-10 h-1 bg-black/40 overflow-hidden"
-          >
+          {/* 1. Top-left: 28px status dot badge (tracked only) */}
+          {resolvedStatus ? (
             <div
-              className="h-full bg-status-watched-dot transition-all duration-300"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
-        ) : null}
-      </div>
+              data-testid="status-dot-overlay"
+              className="absolute top-2.5 left-2.5 z-10 pointer-events-none"
+            >
+              <StatusBadge status={resolvedStatus} variant="dot" />
+            </div>
+          ) : null}
+
+          {/* 2. Top-right: 44px hit-target glass-2 quick action icon button */}
+          {onQuickAction || onStatusClick || onMenuClick ? (
+            <button
+              type="button"
+              onClick={handleQuickAction}
+              aria-label={`Change status for ${title}`}
+              data-testid="quick-action-button"
+              className="absolute top-2.5 right-2.5 z-20 flex h-11 w-11 items-center justify-center rounded-full glass-2 text-ink shadow-sm border border-divider transition-all duration-150 active:scale-95 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+            </button>
+          ) : (
+            <Link
+              href={`${resolvedHref}#your-shelf-heading`}
+              aria-label={`Change status for ${title}`}
+              data-testid="quick-action-button"
+              className="absolute top-2.5 right-2.5 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-surface border border-divider text-ink shadow-sm"
+            >
+              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          )}
+
+          {/* 3. Bottom-right: Solid 85% navy rating chip with gold star (rated only) */}
+          {resolvedRating !== null && resolvedRating !== undefined ? (
+            <div
+              data-testid="rating-chip-overlay"
+              className="absolute bottom-2.5 right-2.5 z-10 inline-flex items-center gap-1 h-6 px-2 rounded-full bg-[#171b21] backdrop-blur-none text-white text-xs font-semibold shadow-md select-none border border-divider pointer-events-none"
+              aria-label={`Rated ${resolvedRating} out of 10`}
+            >
+              <Star className="h-3 w-3 fill-amber-400 text-amber-400 shrink-0" aria-hidden="true" />
+              <span>{formatRating(resolvedRating).replace("/10", "")}</span>
+            </div>
+          ) : null}
+
+          {/* 4. Bottom edge: 4px progress bar for WATCHING series (not movies) */}
+          {isWatching && !isMovie ? (
+            <div
+              role="progressbar"
+              data-testid="watching-progress-bar"
+              aria-valuenow={progressPercent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={`Progress: ${progressPercent}%`}
+              className="absolute bottom-0 left-0 right-0 z-10 h-1 bg-black/40 overflow-hidden"
+            >
+              <div
+                className="progress-fill h-full bg-status-watched-dot transition-[width] duration-300"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+          ) : null}
+        </div>
+      </SharedPoster>
 
       {/* Below poster metadata */}
       <div className="mt-2.5 space-y-1">
@@ -273,6 +284,7 @@ export function MediaCard({
         <h3 className="line-clamp-2 text-[15px] font-semibold leading-[20px] text-ink group-hover:text-accent transition-colors">
           <Link
             href={resolvedHref}
+            transitionTypes={["nav-forward"]}
             className="focus:outline-none hover:underline focus-visible:underline"
           >
             {title}

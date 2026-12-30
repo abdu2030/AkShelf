@@ -9,7 +9,7 @@ test.describe("Library Filters & Sorting (Day 44)", () => {
     page,
   }) => {
     // Header
-    await expect(page.locator("h1")).toContainText(/Library/i);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(/Library/i);
 
     // Status filter buttons
     await expect(page.getByTestId("filter-status-all")).toBeVisible();

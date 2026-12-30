@@ -13,6 +13,11 @@ export async function verifyBackupAction(rawData: unknown): Promise<{
   valid: boolean;
   errors: string[];
 }> {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return { valid: false, errors: ["You must be signed in as the owner to check backups."] };
+  }
+
   return verifySchemaConsistency(rawData);
 }
 

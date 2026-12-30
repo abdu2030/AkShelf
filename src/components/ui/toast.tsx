@@ -98,6 +98,7 @@ export function Toast({
   };
 
   const isAssertive = type === "error";
+  const dismissesItself = duration > 0 && !(type === "error" && duration === 6000);
 
   return (
     <div
@@ -110,10 +111,20 @@ export function Toast({
       onBlur={handleBlur}
       className={cn(
         "glass-3 z-[60] flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl border border-divider shadow-xl",
-        "w-full max-w-[420px] transition-all duration-200 select-none",
+        "toast-enter relative overflow-hidden w-full max-w-[420px] select-none",
         className,
       )}
     >
+      {dismissesItself && (
+        <span
+          className="toast-timer"
+          style={{
+            animationDuration: `${duration}ms`,
+            animationPlayState: isPaused ? "paused" : "running",
+          }}
+          aria-hidden="true"
+        />
+      )}
       <div className="flex items-start gap-2.5 min-w-0 flex-1">
         {type === "success" && (
           <CheckCircle2

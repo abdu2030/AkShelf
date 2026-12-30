@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 // Mock theme provider
-vi.mock("./theme-provider", () => ({
+vi.mock("./theme", () => ({
   useTheme: () => ({
     theme: "dark",
     resolvedTheme: "dark",

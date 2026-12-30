@@ -7,7 +7,7 @@ test.describe("Search Flow & Filter Chips (Day 44)", () => {
 
   test("renders the search view with input field and filter chips", async ({ page }) => {
     // Check page heading
-    await expect(page.locator("h1")).toContainText("Search");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Search");
     await expect(
       page.getByText("Find movies, TV shows, and anime across TMDB and AniList."),
     ).toBeVisible();

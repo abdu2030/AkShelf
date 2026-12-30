@@ -50,10 +50,7 @@ export function SearchFilterChips({ selected, onSelect, className }: SearchFilte
     <div
       role="radiogroup"
       aria-label="Filter search results by media type"
-      className={cn(
-        "flex items-center gap-2 overflow-x-auto py-1 no-scrollbar select-none",
-        className,
-      )}
+      className={cn("chip-row select-none", className)}
     >
       {FILTER_OPTIONS.map((option, index) => {
         const isSelected = selected === option.key;

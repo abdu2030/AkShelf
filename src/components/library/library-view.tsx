@@ -1,29 +1,30 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
+import { useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
 import { LibraryHeader } from "@/components/library/library-header";
-import {
-  MediaTypeFilter,
-  StatusFilter,
-  LibraryFilterCounts,
-  SortField,
-  SortDirection,
-  sortMediaItems,
-  LibraryEmptyState,
-} from "@/components/library";
+import { LibraryFilterCounts, sortMediaItems, LibraryEmptyState } from "@/components/library";
 import { MediaGrid } from "@/components/title/media-grid";
 import { MediaCardProps } from "@/components/title/media-card";
+import { libraryHref, parseLibraryFilters, type LibraryFilterState } from "@/lib/library/filters";
 
 export interface LibraryViewProps {
   initialItems?: MediaCardProps[];
 }
 
+/**
+ * Next.js keeps `useSearchParams` in step with `replaceState` and applies the change inside a
+ * transition, which is what lets the cards glide. The address bar is read directly because the
+ * sort control changes field and direction back to back, before the view renders again.
+ */
+function updateFilters(change: Partial<LibraryFilterState>) {
+  const current = parseLibraryFilters(new URLSearchParams(window.location.search));
+  window.history.replaceState(null, "", libraryHref({ ...current, ...change }));
+}
+
 export function LibraryView({ initialItems = [] }: LibraryViewProps) {
-  const [selectedType, setSelectedType] = useState<MediaTypeFilter>("ALL");
-  const [selectedStatus, setSelectedStatus] = useState<StatusFilter>("ALL");
-  const [sortField, setSortField] = useState<SortField>("RECENTLY_UPDATED");
-  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
+  const { type, status, sortField, sortDirection } = parseLibraryFilters(useSearchParams());
 
   // Calculate live counts across all tracked titles
   const counts: LibraryFilterCounts = {
@@ -46,45 +47,42 @@ export function LibraryView({ initialItems = [] }: LibraryViewProps) {
 
   // Filter items according to active type and status filters
   const filteredItems = initialItems.filter((item) => {
-    const matchesType = selectedType === "ALL" || item.mediaType === selectedType;
-    const matchesStatus = selectedStatus === "ALL" || item.status === selectedStatus;
+    const matchesType = type === "ALL" || item.mediaType === type;
+    const matchesStatus = status === "ALL" || item.status === status;
     return matchesType && matchesStatus;
   });
 
   // Sort filtered items according to selected sort criteria (Day 40)
   const sortedItems = sortMediaItems(filteredItems, sortField, sortDirection);
 
-  const handleResetFilters = () => {
-    setSelectedType("ALL");
-    setSelectedStatus("ALL");
-  };
+  const handleResetFilters = () => updateFilters({ type: "ALL", status: "ALL" });
 
   return (
     <AppShell>
       <LibraryHeader
         totalCount={initialItems.length}
-        selectedType={selectedType}
-        onTypeChange={setSelectedType}
-        selectedStatus={selectedStatus}
-        onStatusChange={setSelectedStatus}
+        selectedType={type}
+        onTypeChange={(next) => updateFilters({ type: next })}
+        selectedStatus={status}
+        onStatusChange={(next) => updateFilters({ status: next })}
         counts={counts}
         onResetFilters={handleResetFilters}
         sortField={sortField}
-        onSortFieldChange={setSortField}
+        onSortFieldChange={(next) => updateFilters({ sortField: next })}
         sortDirection={sortDirection}
-        onSortDirectionChange={setSortDirection}
+        onSortDirectionChange={(next) => updateFilters({ sortDirection: next })}
       />
 
       {sortedItems.length > 0 ? (
-        <MediaGrid items={sortedItems} />
+        <MediaGrid items={sortedItems} animated />
       ) : (
         <LibraryEmptyState
           hasAnyItems={initialItems.length > 0}
-          selectedType={selectedType}
-          selectedStatus={selectedStatus}
+          selectedType={type}
+          selectedStatus={status}
           onResetFilters={handleResetFilters}
-          onClearTypeFilter={() => setSelectedType("ALL")}
-          onClearStatusFilter={() => setSelectedStatus("ALL")}
+          onClearTypeFilter={() => updateFilters({ type: "ALL" })}
+          onClearStatusFilter={() => updateFilters({ status: "ALL" })}
         />
       )}
     </AppShell>

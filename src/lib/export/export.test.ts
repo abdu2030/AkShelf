@@ -63,6 +63,15 @@ describe("Day 48 - Data Safety & Export Service", () => {
       expect(escapeCsv('Ghost in the "Shell"')).toBe('"Ghost in the ""Shell"""');
     });
 
+    it("neutralizes text that a spreadsheet would run as a formula", () => {
+      expect(escapeCsv("=1+1")).toBe("'=1+1");
+      expect(escapeCsv('=HYPERLINK("http://evil.test","x")')).toBe(
+        `"'=HYPERLINK(""http://evil.test"",""x"")"`,
+      );
+      expect(escapeCsv("@SUM(A1)")).toBe("'@SUM(A1)");
+      expect(escapeCsv(-5)).toBe("-5");
+    });
+
     it("wraps multiline text in quotes", () => {
       expect(escapeCsv("Line 1\nLine 2")).toBe('"Line 1\nLine 2"');
     });

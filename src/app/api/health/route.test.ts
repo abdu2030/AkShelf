@@ -40,6 +40,7 @@ describe("Health Check API (/api/health)", () => {
     const body = await response.json();
     expect(body.status).toBe("degraded");
     expect(body.services.database.status).toBe("disconnected");
-    expect(body.services.database.message).toBe("Connection refused");
+    // The endpoint is public: connection details belong in the server log only.
+    expect(JSON.stringify(body)).not.toContain("Connection refused");
   });
 });

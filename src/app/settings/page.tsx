@@ -2,7 +2,7 @@
 
 import { AppShell } from "@/components/layout/app-shell";
 import { PageHeader } from "@/components/layout/page-header";
-import { useTheme } from "@/components/layout/theme-provider";
+import { useTheme } from "@/components/layout/theme";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { logoutAction } from "@/actions/auth";
@@ -28,9 +28,9 @@ export default function SettingsPage() {
         subtitle="Manage your personal preferences, appearance, and data."
       />
 
-      <div className="settings-sections space-y-2 max-w-3xl">
+      <div className="stagger max-w-3xl space-y-4">
         {/* Panel 1: Account */}
-        <section className="glass-1 p-6 rounded-[12px] space-y-4">
+        <section className="panel p-6 space-y-4">
           <div className="flex items-center gap-2.5 text-accent">
             <User className="h-5 w-5" aria-hidden="true" />
             <h2 className="text-lg font-bold font-display text-ink">Account</h2>
@@ -51,7 +51,7 @@ export default function SettingsPage() {
         </section>
 
         {/* Panel 2: Appearance */}
-        <section className="glass-1 p-6 rounded-[12px] space-y-6">
+        <section className="panel p-6 space-y-6">
           <div className="flex items-center gap-2.5 text-accent">
             <Palette className="h-5 w-5" aria-hidden="true" />
             <h2 className="text-lg font-bold font-display text-ink">Appearance</h2>
@@ -106,7 +106,7 @@ export default function SettingsPage() {
         </section>
 
         {/* Panel 3: Data Safety */}
-        <section className="glass-1 p-6 rounded-[12px] space-y-4">
+        <section className="panel p-6 space-y-4">
           <div className="flex items-center gap-2.5 text-accent">
             <Database className="h-5 w-5" aria-hidden="true" />
             <h2 className="text-lg font-bold font-display text-ink">Your Data & Backups</h2>
@@ -144,7 +144,7 @@ export default function SettingsPage() {
         </section>
 
         {/* Panel 4: About & Attributions */}
-        <section className="glass-1 p-6 rounded-[12px] space-y-4">
+        <section className="panel p-6 space-y-4">
           <div className="flex items-center gap-2.5 text-accent">
             <Info className="h-5 w-5" aria-hidden="true" />
             <h2 className="text-lg font-bold font-display text-ink">About & Data Sources</h2>

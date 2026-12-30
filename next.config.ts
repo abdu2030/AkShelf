@@ -46,13 +46,18 @@ const nextConfig: NextConfig = {
     optimizePackageImports: ["lucide-react"],
   },
   headers: async () => {
+    // React's development overlay needs eval; the production bundle does not.
+    const scriptEval = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
+
     const cspDirectives = [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-eval' 'unsafe-inline'",
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      `script-src 'self' 'unsafe-inline'${scriptEval}`,
+      "style-src 'self' 'unsafe-inline'",
       "img-src 'self' blob: data: https://image.tmdb.org https://s4.anilist.co https://media.kitsu.io https://images.unsplash.com",
-      "font-src 'self' data: https://fonts.gstatic.com",
-      "connect-src 'self' https://api.themoviedb.org https://graphql.anilist.co https://*.supabase.co",
+      "font-src 'self' data:",
+      // The browser only talks to this app. TMDB, AniList and the database are server-side.
+      "connect-src 'self'",
+      "object-src 'none'",
       "frame-ancestors 'none'",
       "form-action 'self'",
       "base-uri 'self'",
@@ -82,6 +87,10 @@ const nextConfig: NextConfig = {
           {
             key: "X-Frame-Options",
             value: "DENY",
+          },
+          {
+            key: "Cross-Origin-Opener-Policy",
+            value: "same-origin",
           },
           {
             key: "Referrer-Policy",

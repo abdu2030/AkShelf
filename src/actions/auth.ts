@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import bcrypt from "bcryptjs";
 import { loginSchema, validateCallbackUrl, changePasswordSchema } from "@/lib/validation/auth";
 import { verifyPasswordHash } from "@/lib/auth/password";
+import { LOGIN_THROTTLED_CODE } from "@/lib/auth/errors";
 
 export type LoginState = {
   error?: string;
@@ -43,6 +44,9 @@ export async function loginAction(
     return {};
   } catch (error) {
     if (error instanceof AuthError) {
+      if ("code" in error && error.code === LOGIN_THROTTLED_CODE) {
+        return { error: "Too many sign in attempts. Wait 15 minutes and try again." };
+      }
       return { error: "That email or password is not right." };
     }
     // Next.js redirect throws an internal NEXT_REDIRECT error which must be re-thrown

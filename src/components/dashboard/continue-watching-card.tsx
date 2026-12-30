@@ -1,10 +1,13 @@
 import React from "react";
+import { Backdrop } from "@/components/title/backdrop";
 import { ArchiveImage } from "@/components/ui/archive-image";
 import Link from "next/link";
 import { ArrowUpRight, Sparkles, Tv, CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { ContinueWatchingItem } from "@/lib/dashboard";
+import { SharedPoster } from "@/components/motion/shared-poster";
 import { Skeleton } from "@/components/ui/skeleton";
+import { posterTransitionName } from "@/lib/motion/poster-handoff";
 
 export interface ContinueWatchingCardProps {
   item: ContinueWatchingItem;
@@ -19,6 +22,7 @@ export function ContinueWatchingCard({ item, className }: ContinueWatchingCardPr
     title,
     type,
     posterUrl,
+    backdropUrl,
     totalEpisodes,
     watchedEpisodes,
     percentage,
@@ -47,37 +51,48 @@ export function ContinueWatchingCard({ item, className }: ContinueWatchingCardPr
   return (
     <article
       data-testid={`continue-watching-card-${externalId}`}
-      className={cn(
-        "glass-1 rounded-2xl p-4 sm:p-5 border border-divider hover:border-divider transition-all duration-200 group flex flex-row gap-4 relative overflow-hidden",
-        className,
-      )}
+      data-fx="glow"
+      className={cn("panel group flex flex-row gap-4 overflow-hidden p-4 sm:p-5", className)}
     >
-      {/* 1. Poster Thumbnail with Type Badge */}
-      <div className="relative w-20 h-28 sm:w-24 sm:h-36 rounded-md overflow-hidden shrink-0 bg-surface-elevated border border-divider">
-        {posterUrl ? (
-          <ArchiveImage
-            src={posterUrl}
-            alt={title}
-            sizes="(max-width: 640px) 80px, 96px"
-            className="object-cover transition-transform duration-300 group-hover:scale-105"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center text-ink-muted">
-            {isAnime ? <Sparkles className="w-6 h-6" /> : <Tv className="w-6 h-6" />}
-          </div>
-        )}
-
-        {/* Media type pill */}
-        <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase bg-black/60 backdrop-blur-md text-white border border-divider">
-          {type}
-        </div>
+      <div className="card-wash">
+        <Backdrop
+          backdropUrl={backdropUrl}
+          posterUrl={posterUrl}
+          sizes="(max-width: 767px) 100vw, 560px"
+        />
       </div>
+      {/* 1. Poster Thumbnail with Type Badge */}
+      <SharedPoster name={posterTransitionName(targetId)}>
+        <div
+          data-poster=""
+          className="relative w-20 h-28 sm:w-24 sm:h-36 rounded-lg overflow-hidden shrink-0 bg-surface-elevated border border-divider shadow-lg"
+        >
+          {posterUrl ? (
+            <ArchiveImage
+              src={posterUrl}
+              alt={title}
+              sizes="(max-width: 640px) 80px, 96px"
+              className="object-cover transition-transform duration-300 group-hover:scale-105"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center text-ink-muted">
+              {isAnime ? <Sparkles className="w-6 h-6" /> : <Tv className="w-6 h-6" />}
+            </div>
+          )}
+
+          {/* Media type pill */}
+          <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase bg-black/60 backdrop-blur-md text-white border border-divider">
+            {type}
+          </div>
+        </div>
+      </SharedPoster>
 
       {/* 2. Metadata & Progress Details */}
-      <div className="flex-1 min-w-0 flex flex-col justify-between space-y-3">
+      <div className="relative flex-1 min-w-0 flex flex-col justify-between space-y-3">
         <div className="space-y-1.5">
           <Link
             href={titleHref}
+            transitionTypes={["nav-forward"]}
             className="text-base sm:text-lg font-bold font-display text-ink group-hover:text-ink transition-colors truncate block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
           >
             {title}
@@ -110,7 +125,7 @@ export function ContinueWatchingCard({ item, className }: ContinueWatchingCardPr
         {/* Progress Bar & Counters */}
         {totalEpisodes > 0 && (
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-ink-muted font-mono tabular-nums">
+            <div className="flex items-center justify-between text-xs text-ink-muted tabular-nums">
               <span>
                 {watchedEpisodes} / {totalEpisodes} eps
               </span>
@@ -126,7 +141,7 @@ export function ContinueWatchingCard({ item, className }: ContinueWatchingCardPr
               aria-label={`${title} progress`}
             >
               <div
-                className="h-full bg-accent rounded-full transition-all duration-300"
+                className="progress-fill h-full bg-accent rounded-full transition-[width] duration-300"
                 style={{ width: `${Math.min(100, Math.max(0, percentage))}%` }}
               />
             </div>
@@ -137,6 +152,7 @@ export function ContinueWatchingCard({ item, className }: ContinueWatchingCardPr
         <div className="pt-1 flex items-center gap-3">
           <Link
             href={continueHref}
+            transitionTypes={["nav-forward"]}
             className="archive-action"
             aria-label={
               nextUp

@@ -9,11 +9,11 @@ test.describe("Tracking Flow: Status Transitions, Ratings & Dates (Day 44)", () 
     page,
   }) => {
     // Title header
-    await expect(page.locator("h1")).toContainText("Inception");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Inception");
 
     // Overview synopsis
     await expect(
-      page.getByText(/Cobb, a skilled thief who commits corporate espionage/i),
+      page.getByText(/Cobb, a skilled thief who commits corporate espionage/i).first(),
     ).toBeVisible();
 
     // Tracking controls

@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils/cn";
 import { ArrowUpRight } from "lucide-react";
+import { RollingNumber } from "@/components/motion/rolling-number";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export type StatTileVariant = "total" | "watched" | "watching" | "plan_to_watch";
@@ -15,34 +16,11 @@ export interface StatTileProps {
   testId?: string;
 }
 
-const variantStyles: Record<
-  StatTileVariant,
-  {
-    dotColor: string;
-    glowColor: string;
-    numberHoverColor: string;
-  }
-> = {
-  total: {
-    dotColor: "bg-accent",
-    glowColor: "group-hover:bg-accent/10",
-    numberHoverColor: "group-hover:text-accent",
-  },
-  watched: {
-    dotColor: "bg-status-watched-dot",
-    glowColor: "group-hover:bg-emerald-500/10",
-    numberHoverColor: "group-hover:text-status-watched-text",
-  },
-  watching: {
-    dotColor: "bg-status-watching-dot",
-    glowColor: "group-hover:bg-amber-500/10",
-    numberHoverColor: "group-hover:text-amber-400",
-  },
-  plan_to_watch: {
-    dotColor: "bg-status-plan-dot",
-    glowColor: "group-hover:bg-sky-500/10",
-    numberHoverColor: "group-hover:text-status-watching-text",
-  },
+const variantStyles: Record<StatTileVariant, { dotColor: string; glow: string }> = {
+  total: { dotColor: "bg-accent", glow: "var(--accent)" },
+  watched: { dotColor: "bg-status-watched-dot", glow: "var(--status-watched-dot)" },
+  watching: { dotColor: "bg-status-watching-dot", glow: "var(--status-watching-dot)" },
+  plan_to_watch: { dotColor: "bg-status-plan-dot", glow: "var(--status-plan-dot)" },
 };
 
 export function StatTile({
@@ -59,17 +37,18 @@ export function StatTile({
     <Link
       href={href}
       data-testid={testId}
+      data-fx="glow"
       aria-label={`${label}: ${count} titles. Click to view in library.`}
+      style={{ "--glow": styles.glow } as React.CSSProperties}
       className={cn(
-        "group relative flex flex-col justify-between p-4 sm:p-5",
-        "transition-colors duration-160",
+        "panel group flex flex-col justify-between p-4 sm:p-5",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-        "active:scale-[0.98] select-none min-h-[96px]",
+        "select-none min-h-[124px]",
         className,
       )}
     >
       {/* Top row: Status indicator dot + Label + Arrow */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="relative flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <span
             className={cn(
@@ -88,15 +67,8 @@ export function StatTile({
       </div>
 
       {/* Bottom row: Large bold count numeral */}
-      <div className="mt-3">
-        <span
-          className={cn(
-            "font-mono tabular-nums text-2xl sm:text-3xl font-bold text-ink transition-colors",
-            styles.numberHoverColor,
-          )}
-        >
-          {count}
-        </span>
+      <div className="relative mt-3 text-4xl sm:text-5xl font-semibold tracking-tight tabular-nums text-ink">
+        <RollingNumber value={count} />
       </div>
     </Link>
   );
@@ -107,10 +79,7 @@ export function StatTileSkeleton({ className }: { className?: string }) {
     <div
       aria-hidden="true"
       data-testid="stat-tile-skeleton"
-      className={cn(
-        "flex flex-col justify-between p-4 sm:p-5 rounded-2xl glass-1 border border-divider min-h-[96px]",
-        className,
-      )}
+      className={cn("panel flex flex-col justify-between p-4 sm:p-5 min-h-[124px]", className)}
     >
       <div className="flex items-center justify-between gap-2">
         <Skeleton className="h-4 w-24 rounded-md" />
