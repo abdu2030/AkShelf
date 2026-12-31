@@ -71,8 +71,20 @@ describe("isTransientDbError", () => {
     expect(isTransientDbError(new Error("connect ECONNREFUSED 127.0.0.1:5432"))).toBe(true);
   });
 
+  it("detects temporary failures that the pg driver reports without a Prisma code", () => {
+    for (const message of [
+      "Connection terminated due to connection timeout",
+      "Connection terminated unexpectedly",
+      "timeout exceeded when trying to connect",
+      "getaddrinfo EAI_AGAIN aws-0-eu.pooler.supabase.com",
+    ]) {
+      expect(isTransientDbError(new Error(message)), message).toBe(true);
+    }
+  });
+
   it("returns false for non-transient errors", () => {
     expect(isTransientDbError({ code: "P2002" })).toBe(false);
+    expect(isTransientDbError({ code: "P1011", message: "self-signed certificate" })).toBe(false);
     expect(isTransientDbError(new Error("Invalid record cuid"))).toBe(false);
     expect(isTransientDbError(null)).toBe(false);
     expect(isTransientDbError(undefined)).toBe(false);

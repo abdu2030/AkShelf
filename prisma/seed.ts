@@ -1,7 +1,6 @@
-import { PrismaClient, MediaType, WatchStatus } from "@prisma/client";
+import { MediaType, WatchStatus } from "@prisma/client";
 import { demoTitles } from "../src/lib/data/demo-titles";
-
-const prisma = new PrismaClient();
+import { prisma } from "../src/lib/db";
 
 async function withRetry<T>(operation: () => Promise<T>, retries = 5, delayMs = 2500): Promise<T> {
   let lastError: unknown;

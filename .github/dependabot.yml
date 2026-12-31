@@ -10,6 +10,11 @@ updates:
       # Remove this once it supports TypeScript 7.
       - dependency-name: typescript
         versions: [">=6.1.0"]
+      # Prisma 8 replaces the query API and the migration history, so it needs a planned rewrite.
+      - dependency-name: prisma
+        versions: [">=8.0.0"]
+      - dependency-name: "@prisma/*"
+        versions: [">=8.0.0"]
     groups:
       minor-and-patch:
         update-types: [minor, patch]

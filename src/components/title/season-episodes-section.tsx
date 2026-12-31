@@ -8,7 +8,7 @@ import { SeasonSelector } from "./season-selector";
 import { EpisodeRow } from "./episode-row";
 import { Button } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
-import { computeSeriesProgress } from "@/lib/progress";
+import { computeSeriesProgress } from "@/lib/progress/compute";
 import {
   batchSeasonProgressAction,
   batchSeriesProgressAction,

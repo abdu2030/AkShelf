@@ -36,7 +36,7 @@ AkShelf is designed from first principles as a **private, single-user personal e
                                      ▼
                             [Prisma ORM Client]
                                      │
-           Transaction Pooler        │  Port 6543 (pgbouncer=true)
+           Transaction Pooler        │  Port 6543 (pgbouncer=true, encrypted)
                                      ▼
                         [Supabase PostgreSQL DB]
                          (Personal Watch Records)
@@ -54,6 +54,7 @@ AkShelf/
 ├── docs/                       # Architectural specs, reviews, and operational manuals
 ├── e2e/                        # Playwright end-to-end browser & cross-device smoke suites
 ├── prisma/                     # Database schema definition and versioned migrations
+├── prisma.config.ts            # Settings for Prisma commands (the app uses src/lib/db/connection.ts)
 ├── public/                     # Static media and favicons
 ├── scripts/                    # Operational tooling (deploy:check, db:clean, db:export)
 └── src/
