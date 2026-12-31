@@ -7,6 +7,12 @@ import bcrypt from "bcryptjs";
 import { loginSchema, validateCallbackUrl, changePasswordSchema } from "@/lib/validation/auth";
 import { verifyPasswordHash } from "@/lib/auth/password";
 import { replacePassword } from "@/lib/auth/session-store";
+import {
+  claimAttempt,
+  clearAttempts,
+  passwordChangeCounters,
+  releaseAttempt,
+} from "@/lib/security/login-throttle";
 import { safeLogger } from "@/lib/security/sanitizer";
 import {
   LOGIN_THROTTLED_CODE,
@@ -78,6 +84,10 @@ export async function changePasswordAction(
   formData: FormData,
 ): Promise<ChangePasswordState> {
   const refuse = (error: string): ChangePasswordState => ({ error, success: false });
+  const refuseUnavailable = (error: unknown) => {
+    safeLogger.error("[Auth] The password could not be changed:", error);
+    return refuse(`Your password was not changed. ${SHELF_UNAVAILABLE_MESSAGE}`);
+  };
 
   const session = await auth();
   const userId = session?.user?.id;
@@ -92,6 +102,15 @@ export async function changePasswordAction(
     return refuse(parsed.error.issues[0]?.message || "Invalid password details.");
   }
   const { currentPassword, newPassword } = parsed.data;
+
+  const counters = passwordChangeCounters(session.sessionId ?? userId);
+  try {
+    if (!(await claimAttempt(counters))) {
+      return refuse("Too many wrong passwords. Wait 15 minutes and try again.");
+    }
+  } catch (error) {
+    return refuseUnavailable(error);
+  }
 
   try {
     const user = await prisma.user.findUnique({ where: { id: userId } });
@@ -112,10 +131,11 @@ export async function changePasswordAction(
       }));
     if (!isReplaced) return refuse("Current password is not correct.");
   } catch (error) {
-    safeLogger.error("[Auth] The password could not be changed:", error);
-    return refuse(`Your password was not changed. ${SHELF_UNAVAILABLE_MESSAGE}`);
+    await releaseAttempt(counters);
+    return refuseUnavailable(error);
   }
 
+  await clearAttempts(counters);
   return {
     success: true,
     message: "Password updated. Every other device has been signed out.",

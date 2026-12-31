@@ -5,9 +5,16 @@ import { auth } from "@/lib/auth";
 import { SHELF_UNAVAILABLE_MESSAGE } from "@/lib/auth/errors";
 import { replacePassword } from "@/lib/auth/session-store";
 import { prisma } from "@/lib/db";
+import { claimAttempt, clearAttempts, releaseAttempt } from "@/lib/security/login-throttle";
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(), signIn: vi.fn(), signOut: vi.fn() }));
 vi.mock("@/lib/auth/session-store", () => ({ replacePassword: vi.fn() }));
+vi.mock("@/lib/security/login-throttle", async (original) => ({
+  ...(await original<typeof import("@/lib/security/login-throttle")>()),
+  claimAttempt: vi.fn(),
+  clearAttempts: vi.fn(),
+  releaseAttempt: vi.fn(),
+}));
 vi.mock("@/lib/db", () => ({ prisma: { user: { findUnique: vi.fn() } } }));
 
 const CURRENT = "EnvPassword123!";
@@ -30,6 +37,7 @@ describe("changePasswordAction", () => {
     vi.mocked(auth).mockResolvedValue({ user: { id: "u1" }, sessionId: "session-1" } as never);
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: "u1", passwordHash: null } as never);
     vi.mocked(replacePassword).mockResolvedValue(true);
+    vi.mocked(claimAttempt).mockResolvedValue(true);
   });
 
   it("saves the new password and keeps only this session", async () => {
@@ -41,6 +49,7 @@ describe("changePasswordAction", () => {
     const [saved] = vi.mocked(replacePassword).mock.calls[0];
     expect(saved).toMatchObject({ userId: "u1", storedHash: null, keepSessionId: "session-1" });
     expect(bcrypt.compareSync(NEW, saved.newHash)).toBe(true);
+    expect(clearAttempts).toHaveBeenCalledTimes(1);
   });
 
   it("checks the stored password, not the configured one, once there is one", async () => {
@@ -72,6 +81,24 @@ describe("changePasswordAction", () => {
     expect(replacePassword).not.toHaveBeenCalled();
   });
 
+  it("counts wrong guesses, but not a mistake in the new password", async () => {
+    await change({ confirm: "DifferentPassword123!" });
+    expect(claimAttempt).not.toHaveBeenCalled();
+
+    await change({ current: "WrongPassword123!" });
+    expect(claimAttempt).toHaveBeenCalledTimes(1);
+    expect(releaseAttempt).not.toHaveBeenCalled();
+    expect(clearAttempts).not.toHaveBeenCalled();
+  });
+
+  it("refuses even the right password after too many wrong ones", async () => {
+    vi.mocked(claimAttempt).mockResolvedValue(false);
+
+    expect((await change()).error).toBe("Too many wrong passwords. Wait 15 minutes and try again.");
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    expect(replacePassword).not.toHaveBeenCalled();
+  });
+
   it("does not report success when another device changed the password first", async () => {
     vi.mocked(replacePassword).mockResolvedValue(false);
     const result = await change();
@@ -85,5 +112,16 @@ describe("changePasswordAction", () => {
     const result = await change();
     expect(result.success).toBe(false);
     expect(result.error).toBe(`Your password was not changed. ${SHELF_UNAVAILABLE_MESSAGE}`);
+    expect(releaseAttempt).toHaveBeenCalledTimes(1);
+  });
+
+  it("compares no password when guesses cannot be counted", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(claimAttempt).mockRejectedValue(new Error("Query failed"));
+
+    expect((await change()).success).toBe(false);
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    // Nothing was counted, so nothing may be taken back.
+    expect(releaseAttempt).not.toHaveBeenCalled();
   });
 });

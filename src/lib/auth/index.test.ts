@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/db";
 import { verifyOwnerCredentials } from "@/lib/auth/password";
-import { LOGIN_UNAVAILABLE_CODE, PasswordLookupError, SessionLookupError } from "@/lib/auth/errors";
+import {
+  LOGIN_THROTTLED_CODE,
+  LOGIN_UNAVAILABLE_CODE,
+  PasswordLookupError,
+  SessionLookupError,
+} from "@/lib/auth/errors";
 import { checkSession, endSession, startSession } from "@/lib/auth/session-store";
+import { claimAttempt, clearAttempts, releaseAttempt } from "@/lib/security/login-throttle";
 
 type Authorize = (credentials: unknown, request: Request) => Promise<unknown>;
 type Callback = (message: Record<string, unknown>) => Promise<unknown>;
@@ -27,6 +33,12 @@ vi.mock("next-auth/providers/credentials", () => ({
 }));
 vi.mock("@/lib/db", () => ({ prisma: { user: { upsert: vi.fn() } } }));
 vi.mock("@/lib/auth/password", () => ({ verifyOwnerCredentials: vi.fn() }));
+vi.mock("@/lib/security/login-throttle", async (original) => ({
+  ...(await original<typeof import("@/lib/security/login-throttle")>()),
+  claimAttempt: vi.fn(),
+  clearAttempts: vi.fn(),
+  releaseAttempt: vi.fn(),
+}));
 vi.mock("@/lib/auth/session-store", () => ({
   checkSession: vi.fn(),
   endSession: vi.fn(),
@@ -47,6 +59,7 @@ const signInAs = (email: string) =>
 describe("owner sign in", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(claimAttempt).mockResolvedValue(true);
     vi.mocked(verifyOwnerCredentials).mockResolvedValue({ storedHash: "hash-1" });
   });
 
@@ -58,6 +71,7 @@ describe("owner sign in", () => {
     const user = await signInAs(owner.email);
     expect(user).toEqual({ ...owner, sessionId: "session-1" });
     expect(startSession).toHaveBeenCalledWith("owner-1", "hash-1", "Firefox/146.0");
+    expect(clearAttempts).toHaveBeenCalledTimes(1);
 
     expect(await callbacks.jwt({ token: {}, user })).toEqual({
       id: "owner-1",
@@ -70,6 +84,28 @@ describe("owner sign in", () => {
     vi.mocked(startSession).mockResolvedValue(null);
 
     expect(await signInAs("owner@akshelf.local")).toBeNull();
+    // The old password was right a moment ago, but it counts as wrong now.
+    expect(clearAttempts).not.toHaveBeenCalled();
+    expect(releaseAttempt).not.toHaveBeenCalled();
+  });
+
+  it("compares no password after too many attempts", async () => {
+    vi.mocked(claimAttempt).mockResolvedValue(false);
+
+    await expect(signInAs("owner@akshelf.local")).rejects.toMatchObject({
+      code: LOGIN_THROTTLED_CODE,
+    });
+    expect(verifyOwnerCredentials).not.toHaveBeenCalled();
+  });
+
+  it("compares no password when attempts cannot be counted", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(claimAttempt).mockRejectedValue(new Error("Query failed"));
+
+    await expect(signInAs("owner@akshelf.local")).rejects.toMatchObject({
+      code: LOGIN_UNAVAILABLE_CODE,
+    });
+    expect(verifyOwnerCredentials).not.toHaveBeenCalled();
   });
 
   it("refuses to sign in when the session cannot be recorded", async () => {
@@ -101,13 +137,17 @@ describe("owner sign in", () => {
       });
     }
     expect(prisma.user.upsert).not.toHaveBeenCalled();
+    expect(releaseAttempt).toHaveBeenCalledTimes(10);
   });
 
-  it("does not touch the owner record when the password is wrong", async () => {
+  it("counts a wrong password and does not touch the owner record", async () => {
     vi.mocked(verifyOwnerCredentials).mockResolvedValue(null);
 
     expect(await signInAs("owner@akshelf.local")).toBeNull();
     expect(prisma.user.upsert).not.toHaveBeenCalled();
+    expect(claimAttempt).toHaveBeenCalledTimes(1);
+    expect(releaseAttempt).not.toHaveBeenCalled();
+    expect(clearAttempts).not.toHaveBeenCalled();
   });
 });
 

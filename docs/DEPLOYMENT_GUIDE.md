@@ -184,6 +184,7 @@ A free service goes to sleep after 15 minutes without visitors, and the next vis
 | `The server does not support SSL connections`               | Your database is not on Supabase and cannot encrypt. Add `sslmode=disable` only if it is on a private network   |
 | Sign-in works, but the shelf says it cannot load            | The tables are missing. Run `npm run db:deploy`                                                                 |
 | Signed out everywhere after a deploy                        | `AUTH_SECRET` changed, or you updated from 1.1 or older. Sign in again                                          |
+| "Too many sign in attempts", and you cannot wait 15 minutes | Run `DELETE FROM login_attempts;` in the Supabase **SQL Editor**. Restarting the app does not clear it          |
 | Sign-in and every page say that the shelf cannot be reached | The database is down, or the migration `20261231150000_sign_in_security` is missing. Apply it, see **Updating** |
 
 #### Other hosts

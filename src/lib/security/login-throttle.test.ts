@@ -1,76 +1,173 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getClientAddress, LoginThrottle } from "./login-throttle";
+import {
+  claimAttempt,
+  clearAttempts,
+  getClientAddress,
+  passwordChangeCounters,
+  releaseAttempt,
+  signInCounters,
+} from "./login-throttle";
 
-function createThrottle(options = {}) {
-  let time = 1_000_000;
-  const throttle = new LoginThrottle({
-    maxFailuresPerClient: 3,
-    maxFailuresGlobal: 5,
-    windowMs: 60_000,
-    now: () => time,
-    ...options,
+type Row = { clientHash: string; failedCount: number; windowStartedAt: Date };
+
+/** Stands in for login_attempts: just enough of Prisma for the queries of the throttle. */
+const table = vi.hoisted(() => ({ rows: new Map<string, Row>(), isDown: false }));
+vi.mock("@/lib/db", () => {
+  type Args = { where: Record<string, never>; create: Row; update: Record<string, never> };
+  const query = (run: (args: Args) => unknown) => async (args: unknown) => {
+    if (table.isDown) throw new Error("Query failed");
+    return run(args as Args);
+  };
+  const { rows } = table;
+  return {
+    prisma: {
+      loginAttempt: {
+        findMany: query(({ where: { clientHash, windowStartedAt } }) =>
+          [...rows.values()].filter(
+            (row) =>
+              (clientHash as { in: string[] }).in.includes(row.clientHash) &&
+              row.windowStartedAt > (windowStartedAt as { gt: Date }).gt,
+          ),
+        ),
+        deleteMany: query(({ where: { clientHash, windowStartedAt } }) => {
+          if (clientHash) rows.delete(clientHash);
+          for (const [key, row] of rows) {
+            if (windowStartedAt && row.windowStartedAt <= (windowStartedAt as { lte: Date }).lte) {
+              rows.delete(key);
+            }
+          }
+        }),
+        upsert: query(({ create, update }) => {
+          const stored = rows.get(create.clientHash);
+          const row = stored
+            ? {
+                ...stored,
+                failedCount: stored.failedCount + 1,
+                windowStartedAt: (update.windowStartedAt as Date) ?? stored.windowStartedAt,
+              }
+            : create;
+          rows.set(row.clientHash, row);
+          return row;
+        }),
+        updateMany: query(({ where: { clientHash } }) => {
+          const row = rows.get(clientHash);
+          if (row?.failedCount) rows.set(clientHash, { ...row, failedCount: row.failedCount - 1 });
+        }),
+      },
+    },
+  };
+});
+
+const MINUTE = 60_000;
+const visitor = signInCounters("203.0.113.9");
+const fail = async (counters: typeof visitor, times: number) => {
+  for (let i = 0; i < times; i++) expect(await claimAttempt(counters)).toBe(true);
+};
+
+describe("limit on wrong passwords", () => {
+  beforeEach(() => {
+    table.rows.clear();
+    table.isDown = false;
+    vi.useFakeTimers({ now: new Date("2027-01-06T10:00:00Z") });
   });
-  return { throttle, advance: (ms: number) => (time += ms) };
-}
-
-describe("LoginThrottle", () => {
-  it("blocks a client after the failure limit and reports the wait", () => {
-    const { throttle } = createThrottle();
-    throttle.recordAttempt("a");
-    throttle.recordAttempt("a");
-    expect(throttle.check("a").allowed).toBe(true);
-
-    throttle.recordAttempt("a");
-    expect(throttle.check("a")).toEqual({ allowed: false, retryAfterSeconds: 60 });
-    expect(throttle.check("b").allowed).toBe(true);
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
-  it("allows the client again once the window has passed", () => {
-    const { throttle, advance } = createThrottle();
-    for (let i = 0; i < 3; i++) throttle.recordAttempt("a");
-    advance(59_000);
-    expect(throttle.check("a").allowed).toBe(false);
-    advance(1_000);
-    expect(throttle.check("a").allowed).toBe(true);
+  it("blocks a visitor after five failures, and nobody else", async () => {
+    await fail(visitor, 5);
+    expect(await claimAttempt(visitor)).toBe(false);
+    expect(await claimAttempt(signInCounters("198.51.100.4"))).toBe(true);
   });
 
-  it("clears the client's failures after a successful sign in", () => {
-    const { throttle } = createThrottle();
-    for (let i = 0; i < 3; i++) throttle.recordAttempt("a");
-    throttle.recordSuccess("a");
-    expect(throttle.check("a").allowed).toBe(true);
+  it("lets the visitor try again 15 minutes after the last failure", async () => {
+    await fail(visitor, 4);
+    vi.advanceTimersByTime(14 * MINUTE);
+    await fail(visitor, 1);
+
+    vi.advanceTimersByTime(14 * MINUTE);
+    // Trying while blocked does not make it longer.
+    expect(await claimAttempt(visitor)).toBe(false);
+    vi.advanceTimersByTime(MINUTE);
+    await fail(visitor, 5);
+    expect(await claimAttempt(visitor)).toBe(false);
   });
 
-  it("does not count successful sign ins towards the global limit", () => {
-    const { throttle } = createThrottle();
-    for (let i = 0; i < 10; i++) {
-      throttle.recordAttempt("owner");
-      throttle.recordSuccess("owner");
+  it("lets only five of many requests at once through", async () => {
+    const results = await Promise.all(Array.from({ length: 20 }, () => claimAttempt(visitor)));
+    expect(results.filter(Boolean)).toHaveLength(5);
+  });
+
+  it("forgets the failures after the right password", async () => {
+    await fail(visitor, 5);
+    await clearAttempts(visitor);
+    await fail(visitor, 5);
+  });
+
+  it("limits guessing spread over many addresses, for 15 minutes", async () => {
+    for (let i = 0; i < 100; i++) await fail(signInCounters(`client-${i}`), 1);
+    expect(await claimAttempt(visitor)).toBe(false);
+
+    vi.advanceTimersByTime(15 * MINUTE);
+    expect(await claimAttempt(visitor)).toBe(true);
+    // The hundred forged addresses are gone.
+    expect(table.rows.size).toBe(2);
+  });
+
+  it("does not add up single failures over days", async () => {
+    for (let i = 0; i < 150; i++) {
+      await fail(signInCounters(`bot-${i}`), 1);
+      vi.advanceTimersByTime(10 * MINUTE);
     }
-    expect(throttle.check("owner").allowed).toBe(true);
   });
 
-  it("takes back only the latest attempt when it is cancelled", () => {
-    const { throttle } = createThrottle();
-    for (let i = 0; i < 3; i++) throttle.recordAttempt("a");
-    throttle.cancelAttempt("a");
-    expect(throttle.check("a").allowed).toBe(true);
-    throttle.recordAttempt("a");
-    expect(throttle.check("a").allowed).toBe(false);
+  it("does not count sign-ins that worked, or a blocked visitor, towards everyone's limit", async () => {
+    for (let i = 0; i < 150; i++) {
+      await fail(visitor, 1);
+      await clearAttempts(visitor);
+    }
+    await fail(visitor, 5);
+    for (let i = 0; i < 150; i++) await claimAttempt(visitor);
+
+    expect(await claimAttempt(signInCounters("198.51.100.4"))).toBe(true);
   });
 
-  it("limits guessing spread over many addresses", () => {
-    const { throttle } = createThrottle();
-    for (let i = 0; i < 5; i++) throttle.recordAttempt(`client-${i}`);
-    expect(throttle.check("never-seen").allowed).toBe(false);
+  it("takes back an attempt that said nothing about the password", async () => {
+    await fail(visitor, 5);
+    await releaseAttempt(visitor);
+    await fail(visitor, 1);
+    expect(await claimAttempt(visitor)).toBe(false);
   });
 
-  it("evicts the stalest client instead of growing without bound", () => {
-    const { throttle } = createThrottle({ maxTrackedClients: 2, maxFailuresGlobal: 1000 });
-    for (let i = 0; i < 3; i++) throttle.recordAttempt("old");
-    throttle.recordAttempt("mid");
-    throttle.recordAttempt("new");
-    expect(throttle.check("old").allowed).toBe(true);
+  it("limits guesses in Settings per session, apart from signing in", async () => {
+    const stolen = passwordChangeCounters("session-1");
+    await fail(stolen, 5);
+
+    expect(await claimAttempt(stolen)).toBe(false);
+    expect(await claimAttempt(passwordChangeCounters("session-2"))).toBe(true);
+    expect(await claimAttempt(visitor)).toBe(true);
+  });
+
+  it("lets nobody try while the database is away", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await fail(visitor, 1);
+    table.isDown = true;
+
+    await expect(claimAttempt(visitor)).rejects.toThrow("Query failed");
+    // Neither of these may undo a sign-in that worked.
+    await expect(clearAttempts(visitor)).resolves.toBeUndefined();
+    await expect(releaseAttempt(visitor)).resolves.toBeUndefined();
+  });
+
+  it("stores no address, not even as a hash that can be looked up", async () => {
+    await fail(visitor, 1);
+    const stored = JSON.stringify([...table.rows.values()]);
+    expect(stored).not.toContain("203.0.113.9");
+
+    vi.stubEnv("AUTH_SECRET", "another-secret");
+    expect(signInCounters("203.0.113.9")[0].key).not.toBe(visitor[0].key);
+    vi.unstubAllEnvs();
   });
 });
 

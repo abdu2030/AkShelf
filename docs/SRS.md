@@ -206,23 +206,23 @@ Supabase serves every table in the `public` schema over its Data API. Prisma cre
 
 ### 5.2 Everything else
 
-| Id     | Requirement                                                                                                                               | State      |
-| :----- | :---------------------------------------------------------------------------------------------------------------------------------------- | :--------- |
-| SEC-03 | At most 5 failed sign-ins per client in 15 minutes, on every sign-in endpoint.                                                            | Done       |
-| SEC-04 | Search, export, restore and backup checks require a session.                                                                              | Done       |
-| SEC-05 | Public responses never contain database errors, paths or secrets.                                                                         | Done       |
-| SEC-06 | CSV exports cannot run formulas in a spreadsheet.                                                                                         | Done       |
-| SEC-07 | The production content policy allows no `eval` and no third-party connections.                                                            | Done       |
-| SEC-08 | Sign-in throttling is shared by all server instances, and covers the current password in Settings. Today each instance counts for itself. | Week 2     |
-| SEC-09 | Changing the password signs out every other device.                                                                                       | Done       |
-| SEC-10 | Optional two-factor sign-in with an authenticator app, plus ten single-use recovery codes.                                                | Week 2     |
-| SEC-11 | Settings lists active sessions, with sign-out for each, and a log of security events.                                                     | Week 2     |
-| SEC-12 | Scripts run only with a per-request nonce, which removes `unsafe-inline`.                                                                 | Done       |
-| SEC-13 | Tracking actions reject requests without a session, and the app never shows demo data as the owner's.                                     | Done       |
-| SEC-14 | No known high or critical advisory in installed packages. CI fails when one appears.                                                      | Done       |
-| SEC-15 | Two-factor secrets and backups are encrypted with a key that is not in the database.                                                      | Weeks 2, 7 |
-| SEC-16 | Scheduled job endpoints require a secret and compare it in constant time.                                                                 | Week 4     |
-| SEC-17 | A session that is unknown or was ended is signed out, on pages, changes and the API.                                                      | Done       |
+| Id     | Requirement                                                                                           | State      |
+| :----- | :---------------------------------------------------------------------------------------------------- | :--------- |
+| SEC-03 | At most 5 failed sign-ins per client in 15 minutes, on every sign-in endpoint.                        | Done       |
+| SEC-04 | Search, export, restore and backup checks require a session.                                          | Done       |
+| SEC-05 | Public responses never contain database errors, paths or secrets.                                     | Done       |
+| SEC-06 | CSV exports cannot run formulas in a spreadsheet.                                                     | Done       |
+| SEC-07 | The production content policy allows no `eval` and no third-party connections.                        | Done       |
+| SEC-08 | Sign-in throttling is shared by all server instances, and covers the current password in Settings.    | Done       |
+| SEC-09 | Changing the password signs out every other device.                                                   | Done       |
+| SEC-10 | Optional two-factor sign-in with an authenticator app, plus ten single-use recovery codes.            | Week 2     |
+| SEC-11 | Settings lists active sessions, with sign-out for each, and a log of security events.                 | Week 2     |
+| SEC-12 | Scripts run only with a per-request nonce, which removes `unsafe-inline`.                             | Done       |
+| SEC-13 | Tracking actions reject requests without a session, and the app never shows demo data as the owner's. | Done       |
+| SEC-14 | No known high or critical advisory in installed packages. CI fails when one appears.                  | Done       |
+| SEC-15 | Two-factor secrets and backups are encrypted with a key that is not in the database.                  | Weeks 2, 7 |
+| SEC-16 | Scheduled job endpoints require a secret and compare it in constant time.                             | Week 4     |
+| SEC-17 | A session that is unknown or was ended is signed out, on pages, changes and the API.                  | Done       |
 
 ---
 

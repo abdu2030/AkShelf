@@ -17,7 +17,13 @@ import {
   SESSION_MAX_AGE_SECONDS,
   startSession,
 } from "@/lib/auth/session-store";
-import { getClientAddress, loginThrottle } from "@/lib/security/login-throttle";
+import {
+  claimAttempt,
+  clearAttempts,
+  getClientAddress,
+  releaseAttempt,
+  signInCounters,
+} from "@/lib/security/login-throttle";
 import { safeLogger } from "@/lib/security/sanitizer";
 
 declare module "next-auth" {
@@ -60,11 +66,17 @@ const nextAuth = NextAuth({
 
         // Throttled here rather than in the login form action, because the credentials endpoint
         // under /api/auth can be called directly.
-        const client = getClientAddress(request.headers);
-        if (!loginThrottle.check(client).allowed) {
+        const counters = signInCounters(getClientAddress(request.headers));
+        let isAllowed: boolean;
+        try {
+          isAllowed = await claimAttempt(counters);
+        } catch (error) {
+          safeLogger.error("[Auth] Database unavailable during sign in:", error);
+          throw new LoginUnavailableError();
+        }
+        if (!isAllowed) {
           throw new LoginThrottledError();
         }
-        loginThrottle.recordAttempt(client);
 
         // Verify single-owner credentials via bcrypt hash (fails fast if hash not configured)
         let verified: VerifiedPassword | null;
@@ -73,14 +85,13 @@ const nextAuth = NextAuth({
         } catch (error) {
           if (!(error instanceof PasswordLookupError)) throw error;
           // Nobody guessed anything, so an outage must not use up the owner's attempts.
-          loginThrottle.cancelAttempt(client);
+          await releaseAttempt(counters);
           safeLogger.error("[Auth] Database unavailable during sign in:", error.cause);
           throw new LoginUnavailableError();
         }
         if (!verified) {
           return null;
         }
-        loginThrottle.recordSuccess(client);
 
         const ownerEmail = process.env.OWNER_EMAIL || "owner@akshelf.local";
 
@@ -102,8 +113,12 @@ const nextAuth = NextAuth({
           );
           const userAgent = request.headers.get("user-agent");
           const sessionId = await startSession(owner.id, verified.storedHash, userAgent);
-          return sessionId ? { ...owner, sessionId } : null;
+          if (!sessionId) return null;
+
+          await clearAttempts(counters);
+          return { ...owner, sessionId };
         } catch (dbError) {
+          await releaseAttempt(counters);
           safeLogger.error("[Auth] Database unavailable during sign in:", dbError);
           throw new LoginUnavailableError();
         }
