@@ -1,4 +1,4 @@
-import { Page } from "playwright/test";
+import { expect, type Page } from "playwright/test";
 
 export const OWNER_EMAIL = "owner@akshelf.local";
 export const OWNER_PASSWORD = "password123";
@@ -22,4 +22,25 @@ export async function loginAsOwner(page: Page) {
   await page.getByRole("button", { name: /sign in/i }).click();
 
   await page.waitForURL((url) => !url.pathname.includes("/login"), { timeout: 15000 });
+}
+
+/** Puts a film on the shelf that no catalogue has, so that the other tests are not affected. */
+export async function addFilm(page: Page) {
+  const id = `8${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const film = { externalSource: "tmdb", externalId: id, title: `Film ${id}`, type: "MOVIE" };
+  const response = await page.request.post("/api/restore", {
+    data: {
+      app: "AkShelf",
+      version: "1.0.0",
+      schemaVersion: 1,
+      exportedAt: "2026-12-31T12:00:00.000Z",
+      user: { email: "someone-else@example.com" },
+      stats: { totalTitles: 1, totalEpisodes: 0, totalHistory: 0 },
+      titles: [{ ...film, genres: [], status: "WATCHED" }],
+      episodes: [],
+      history: [],
+    },
+  });
+  expect(response.ok()).toBe(true);
+  return { url: `/title/tmdb-${id}`, title: film.title };
 }

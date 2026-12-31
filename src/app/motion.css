@@ -635,6 +635,28 @@
       transform: translateY(18px) scale(0.94);
     }
   }
+  .tag-chip {
+    animation: tag-in 420ms var(--spring) both;
+  }
+  .tag-colors > button {
+    animation: tag-in 360ms var(--spring) both;
+  }
+  .tag-list {
+    transform-origin: top left;
+    animation: tag-list-in 180ms ease-out both;
+  }
+  @keyframes tag-in {
+    from {
+      opacity: 0;
+      transform: scale(0.7);
+    }
+  }
+  @keyframes tag-list-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.97);
+    }
+  }
   .toast-enter {
     animation: toast-in 560ms var(--spring) both;
   }

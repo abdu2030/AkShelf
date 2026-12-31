@@ -24,6 +24,7 @@ vi.mock("@/lib/db", () => ({
     },
     season: { upsert: vi.fn() },
     userEpisode: { findMany: vi.fn() },
+    $queryRaw: vi.fn(),
   },
 }));
 
@@ -53,6 +54,7 @@ describe("TitleDetailPage Component", () => {
     mockAuth.mockResolvedValue({ user: { id: "owner" } });
     vi.mocked(prisma.title.findUnique).mockResolvedValue(null);
     vi.mocked(prisma.userEpisode.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([]);
     // No catalog unless a test supplies one.
     vi.spyOn(metadataService, "getTitleDetails").mockRejectedValue(new Error("offline"));
     vi.spyOn(metadataService, "getTvSeason").mockRejectedValue(new Error("offline"));
@@ -109,12 +111,32 @@ describe("TitleDetailPage Component", () => {
     expect(await render()).toContain("The &lt;b&gt;spinning&lt;/b&gt; top</textarea>");
   });
 
-  it("offers no note for a title that is not on the shelf", async () => {
+  it("shows the tags of a title on the shelf", async () => {
+    vi.mocked(prisma.title.findUnique).mockResolvedValue({
+      ...catalogTitle("27205"),
+      id: "inception",
+      seasons: [],
+      userTitles: [{ status: "WATCHED" }],
+    } as never);
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([
+      { name: "Dreams", color: "purple", uses: 1, isOnTitle: true },
+      { name: "Heist", color: "not a colour", uses: 3, isOnTitle: true },
+    ]);
+    const html = renderToStaticMarkup(
+      await TitleDetailPage({ params: Promise.resolve({ id: "tmdb-27205" }) }),
+    );
+    expect(html).toMatch(/data-tag-color="purple"[^>]*>.*Dreams.*Remove tag Heist/);
+    expect(html).not.toContain("not a colour");
+  });
+
+  it("offers no note and no tags for a title that is not on the shelf", async () => {
     vi.mocked(metadataService.getTitleDetails).mockResolvedValue(catalogTitle("27205"));
     const html = renderToStaticMarkup(
       await TitleDetailPage({ params: Promise.resolve({ id: "tmdb-27205" }) }),
     );
     expect(html).not.toContain("<textarea");
+    expect(html).not.toContain("Add a tag");
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
   it("reads only the signed-in owner's status and rating", async () => {

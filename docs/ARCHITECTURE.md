@@ -86,6 +86,7 @@ AkShelf/
         ├── notes/              # Autosave of notes in the browser, and saving them in the database
         ├── progress/           # Series episode math and next-up continuation algorithms
         ├── security/           # Sanitization routines and credential redaction
+        ├── tags/               # Rules for tag names, suggestions, and saving tags in the database
         ├── tmdb/               # TMDB REST client with token bucket rate-limiting
         └── utils/              # Sorting, class merging (cn), formatting, and date helpers
 ```
@@ -149,6 +150,12 @@ A note saves itself while it is written, so it does not use an action: an action
 Each request names the texts it may replace. If the note says something else, another tab or device changed it, and the owner chooses. Requests are also kept in an order in which an old one that arrives late cannot replace a newer one. `note-saver.test.ts` plays hundreds of random rounds of typing, slow answers and lost connections, in which "Saved" must always be true.
 
 Saving a note does not touch `user_titles.updated_at`, because the library sorts by it. Removing a title that has a note is refused until the request says that the note goes too (`discardNote`).
+
+### Tags
+
+A tag belongs to the user, not to a title, so its colour is the same everywhere. The database finds it by its name without regard to upper and lower case. Adding is a single SQL statement: two tabs that add the same new tag at once end up with one. A tag that is on no title any more is not listed, but stays in `tags`, and has its colour back when it is added again.
+
+`src/lib/tags/tag.ts` has the rules that the browser and the server share: how a name is cleaned up, and what a change makes of the list (`applyTagChange`). The field shows a change at once with these rules, replaces the list with the server's answer, and takes the change back if it fails. It does not use a transition for this, because React would then hold back a click on a link until the change is saved.
 
 ### Artwork
 

@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Your note**: a private note of up to 5,000 characters on the page of every title on your shelf. It saves itself while you type, also when you close the tab, and says so. If the server cannot be reached it keeps trying, and if the note was changed on another device it shows both texts and asks.
-- The database is ready for tags and rewatches as well: a list of every time you watched something, which starts with the watch dates you have already. Nothing looks different there yet.
+- **Tags**: your own labels on every title on your shelf, in eight colours, on the page of the title. Tags you use already are suggested while you type, and everything works with the keyboard alone. A tag has the same colour on every title.
+- The database is ready for rewatches as well: a list of every time you watched something, which starts with the watch dates you have already. Nothing looks different there yet.
 
 ### Changed
 
