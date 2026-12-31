@@ -17,7 +17,9 @@ import { cn } from "@/lib/utils/cn";
 import { MediaType } from "@/components/title/media-card";
 import { WatchStatusType, statusConfig } from "@/components/ui/status-badge";
 import { SortField, SortDirection } from "@/lib/utils/sort";
+import type { LibraryTag } from "@/lib/tags/tag";
 import { LibrarySort } from "./library-sort";
+import { LibraryTagFilter } from "./library-tag-filter";
 
 export type MediaTypeFilter = "ALL" | MediaType;
 export type StatusFilter = "ALL" | WatchStatusType;
@@ -33,6 +35,9 @@ export interface LibraryFiltersProps {
   onTypeChange: (type: MediaTypeFilter) => void;
   selectedStatus: StatusFilter;
   onStatusChange: (status: StatusFilter) => void;
+  tags?: LibraryTag[];
+  selectedTag?: string | null;
+  onTagChange?: (tag: string | null) => void;
   counts?: LibraryFilterCounts;
   onResetFilters?: () => void;
   sortField?: SortField;
@@ -103,6 +108,7 @@ function StatusFilterIcon({ status, className }: { status: StatusFilter; classNa
  * - Media type chips: All, Movies, TV, Anime with respective icons and counts.
  * - Watch status pills: All, Watching, Watched, Plan to Watch, On Hold, Dropped.
  * - Solid tinted badge colors for active status filters.
+ * - Tags, if there are any.
  * - Reset button when active filter is applied.
  */
 export function LibraryFilters({
@@ -110,6 +116,9 @@ export function LibraryFilters({
   onTypeChange,
   selectedStatus,
   onStatusChange,
+  tags = [],
+  selectedTag = null,
+  onTagChange,
   counts,
   onResetFilters,
   sortField,
@@ -118,7 +127,7 @@ export function LibraryFilters({
   onSortDirectionChange,
   className,
 }: LibraryFiltersProps) {
-  const isFiltered = selectedType !== "ALL" || selectedStatus !== "ALL";
+  const isFiltered = selectedType !== "ALL" || selectedStatus !== "ALL" || selectedTag !== null;
 
   const handleReset = () => {
     if (onResetFilters) {
@@ -126,6 +135,7 @@ export function LibraryFilters({
     } else {
       onTypeChange("ALL");
       onStatusChange("ALL");
+      onTagChange?.(null);
     }
   };
 
@@ -250,6 +260,10 @@ export function LibraryFilters({
           );
         })}
       </div>
+
+      {onTagChange && (
+        <LibraryTagFilter tags={tags} selectedTag={selectedTag} onTagChange={onTagChange} />
+      )}
     </div>
   );
 }

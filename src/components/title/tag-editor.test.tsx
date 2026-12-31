@@ -19,6 +19,7 @@ describe("TagEditor", () => {
     expect(html).toContain('<li data-tag-color="teal"');
     expect(html).toContain('aria-label="Remove tag Cosy"');
     expect(html).toContain('aria-label="Colour of Cosy"');
+    expect(html).toMatch(/<a [^>]*href="\/library\?tag=Cosy"[^>]*>Cosy<\/a>/);
     expect(html).not.toContain("Rainy day");
   });
 

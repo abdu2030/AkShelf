@@ -87,9 +87,10 @@ Tags are your own labels, such as _Rainy day_ or _Watch with family_. Every titl
 
 - **Add**: type a name of up to 40 characters and press **Enter**. Tags you use already are suggested while you type: choose one with the arrow keys or a click. "cosy" and "Cosy" are the same tag.
 - **Colour**: press the dot in front of a tag and pick one of eight colours. The tag has this colour on every title.
+- **See all titles with a tag**: press the name of the tag. The library opens with only these titles.
 - **Remove**: press the cross behind a tag. This takes it off this title only. A tag that is on no title any more is no longer suggested.
 
-All of it works without a mouse: **Tab** moves between the tags and the field, the arrow keys choose, **Enter** confirms, and **Escape** closes. Like notes, tags are not in the JSON and CSV files yet, and a restore leaves them as they are.
+All of it works without a mouse: **Tab** moves between the dot, the name and the cross of every tag and the field, the arrow keys choose, **Enter** confirms, and **Escape** closes. Like notes, tags are not in the JSON and CSV files yet, and a restore leaves them as they are.
 
 ---
 
@@ -136,12 +137,15 @@ The **Library** view (`/library`) displays your complete personal collection:
 
 - **Filter by Status**: `All`, `Watching`, `Watched`, `Plan to Watch`, `On Hold`, `Dropped`.
 - **Filter by Format**: `All`, `Movies`, `TV Shows`, `Anime`.
+- **Filter by Tag**: press a tag to see only its titles, and press it again to see all. The number says how many titles have it. The row starts with the tags you use most: **All … tags** at its end shows the rest. There is no row until you add your first tag.
 - **Sort By**:
   - `Recently Updated`: Titles you interacted with most recently.
   - `Date Added`: Chronological order of when you added the title.
   - `Title (A–Z)`: Alphanumeric title order.
   - `Rating`: Highest rated to lowest rated.
   - `Release Year`: Newest to oldest release.
+
+Filters work together, for example _Movies_ + _Plan to Watch_ + _Rainy day_. They and the sort order are part of the address, so you can bookmark a view or open it on another device: `/library?tag=Rainy+day`. **Reset filters** clears them all.
 
 ---
 

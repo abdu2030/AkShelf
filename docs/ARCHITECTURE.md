@@ -157,6 +157,8 @@ A tag belongs to the user, not to a title, so its colour is the same everywhere.
 
 `src/lib/tags/tag.ts` has the rules that the browser and the server share: how a name is cleaned up, and what a change makes of the list (`applyTagChange`). The field shows a change at once with these rules, replaces the list with the server's answer, and takes the change back if it fails. It does not use a transition for this, because React would then hold back a click on a link until the change is saved.
 
+The library reads its tags in one query (`readLibraryTags`) next to its titles, and filters in the browser. The filter is part of the address, as `tag=<name>`: `tagHref` in `src/lib/library/filters.ts` makes such a link. It has the name, not the id, so that it can be read and typed, and it is compared without regard to upper and lower case. A tag that is on no title any more shows an explanation instead of an empty page. `LibraryControls` shows a changed filter at once (`useOptimistic`), while the cards follow in a transition.
+
 ### Artwork
 
 Pictures do not pass through the server. `src/lib/images/loader.ts` points every `next/image` straight to TMDB or AniList, in the size that fits. The image optimizer of Next.js downloaded and converted each picture first, which took a small server several seconds per poster and started over after every deployment.

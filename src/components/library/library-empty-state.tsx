@@ -15,16 +15,26 @@ import {
   PauseCircle,
   MinusCircle,
   Search,
+  TagIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { Button } from "@/components/ui/button";
 import { MediaTypeFilter, StatusFilter } from "./library-filters";
 
+interface TagFilter {
+  name: string;
+  isInUse: boolean;
+}
+
 export interface LibraryEmptyStateProps {
   hasAnyItems: boolean;
   selectedType: MediaTypeFilter;
   selectedStatus: StatusFilter;
+  /** The tag in the link, which may be on no title any more. */
+  selectedTag?: TagFilter | null;
   onResetFilters?: () => void;
+  /** Clears everything but the tag. */
+  onClearOtherFilters?: () => void;
   onClearTypeFilter?: () => void;
   onClearStatusFilter?: () => void;
   className?: string;
@@ -65,9 +75,22 @@ const statusAdjectiveLabels: Record<StatusFilter, string> = {
 export function getFilterEmptyStateText(
   selectedType: MediaTypeFilter,
   selectedStatus: StatusFilter,
+  selectedTag?: TagFilter | null,
 ): { headline: string; body: string } {
   const isTypeFiltered = selectedType !== "ALL";
   const isStatusFiltered = selectedStatus !== "ALL";
+
+  if (selectedTag) {
+    return selectedTag.isInUse
+      ? {
+          headline: `Nothing here is tagged “${selectedTag.name}”`,
+          body: "Titles with this tag are hidden by your other filters.",
+        }
+      : {
+          headline: `No title is tagged “${selectedTag.name}”`,
+          body: "The tag may have been removed since this link was made.",
+        };
+  }
 
   if (isTypeFiltered && isStatusFiltered) {
     const statusAdj = statusAdjectiveLabels[selectedStatus];
@@ -149,7 +172,9 @@ export function LibraryEmptyState({
   hasAnyItems,
   selectedType,
   selectedStatus,
+  selectedTag,
   onResetFilters,
+  onClearOtherFilters,
   onClearTypeFilter,
   onClearStatusFilter,
   className,
@@ -197,7 +222,7 @@ export function LibraryEmptyState({
   }
 
   // Scenario 2: Active filters resulted in 0 matches
-  const { headline, body } = getFilterEmptyStateText(selectedType, selectedStatus);
+  const { headline, body } = getFilterEmptyStateText(selectedType, selectedStatus, selectedTag);
   const isTypeFiltered = selectedType !== "ALL";
   const isStatusFiltered = selectedStatus !== "ALL";
   const searchUrl =
@@ -215,13 +240,21 @@ export function LibraryEmptyState({
     >
       <div className="relative mb-6 flex items-center justify-center">
         <div className="h-24 w-24 rounded-full glass-2 flex items-center justify-center shadow-[0_0_24px_rgba(99,102,241,0.22)] border border-divider text-accent">
-          <EmptyStateContextIcon selectedType={selectedType} selectedStatus={selectedStatus} />
+          {selectedTag ? (
+            <TagIcon className="h-10 w-10 text-accent" aria-hidden="true" />
+          ) : (
+            <EmptyStateContextIcon selectedType={selectedType} selectedStatus={selectedStatus} />
+          )}
         </div>
       </div>
 
       <h3
         data-testid="empty-headline"
-        className="text-lg md:text-xl font-bold font-display text-ink tracking-tight mb-2 drop-shadow-sm capitalize"
+        className={cn(
+          "text-lg md:text-xl font-bold font-display text-ink tracking-tight mb-2 drop-shadow-sm",
+          // The name of a tag is shown as it was written.
+          selectedTag ? "max-w-full [overflow-wrap:anywhere]" : "capitalize",
+        )}
       >
         {headline}
       </h3>
@@ -249,8 +282,19 @@ export function LibraryEmptyState({
           </Button>
         )}
 
+        {selectedTag?.isInUse && onClearOtherFilters && (
+          <Button
+            variant="secondary"
+            size="small"
+            onClick={onClearOtherFilters}
+            className="text-xs"
+          >
+            Show everything with this tag
+          </Button>
+        )}
+
         {/* Granular Quick-Action Buttons (when both type and status filters are set) */}
-        {isTypeFiltered && isStatusFiltered && (
+        {!selectedTag && isTypeFiltered && isStatusFiltered && (
           <div className="flex flex-wrap items-center justify-center gap-2 w-full pt-1">
             {onClearStatusFilter && (
               <Button
