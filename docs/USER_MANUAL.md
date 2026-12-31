@@ -81,6 +81,16 @@ Every title on your shelf has a field **Your note** on its page, for up to 5,000
 - Removing the title from your shelf deletes its note. You are asked before that happens.
 - Notes are not part of the JSON and CSV files yet. Restoring a backup leaves them as they are.
 
+### Tagging a Title
+
+Tags are your own labels, such as _Rainy day_ or _Watch with family_. Every title on your shelf has the field **Add a tag** on its page.
+
+- **Add**: type a name of up to 40 characters and press **Enter**. Tags you use already are suggested while you type: choose one with the arrow keys or a click. "cosy" and "Cosy" are the same tag.
+- **Colour**: press the dot in front of a tag and pick one of eight colours. The tag has this colour on every title.
+- **Remove**: press the cross behind a tag. This takes it off this title only. A tag that is on no title any more is no longer suggested.
+
+All of it works without a mouse: **Tab** moves between the tags and the field, the arrow keys choose, **Enter** confirms, and **Escape** closes. Like notes, tags are not in the JSON and CSV files yet, and a restore leaves them as they are.
+
 ---
 
 ## 4. Rating Your Media (Decimal Floats)

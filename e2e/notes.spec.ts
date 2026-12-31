@@ -1,25 +1,5 @@
 import { expect, test, type Page } from "playwright/test";
-
-/** Puts a film on the shelf that no catalogue has, so that the other tests are not affected. */
-async function addFilm(page: Page) {
-  const id = `8${Date.now()}`;
-  const film = { externalSource: "tmdb", externalId: id, title: `Film ${id}`, type: "MOVIE" };
-  const response = await page.request.post("/api/restore", {
-    data: {
-      app: "AkShelf",
-      version: "1.0.0",
-      schemaVersion: 1,
-      exportedAt: "2026-12-31T12:00:00.000Z",
-      user: { email: "someone-else@example.com" },
-      stats: { totalTitles: 1, totalEpisodes: 0, totalHistory: 0 },
-      titles: [{ ...film, genres: [], status: "WATCHED" }],
-      episodes: [],
-      history: [],
-    },
-  });
-  expect(response.ok()).toBe(true);
-  return { url: `/title/tmdb-${id}`, title: film.title };
-}
+import { addFilm } from "./helpers";
 
 const note = (page: Page) => page.getByRole("textbox", { name: "Your note" });
 const state = (page: Page) => page.getByTestId("note-state");

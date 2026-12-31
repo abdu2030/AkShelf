@@ -16,12 +16,14 @@ import { StatusSelector } from "@/components/title/status-selector";
 import { RatingControl } from "@/components/title/rating-control";
 import { DateTracker } from "@/components/title/date-tracker";
 import { NoteEditor } from "@/components/title/note-editor";
+import { TagEditor } from "@/components/title/tag-editor";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
 import type { Prisma } from "@prisma/client";
 import { computeSeriesProgress, getTitleProgressFromDb } from "@/lib/progress";
 import { repairCompletedTitle } from "@/lib/progress/repair-completion";
+import { readTags } from "@/lib/tags/title-tags";
 import { persistTitleSeasons } from "@/lib/season/storage";
 import { MovieWatchSection, MovieQuickCheckButton } from "@/components/title/movie-watch-section";
 
@@ -401,12 +403,17 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
           titleData.seasons[0].episodeCountKnown !== false &&
           titleData.seasons[0].episodeCount <= 1)));
 
-  const dbProgress = await getTitleProgressFromDb({
-    userId,
-    titleId: titleData.id,
-    externalSource: titleData.externalSource,
-    externalId: titleData.externalId,
-  });
+  const [dbProgress, tags] = await Promise.all([
+    getTitleProgressFromDb({
+      userId,
+      titleId: titleData.id,
+      externalSource: titleData.externalSource,
+      externalId: titleData.externalId,
+    }),
+    titleData.userStatus
+      ? readTags(userId, { source: titleData.externalSource, id: titleData.externalId })
+      : null,
+  ]);
 
   const seriesProgress = dbProgress
     ? computeSeriesProgress(titleData.seasons ?? [], dbProgress.watchedMap)
@@ -489,7 +496,8 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
         {/* 2. Your Shelf Panel (Section 10.4 & Page 38) */}
         <section
           aria-labelledby="your-shelf-heading"
-          className="surface-1 rise rounded-2xl p-5 sm:p-6 space-y-4"
+          // The open list of tags has to cover the next section.
+          className="surface-1 rise relative rounded-2xl p-5 sm:p-6 space-y-4 has-[[role=listbox]]:z-10"
         >
           <div className="flex items-center justify-between">
             <h2
@@ -580,6 +588,18 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
               status={titleData.userStatus}
             />
           </div>
+
+          {tags && (
+            <div className="border-t border-divider pt-3">
+              <TagEditor
+                key={`${titleData.externalSource}:${titleData.externalId}`}
+                source={titleData.externalSource}
+                id={titleData.externalId}
+                titleName={titleData.title}
+                tags={tags}
+              />
+            </div>
+          )}
 
           {titleData.userStatus && (
             <div className="border-t border-divider pt-3">
