@@ -3,7 +3,8 @@ import { encode } from "uqr";
 import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
 import { createRecoveryCodes, hashRecoveryCode } from "@/lib/auth/recovery-codes";
-import type { SecondStepProblem } from "@/lib/auth/errors";
+import type { SecondStep, SecondStepProblem } from "@/lib/auth/errors";
+import { recordChange, recordRefusal, type Client } from "@/lib/auth/security-log";
 import { changeAndEndOthers } from "@/lib/auth/session-store";
 import { findStep, setupLink, toBase32 } from "@/lib/auth/totp";
 import { decrypt, encrypt } from "@/lib/security/encryption";
@@ -121,20 +122,30 @@ export async function acceptCode(userId: string, code: string): Promise<boolean>
 export async function replaceRecoveryCodes(
   userId: string,
   { isOn }: { isOn: boolean },
+  client: Client,
 ): Promise<string[] | null> {
   const codes = createRecoveryCodes();
-  const { count } = await prisma.twoFactor.updateMany({
-    where: { userId, lastUsedStep: { not: null }, enabledAt: isOn ? { not: null } : null },
-    data: { recoveryCodeHashes: codes.map((code) => hashRecoveryCode(userId, code)) },
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.twoFactor.updateMany({
+      where: { userId, lastUsedStep: { not: null }, enabledAt: isOn ? { not: null } : null },
+      data: { recoveryCodeHashes: codes.map((code) => hashRecoveryCode(userId, code)) },
+    });
+    if (count === 0) return null;
+    // Before it is on, they are the second half of connecting an app.
+    await recordChange(tx, userId, isOn ? "recovery_codes_renewed" : "app_connected", client);
+    return codes;
   });
-  return count === 1 ? codes : null;
 }
 
 /**
  * From now on, signing in needs a code. Signs out every other device, because whoever is there got
  * in with the password alone. Returns false if there is no connected app with recovery codes.
  */
-export async function turnOn(userId: string, keepSessionId: string | undefined): Promise<boolean> {
+export async function turnOn(
+  userId: string,
+  keepSessionId: string | undefined,
+  client: Client,
+): Promise<boolean> {
   return changeAndEndOthers(userId, keepSessionId, async (tx) => {
     const { count } = await tx.twoFactor.updateMany({
       where: {
@@ -145,7 +156,9 @@ export async function turnOn(userId: string, keepSessionId: string | undefined):
       },
       data: { enabledAt: new Date() },
     });
-    return count === 1;
+    if (count === 0) return false;
+    await recordChange(tx, userId, "two_factor_on", client);
+    return true;
   });
 }
 
@@ -161,38 +174,61 @@ async function spendRecoveryCode(userId: string, typed: string): Promise<boolean
 /** Checks what was typed after the password: a code from the app or a recovery code. */
 export async function checkSecondStep(
   userId: string,
-  typed = "",
-): Promise<"not-needed" | "passed" | SecondStepProblem> {
+  typed: string | undefined,
+  client: Client,
+): Promise<SecondStep | SecondStepProblem> {
+  const refuse = (type: Parameters<typeof recordRefusal>[1]) =>
+    recordRefusal({ id: userId }, type, client);
+
   const stored = await prisma.twoFactor.findUnique({
     where: { userId },
     select: { enabledAt: true },
   });
   if (!stored?.enabledAt) return "not-needed";
 
-  const code = typed.replace(/[\s-]/g, "");
-  if (code === "") return "missing";
+  const code = (typed ?? "").replace(/[\s-]/g, "");
+  if (code === "") {
+    await refuse("code_missing");
+    return "missing";
+  }
 
   // Not limited like the codes of the app. They cannot be guessed, and someone who knows the
   // password could otherwise use up the attempts and lock the owner out.
   if (!/^\d{6}$/.test(code)) {
-    return (await spendRecoveryCode(userId, code)) ? "passed" : "wrongRecoveryCode";
+    if (await spendRecoveryCode(userId, code)) return "recovery-code";
+    await refuse("wrong_recovery_code");
+    return "wrongRecoveryCode";
   }
 
   const counters = signInCodeCounters(userId);
-  if (!(await claimAttempt(counters))) return "throttled";
+  const claim = await claimAttempt(counters);
+  if (!claim) return "throttled";
+  let isRight: boolean;
   try {
-    if (!(await acceptCode(userId, code))) return "wrongCode";
+    isRight = await acceptCode(userId, code);
   } catch (error) {
     await releaseAttempt(counters);
     if (!(error instanceof UnreadableSecretError)) throw error;
     safeLogger.error("[Auth] ENCRYPTION_KEY was changed or removed:", error);
     return "unreadable";
   }
+  if (!isRight) {
+    await refuse("wrong_code");
+    if (claim.isLast) await refuse("codes_blocked");
+    return "wrongCode";
+  }
 
   await clearAttempts(counters);
-  return "passed";
+  return "app-code";
 }
 
-export async function removeApp(userId: string): Promise<void> {
-  await prisma.twoFactor.deleteMany({ where: { userId } });
+/** Also turns two-factor sign-in off, because nothing is left to make codes with. */
+export async function removeApp(userId: string, client: Client): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const on = await tx.twoFactor.deleteMany({ where: { userId, enabledAt: { not: null } } });
+    if (on.count > 0) return recordChange(tx, userId, "two_factor_off", client);
+
+    const connected = await tx.twoFactor.deleteMany({ where: { userId } });
+    if (connected.count > 0) await recordChange(tx, userId, "app_removed", client);
+  });
 }

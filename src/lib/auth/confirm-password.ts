@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { verifyPasswordHash } from "@/lib/auth/password";
+import { recordRefusal, type Client } from "@/lib/auth/security-log";
 import {
   claimAttempt,
   clearAttempts,
@@ -19,7 +20,7 @@ type Confirmation = { storedHash: string | null; error?: undefined } | { error: 
  * Throws when the database cannot answer. Such an attempt is not counted.
  */
 export async function confirmPassword(
-  session: { userId: string; sessionId: string | undefined },
+  session: { userId: string; sessionId: string | undefined; client: Client },
   password: string,
 ): Promise<Confirmation> {
   const counters = passwordGuessCounters(session.sessionId ?? session.userId);
@@ -40,7 +41,10 @@ export async function confirmPassword(
     await releaseAttempt(counters);
     throw error;
   }
-  if (!isRight) return { error: WRONG_PASSWORD_MESSAGE };
+  if (!isRight) {
+    await recordRefusal({ id: session.userId }, "wrong_current_password", session.client);
+    return { error: WRONG_PASSWORD_MESSAGE };
+  }
 
   await clearAttempts(counters);
   return { storedHash };

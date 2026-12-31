@@ -9,6 +9,7 @@ import {
 } from "./two-factor";
 import { auth } from "@/lib/auth";
 import { confirmPassword } from "@/lib/auth/confirm-password";
+import { currentClient } from "@/lib/auth/security-log";
 import { SHELF_UNAVAILABLE_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/auth/errors";
 import {
   acceptCode,
@@ -24,6 +25,7 @@ import { claimAttempt, clearAttempts, releaseAttempt } from "@/lib/security/logi
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ auth: vi.fn() }));
 vi.mock("@/lib/auth/confirm-password", () => ({ confirmPassword: vi.fn() }));
+vi.mock("@/lib/auth/security-log", () => ({ currentClient: vi.fn() }));
 vi.mock("@/lib/auth/two-factor", () => ({
   acceptCode: vi.fn(),
   removeApp: vi.fn(),
@@ -40,6 +42,7 @@ vi.mock("@/lib/security/login-throttle", async (original) => ({
   releaseAttempt: vi.fn(),
 }));
 
+const client = { device: "Firefox on Windows", clientHash: "here" };
 const setup = { secret: "ABC", link: "otpauth://totp/x", qr: { size: 1, path: "" } };
 const form = (fields: Record<string, string>) => {
   const formData = new FormData();
@@ -58,7 +61,8 @@ describe("two-factor actions", () => {
     vi.mocked(auth).mockResolvedValue({ user, sessionId: "session-1" } as never);
     vi.mocked(confirmPassword).mockResolvedValue({ storedHash: null });
     vi.mocked(hasEncryptionKey).mockReturnValue(true);
-    vi.mocked(claimAttempt).mockResolvedValue(true);
+    vi.mocked(claimAttempt).mockResolvedValue({ isLast: false });
+    vi.mocked(currentClient).mockResolvedValue(client);
     vi.mocked(startSetup).mockResolvedValue(setup);
     vi.mocked(acceptCode).mockResolvedValue(true);
     vi.mocked(replaceRecoveryCodes).mockResolvedValue(["A", "B"]);
@@ -86,7 +90,7 @@ describe("two-factor actions", () => {
 
   it("answers a right code, which may be typed with a space, with recovery codes", async () => {
     expect(await connect("123 456")).toEqual({ recoveryCodes: ["A", "B"] });
-    expect(replaceRecoveryCodes).toHaveBeenCalledWith("u1", { isOn: false });
+    expect(replaceRecoveryCodes).toHaveBeenCalledWith("u1", { isOn: false }, client);
     expect(acceptCode).toHaveBeenCalledWith("u1", "123456");
     expect(clearAttempts).toHaveBeenCalledTimes(1);
     expect(refresh).toHaveBeenCalledTimes(1);
@@ -101,7 +105,7 @@ describe("two-factor actions", () => {
     expect(clearAttempts).not.toHaveBeenCalled();
     expect(releaseAttempt).not.toHaveBeenCalled();
 
-    vi.mocked(claimAttempt).mockResolvedValue(false);
+    vi.mocked(claimAttempt).mockResolvedValue(null);
     expect((await connect()).error).toContain("Too many wrong codes");
     expect(acceptCode).toHaveBeenCalledTimes(1);
     expect(replaceRecoveryCodes).not.toHaveBeenCalled();
@@ -110,7 +114,7 @@ describe("two-factor actions", () => {
 
   it("turns it on and keeps this session", async () => {
     expect(await turnOnTwoFactorAction()).toEqual({ isDone: true });
-    expect(turnOn).toHaveBeenCalledWith("u1", "session-1");
+    expect(turnOn).toHaveBeenCalledWith("u1", "session-1", client);
 
     vi.mocked(turnOn).mockResolvedValue(false);
     expect((await turnOnTwoFactorAction()).error).toContain("Reload this page");
@@ -122,7 +126,7 @@ describe("two-factor actions", () => {
     expect(replaceRecoveryCodes).not.toHaveBeenCalled();
 
     expect(await renew()).toEqual({ recoveryCodes: ["A", "B"] });
-    expect(replaceRecoveryCodes).toHaveBeenCalledWith("u1", { isOn: true });
+    expect(replaceRecoveryCodes).toHaveBeenCalledWith("u1", { isOn: true }, client);
   });
 
   it("says so when the key of the server no longer fits", async () => {
@@ -137,7 +141,7 @@ describe("two-factor actions", () => {
     expect(removeApp).not.toHaveBeenCalled();
 
     expect(await remove()).toEqual({ isDone: true });
-    expect(removeApp).toHaveBeenCalledWith("u1");
+    expect(removeApp).toHaveBeenCalledWith("u1", client);
   });
 
   it("refuses without a session", async () => {

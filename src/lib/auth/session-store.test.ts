@@ -3,7 +3,10 @@ import { prisma } from "@/lib/db";
 import {
   changeAndEndOthers,
   checkSession,
+  endDevice,
+  endOtherDevices,
   endSession,
+  listDevices,
   replacePassword,
   startSession,
 } from "./session-store";
@@ -17,16 +20,22 @@ vi.mock("@/lib/db", () => {
     authSession: {
       create: vi.fn(),
       deleteMany: vi.fn(),
+      findMany: vi.fn(),
       findUnique: vi.fn(),
       updateMany: vi.fn(),
+      updateManyAndReturn: vi.fn(),
     },
+    securityEvent: { create: vi.fn(), deleteMany: vi.fn() },
   };
   return { prisma };
 });
 
 const db = vi.mocked(prisma.authSession);
 const MINUTE = 60_000;
-const withPassword = { storedHash: "hash-1", hasSecondStep: false };
+const withPassword = { storedHash: "hash-1", secondStep: "not-needed" } as const;
+const client = { device: "Firefox on Windows", clientHash: "here" };
+/** What was written in the security log. */
+const logged = () => vi.mocked(prisma.securityEvent.create).mock.calls.map(([{ data }]) => data);
 const row = (changes = {}) =>
   ({ userId: "owner", revokedAt: null, lastSeenAt: new Date(), ...changes }) as never;
 
@@ -53,8 +62,7 @@ describe("startSession", () => {
     vi.mocked(prisma.$queryRaw).mockResolvedValue([{ passwordHash: "hash-1" }]);
     db.create.mockResolvedValue({ id } as never);
 
-    const firefox = "Mozilla/5.0 (Windows NT 10.0) Firefox/146.0";
-    expect(await startSession("owner", withPassword, firefox)).toBe(id);
+    expect(await startSession("owner", withPassword, client)).toBe(id);
 
     expect(db.create.mock.calls[0][0].data).toEqual({
       userId: "owner",
@@ -63,6 +71,21 @@ describe("startSession", () => {
     expect(db.deleteMany).toHaveBeenCalledWith({
       where: { userId: "owner", lastSeenAt: { lt: new Date("2026-12-05T10:00:00Z") } },
     });
+    expect(prisma.securityEvent.deleteMany).toHaveBeenCalledWith({
+      where: { userId: "owner", occurredAt: { lt: new Date("2026-01-05T10:00:00Z") } },
+    });
+  });
+
+  it.each([
+    ["not-needed", "signed_in"],
+    ["app-code", "signed_in_with_code"],
+    ["recovery-code", "signed_in_with_recovery_code"],
+  ] as const)("writes in the log how the owner got in: %s", async (secondStep, type) => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ passwordHash: "hash-1" }]);
+    db.create.mockResolvedValue({ id } as never);
+
+    await startSession("owner", { storedHash: "hash-1", secondStep }, client);
+    expect(logged()).toEqual([{ userId: "owner", type, ...client }]);
   });
 });
 
@@ -73,8 +96,9 @@ describe("startSession after a password change", () => {
   ])("records nothing when %s", async (_, stored) => {
     vi.mocked(prisma.$queryRaw).mockResolvedValue(stored);
 
-    expect(await startSession("owner", withPassword, null)).toBeNull();
+    expect(await startSession("owner", withPassword, client)).toBeNull();
     expect(db.create).not.toHaveBeenCalled();
+    expect(logged()).toEqual([]);
   });
 
   it("needs a code if two-factor sign-in was turned on while the password was checked", async () => {
@@ -82,15 +106,16 @@ describe("startSession after a password change", () => {
     vi.mocked(prisma.twoFactor.findUnique).mockResolvedValue({ enabledAt: new Date() } as never);
     db.create.mockResolvedValue({ id } as never);
 
-    expect(await startSession("owner", withPassword, null)).toBeNull();
-    expect(await startSession("owner", { ...withPassword, hasSecondStep: true }, null)).toBe(id);
+    expect(await startSession("owner", withPassword, client)).toBeNull();
+    const withCode = { ...withPassword, secondStep: "app-code" } as const;
+    expect(await startSession("owner", withCode, client)).toBe(id);
   });
 
   it("works for an owner whose password is still the configured one", async () => {
     vi.mocked(prisma.$queryRaw).mockResolvedValue([{ passwordHash: null }]);
     db.create.mockResolvedValue({ id } as never);
 
-    expect(await startSession("owner", { ...withPassword, storedHash: null }, null)).toBe(id);
+    expect(await startSession("owner", { ...withPassword, storedHash: null }, client)).toBe(id);
   });
 });
 
@@ -157,24 +182,80 @@ describe("endSession", () => {
     db.findUnique.mockResolvedValue(row());
     expect(await checkSession(id, "owner")).toBe("active");
 
-    await endSession(id);
-    expect(db.updateMany).toHaveBeenCalledWith({
+    db.updateManyAndReturn.mockResolvedValue([{ userId: "owner", device: null }] as never);
+    await endSession(id, client);
+    expect(db.updateManyAndReturn.mock.calls[0][0]).toMatchObject({
       where: { id, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    expect(logged()).toEqual([{ userId: "owner", type: "signed_out", ...client }]);
 
     db.findUnique.mockResolvedValue(row({ revokedAt: new Date() }));
     expect(await checkSession(id, "owner")).toBe("ended");
   });
 
-  it("ignores a cookie without a session", async () => {
-    await endSession(undefined);
-    expect(db.updateMany).not.toHaveBeenCalled();
+  it("ignores a cookie without a session, and one that has ended", async () => {
+    await endSession(undefined, client);
+    expect(db.updateManyAndReturn).not.toHaveBeenCalled();
+
+    db.updateManyAndReturn.mockResolvedValue([]);
+    await endSession(id, client);
+    expect(logged()).toEqual([]);
+  });
+});
+
+describe("devices", () => {
+  it("lists what is signed in and whose cookie has not expired", async () => {
+    db.findMany.mockResolvedValue([]);
+    await listDevices("owner");
+    expect(db.findMany.mock.calls[0][0]).toMatchObject({
+      where: {
+        userId: "owner",
+        revokedAt: null,
+        lastSeenAt: { gt: new Date("2026-12-06T10:00:00Z") },
+      },
+    });
+  });
+
+  it("signs out another device of the owner at once, and names it in the log", async () => {
+    db.findUnique.mockResolvedValue(row());
+    expect(await checkSession(id, "owner")).toBe("active");
+
+    const phone = { userId: "owner", device: "Safari on iPhone" };
+    db.updateManyAndReturn.mockResolvedValue([phone] as never);
+    expect(await endDevice("owner", id, client)).toBe(true);
+    // Not a device of somebody else.
+    expect(db.updateManyAndReturn.mock.calls[0][0]?.where).toEqual({
+      id,
+      userId: "owner",
+      revokedAt: null,
+    });
+    expect(logged()).toEqual([
+      { type: "device_signed_out", clientHash: client.clientHash, ...phone },
+    ]);
+
+    db.findUnique.mockResolvedValue(row({ revokedAt: new Date() }));
+    expect(await checkSession(id, "owner")).toBe("ended");
+  });
+
+  it("writes nothing for a device that was signed out already", async () => {
+    db.updateManyAndReturn.mockResolvedValue([]);
+    expect(await endDevice("owner", id, client)).toBe(false);
+    expect(logged()).toEqual([]);
+  });
+
+  it("signs out all others with one entry", async () => {
+    await endOtherDevices("owner", "this-one", client);
+    expect(db.updateMany).toHaveBeenCalledWith({
+      where: { userId: "owner", revokedAt: null, id: { not: "this-one" } },
+      data: { revokedAt: new Date() },
+    });
+    expect(logged()).toEqual([{ userId: "owner", type: "other_devices_signed_out", ...client }]);
   });
 });
 
 describe("replacePassword", () => {
-  const change = { userId: "owner", storedHash: "hash-1", newHash: "hash-2" };
+  const change = { userId: "owner", storedHash: "hash-1", newHash: "hash-2", client };
 
   it("saves the password and ends every other session at once", async () => {
     vi.mocked(prisma.user.updateMany).mockResolvedValue({ count: 1 });
@@ -190,6 +271,7 @@ describe("replacePassword", () => {
       where: { userId: "owner", revokedAt: null, id: { not: "this-one" } },
       data: { revokedAt: new Date() },
     });
+    expect(logged()).toEqual([{ userId: "owner", type: "password_changed", ...client }]);
 
     // Although the last answer was remembered.
     db.findUnique.mockResolvedValue(row({ revokedAt: new Date() }));
@@ -201,6 +283,7 @@ describe("replacePassword", () => {
 
     expect(await replacePassword({ ...change, keepSessionId: "this-one" })).toBe(false);
     expect(db.updateMany).not.toHaveBeenCalled();
+    expect(logged()).toEqual([]);
   });
 });
 

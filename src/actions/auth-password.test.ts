@@ -3,12 +3,14 @@ import bcrypt from "bcryptjs";
 import { changePasswordAction } from "./auth";
 import { auth } from "@/lib/auth";
 import { SHELF_UNAVAILABLE_MESSAGE } from "@/lib/auth/errors";
+import { currentClient, recordRefusal } from "@/lib/auth/security-log";
 import { replacePassword } from "@/lib/auth/session-store";
 import { prisma } from "@/lib/db";
 import { claimAttempt, clearAttempts, releaseAttempt } from "@/lib/security/login-throttle";
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(), signIn: vi.fn(), signOut: vi.fn() }));
 vi.mock("@/lib/auth/session-store", () => ({ replacePassword: vi.fn() }));
+vi.mock("@/lib/auth/security-log", () => ({ currentClient: vi.fn(), recordRefusal: vi.fn() }));
 vi.mock("@/lib/security/login-throttle", async (original) => ({
   ...(await original<typeof import("@/lib/security/login-throttle")>()),
   claimAttempt: vi.fn(),
@@ -20,6 +22,7 @@ vi.mock("@/lib/db", () => ({ prisma: { user: { findUnique: vi.fn() } } }));
 const CURRENT = "EnvPassword123!";
 const NEW = "BrandNewPassword123!";
 const envHash = bcrypt.hashSync(CURRENT, 4);
+const client = { device: "Firefox on Windows", clientHash: "here" };
 
 function change(typed: { current?: string; next?: string; confirm?: string } = {}) {
   const { current = CURRENT, next = NEW, confirm = next } = typed;
@@ -37,7 +40,8 @@ describe("changePasswordAction", () => {
     vi.mocked(auth).mockResolvedValue({ user: { id: "u1" }, sessionId: "session-1" } as never);
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: "u1", passwordHash: null } as never);
     vi.mocked(replacePassword).mockResolvedValue(true);
-    vi.mocked(claimAttempt).mockResolvedValue(true);
+    vi.mocked(claimAttempt).mockResolvedValue({ isLast: false });
+    vi.mocked(currentClient).mockResolvedValue(client);
   });
 
   it("saves the new password and keeps only this session", async () => {
@@ -47,7 +51,13 @@ describe("changePasswordAction", () => {
     });
 
     const [saved] = vi.mocked(replacePassword).mock.calls[0];
-    expect(saved).toMatchObject({ userId: "u1", storedHash: null, keepSessionId: "session-1" });
+    expect(saved).toMatchObject({
+      userId: "u1",
+      storedHash: null,
+      keepSessionId: "session-1",
+      client,
+    });
+    expect(recordRefusal).not.toHaveBeenCalled();
     expect(bcrypt.compareSync(NEW, saved.newHash)).toBe(true);
     expect(clearAttempts).toHaveBeenCalledTimes(1);
   });
@@ -79,6 +89,7 @@ describe("changePasswordAction", () => {
       "Current password is not correct.",
     );
     expect(replacePassword).not.toHaveBeenCalled();
+    expect(recordRefusal).toHaveBeenCalledWith({ id: "u1" }, "wrong_current_password", client);
   });
 
   it("counts wrong guesses, but not a mistake in the new password", async () => {
@@ -92,7 +103,7 @@ describe("changePasswordAction", () => {
   });
 
   it("refuses even the right password after too many wrong ones", async () => {
-    vi.mocked(claimAttempt).mockResolvedValue(false);
+    vi.mocked(claimAttempt).mockResolvedValue(null);
 
     expect((await change()).error).toBe("Too many wrong passwords. Wait 15 minutes and try again.");
     expect(prisma.user.findUnique).not.toHaveBeenCalled();

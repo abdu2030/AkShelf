@@ -4,6 +4,7 @@ import {
   formatRating,
   formatMediaType,
   formatEpisodePosition,
+  formatAgo,
   formatDate,
   toDateInputValue,
 } from "./format";
@@ -104,5 +105,20 @@ describe("toDateInputValue", () => {
     expect(toDateInputValue(null)).toBe("");
     expect(toDateInputValue(undefined)).toBe("");
     expect(toDateInputValue("invalid")).toBe("");
+  });
+});
+
+describe("formatAgo", () => {
+  it.each([
+    [0, "just now"],
+    [5, "just now"],
+    [6, "6 minutes ago"],
+    [59, "59 minutes ago"],
+    [60, "1 hour ago"],
+    [60 * 24 - 1, "23 hours ago"],
+    [60 * 24, "1 day ago"],
+    [60 * 24 * 29, "29 days ago"],
+  ])("describes %i minutes", (minutes, text) => {
+    expect(formatAgo(new Date(Date.now() - minutes * 60_000))).toBe(text);
   });
 });

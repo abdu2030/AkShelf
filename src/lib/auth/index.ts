@@ -6,6 +6,7 @@ import { withDbRetry } from "@/lib/db/retry";
 import { loginSchema } from "@/lib/validation/auth";
 import { verifyOwnerCredentials, type VerifiedPassword } from "@/lib/auth/password";
 import {
+  isSecondStepProblem,
   LOGIN_THROTTLED_CODE,
   LOGIN_UNAVAILABLE_CODE,
   PasswordLookupError,
@@ -13,6 +14,7 @@ import {
   SessionLookupError,
   type SecondStepProblem,
 } from "@/lib/auth/errors";
+import { currentClient, describeClient, recordRefusal } from "@/lib/auth/security-log";
 import {
   checkSession,
   endSession,
@@ -26,6 +28,7 @@ import {
   getClientAddress,
   releaseAttempt,
   signInCounters,
+  type Claim,
 } from "@/lib/security/login-throttle";
 import { safeLogger } from "@/lib/security/sanitizer";
 
@@ -74,20 +77,26 @@ const nextAuth = NextAuth({
         }
 
         const { email, password, code } = parsed.data;
+        const ownerEmail = process.env.OWNER_EMAIL || "owner@akshelf.local";
+        const client = describeClient(request.headers);
 
         // Throttled here rather than in the login form action, because the credentials endpoint
         // under /api/auth can be called directly.
         const counters = signInCounters(getClientAddress(request.headers));
-        let isAllowed: boolean;
+        let claim: Claim | null;
         try {
-          isAllowed = await claimAttempt(counters);
+          claim = await claimAttempt(counters);
         } catch (error) {
           safeLogger.error("[Auth] Database unavailable during sign in:", error);
           throw new LoginUnavailableError();
         }
-        if (!isAllowed) {
+        if (!claim) {
           throw new LoginThrottledError();
         }
+        const { isLast } = claim;
+        const recordBlock = async () => {
+          if (isLast) await recordRefusal({ email: ownerEmail }, "sign_in_blocked", client);
+        };
 
         // Verify single-owner credentials via bcrypt hash (fails fast if hash not configured)
         let verified: VerifiedPassword | null;
@@ -101,10 +110,10 @@ const nextAuth = NextAuth({
           throw new LoginUnavailableError();
         }
         if (!verified) {
+          await recordRefusal({ email: ownerEmail }, "wrong_password", client);
+          await recordBlock();
           return null;
         }
-
-        const ownerEmail = process.env.OWNER_EMAIL || "owner@akshelf.local";
 
         // Get or create the owner. A session needs the real record: one made up during an outage
         // would stay signed in afterwards with an empty shelf and fail to save anything.
@@ -123,20 +132,17 @@ const nextAuth = NextAuth({
             { label: "authorize:owner" },
           );
 
-          const secondStep = await checkSecondStep(owner.id, code);
-          if (secondStep !== "not-needed" && secondStep !== "passed") {
+          const secondStep = await checkSecondStep(owner.id, code, client);
+          if (isSecondStepProblem(secondStep)) {
             // The password was right, and codes from the app have a limit of their own. If they
             // counted here too, five typing mistakes would also block the recovery codes.
-            if (secondStep !== "wrongRecoveryCode") await releaseAttempt(counters);
+            if (secondStep === "wrongRecoveryCode") await recordBlock();
+            else await releaseAttempt(counters);
             throw new SecondStepError(secondStep);
           }
 
-          const checked = {
-            storedHash: verified.storedHash,
-            hasSecondStep: secondStep === "passed",
-          };
-          const userAgent = request.headers.get("user-agent");
-          const sessionId = await startSession(owner.id, checked, userAgent);
+          const checked = { storedHash: verified.storedHash, secondStep };
+          const sessionId = await startSession(owner.id, checked, client);
           if (!sessionId) return null;
 
           await clearAttempts(counters);
@@ -176,7 +182,7 @@ const nextAuth = NextAuth({
   },
   events: {
     signOut: async (message) => {
-      if ("token" in message) await endSession(message.token?.sessionId);
+      if ("token" in message) await endSession(message.token?.sessionId, await currentClient());
     },
   },
   pages: {

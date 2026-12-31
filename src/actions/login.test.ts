@@ -8,6 +8,7 @@ vi.mock("next-auth", () => ({ AuthError: class AuthError extends Error {} }));
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(), signIn: vi.fn(), signOut: vi.fn() }));
 vi.mock("@/lib/auth/session-store", () => ({ replacePassword: vi.fn() }));
 vi.mock("@/lib/auth/confirm-password", () => ({ confirmPassword: vi.fn() }));
+vi.mock("@/lib/auth/security-log", () => ({ currentClient: vi.fn() }));
 
 const login = (code?: string) => {
   const formData = new FormData();

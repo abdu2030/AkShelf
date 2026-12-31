@@ -15,10 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Changing the password signs out every other device at once. Before, a device that was signed in stayed so for up to 30 days, also with the old password.
 - The limit of 5 wrong passwords in 15 minutes is kept in the database. It used to start over whenever the server restarted, and each server counted for itself. Addresses are stored only as a keyed hash.
 - Settings accepts at most 5 wrong guesses of the current password in 15 minutes. Before, someone at a device that was signed in could guess without a limit.
-- New tables for shared sign-in throttling, a security log and two-factor sign-in, which the next steps use. They are closed to the Supabase Data API like the others.
+- New tables for sessions, shared sign-in throttling, the security log and two-factor sign-in. They are closed to the Supabase Data API like the others.
 
 ### Added
 
+- **Security page** (Settings, then Open security): see every device that is signed in and when it was last used, and sign out one or all others at once.
+- An activity log on that page: every sign-in, every change to your password or two-factor sign-in, and every refused attempt, with the time and the kind of device. A right password without a code stands out, because someone may know your password.
 - **Two-factor sign-in** (optional): after the password, signing in needs a code from an authenticator app. Set it up in Settings with a QR code. Each code works once, and turning it on signs out every other device. The app's secret is stored encrypted with the new `ENCRYPTION_KEY`.
 - Ten recovery codes for a lost phone. Each signs you in once, and Settings shows how many are left. They have to be saved before two-factor sign-in can be turned on.
 - **Restore from backup** in Settings: choose a JSON backup, see its date and what it holds, then confirm. Nothing is deleted, and files from earlier versions still work.

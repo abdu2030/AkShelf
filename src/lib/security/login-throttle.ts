@@ -26,7 +26,7 @@ interface Counter {
 type Counters = [own: Counter, ...shared: Counter[]];
 
 /** Keyed, because the few billion possible addresses are quickly tried against a plain hash. */
-function hashClient(client: string): string {
+export function hashClient(client: string): string {
   return createHmac("sha256", process.env.AUTH_SECRET ?? "")
     .update(client)
     .digest("hex");
@@ -64,12 +64,17 @@ export const codeGuessCounters = (sessionId: string): Counters => [
   { key: hashClient(`two-factor-code:${sessionId}`), limit: 5, restarts: true },
 ];
 
+export interface Claim {
+  /** If this attempt fails, the next one is refused. */
+  isLast: boolean;
+}
+
 /**
  * Counts an attempt as failed, until clearAttempts() or releaseAttempt() says otherwise. Returns
- * false, and counts nothing, when there were too many. Call it before the slow password
+ * null, and counts nothing, when there were too many. Call it before the slow password
  * comparison, so a burst of parallel requests cannot all pass first.
  */
-export async function claimAttempt(counters: Counters): Promise<boolean> {
+export async function claimAttempt(counters: Counters): Promise<Claim | null> {
   const now = new Date();
   const windowStart = new Date(now.getTime() - WINDOW_MS);
 
@@ -85,7 +90,7 @@ export async function claimAttempt(counters: Counters): Promise<boolean> {
   );
   const isFull = ({ key, limit }: Counter) =>
     current.some((row) => row.clientHash === key && row.failedCount >= limit);
-  if (counters.some(isFull)) return false;
+  if (counters.some(isFull)) return null;
 
   // Counters that ran out start again from nothing. This also clears those of other visitors, so
   // forged addresses cannot fill the table.
@@ -94,6 +99,7 @@ export async function claimAttempt(counters: Counters): Promise<boolean> {
   }
 
   const claimed: Counter[] = [];
+  let isLast = false;
   for (const counter of counters) {
     const { failedCount } = await prisma.loginAttempt.upsert({
       where: { clientHash: counter.key },
@@ -108,10 +114,11 @@ export async function claimAttempt(counters: Counters): Promise<boolean> {
     // Other requests of the same burst were faster.
     if (failedCount > counter.limit) {
       await takeBack(claimed);
-      return false;
+      return null;
     }
+    isLast ||= failedCount === counter.limit;
   }
-  return true;
+  return { isLast };
 }
 
 async function takeBack(counters: Counter[]): Promise<void> {

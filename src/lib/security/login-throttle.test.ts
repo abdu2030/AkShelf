@@ -61,7 +61,7 @@ vi.mock("@/lib/db", () => {
 const MINUTE = 60_000;
 const visitor = signInCounters("203.0.113.9");
 const fail = async (counters: typeof visitor, times: number) => {
-  for (let i = 0; i < times; i++) expect(await claimAttempt(counters)).toBe(true);
+  for (let i = 0; i < times; i++) expect(await claimAttempt(counters)).not.toBeNull();
 };
 
 describe("limit on wrong passwords", () => {
@@ -77,8 +77,8 @@ describe("limit on wrong passwords", () => {
 
   it("blocks a visitor after five failures, and nobody else", async () => {
     await fail(visitor, 5);
-    expect(await claimAttempt(visitor)).toBe(false);
-    expect(await claimAttempt(signInCounters("198.51.100.4"))).toBe(true);
+    expect(await claimAttempt(visitor)).toBeNull();
+    expect(await claimAttempt(signInCounters("198.51.100.4"))).not.toBeNull();
   });
 
   it("lets the visitor try again 15 minutes after the last failure", async () => {
@@ -88,15 +88,26 @@ describe("limit on wrong passwords", () => {
 
     vi.advanceTimersByTime(14 * MINUTE);
     // Trying while blocked does not make it longer.
-    expect(await claimAttempt(visitor)).toBe(false);
+    expect(await claimAttempt(visitor)).toBeNull();
     vi.advanceTimersByTime(MINUTE);
     await fail(visitor, 5);
-    expect(await claimAttempt(visitor)).toBe(false);
+    expect(await claimAttempt(visitor)).toBeNull();
   });
 
   it("lets only five of many requests at once through", async () => {
     const results = await Promise.all(Array.from({ length: 20 }, () => claimAttempt(visitor)));
     expect(results.filter(Boolean)).toHaveLength(5);
+    expect(results.filter((claim) => claim?.isLast)).toHaveLength(1);
+  });
+
+  it("says which attempt is the last one before the visitor, or everyone, is blocked", async () => {
+    await fail(visitor, 4);
+    expect(await claimAttempt(visitor)).toEqual({ isLast: true });
+
+    for (let i = 5; i < 99; i++) {
+      expect(await claimAttempt(signInCounters(`client-${i}`))).toEqual({ isLast: false });
+    }
+    expect(await claimAttempt(signInCounters("client-99"))).toEqual({ isLast: true });
   });
 
   it("forgets the failures after the right password", async () => {
@@ -107,10 +118,10 @@ describe("limit on wrong passwords", () => {
 
   it("limits guessing spread over many addresses, for 15 minutes", async () => {
     for (let i = 0; i < 100; i++) await fail(signInCounters(`client-${i}`), 1);
-    expect(await claimAttempt(visitor)).toBe(false);
+    expect(await claimAttempt(visitor)).toBeNull();
 
     vi.advanceTimersByTime(15 * MINUTE);
-    expect(await claimAttempt(visitor)).toBe(true);
+    expect(await claimAttempt(visitor)).not.toBeNull();
     // The hundred forged addresses are gone.
     expect(table.rows.size).toBe(2);
   });
@@ -130,23 +141,23 @@ describe("limit on wrong passwords", () => {
     await fail(visitor, 5);
     for (let i = 0; i < 150; i++) await claimAttempt(visitor);
 
-    expect(await claimAttempt(signInCounters("198.51.100.4"))).toBe(true);
+    expect(await claimAttempt(signInCounters("198.51.100.4"))).not.toBeNull();
   });
 
   it("takes back an attempt that said nothing about the password", async () => {
     await fail(visitor, 5);
     await releaseAttempt(visitor);
     await fail(visitor, 1);
-    expect(await claimAttempt(visitor)).toBe(false);
+    expect(await claimAttempt(visitor)).toBeNull();
   });
 
   it("limits guesses in Settings per session, apart from signing in", async () => {
     const stolen = passwordGuessCounters("session-1");
     await fail(stolen, 5);
 
-    expect(await claimAttempt(stolen)).toBe(false);
-    expect(await claimAttempt(passwordGuessCounters("session-2"))).toBe(true);
-    expect(await claimAttempt(visitor)).toBe(true);
+    expect(await claimAttempt(stolen)).toBeNull();
+    expect(await claimAttempt(passwordGuessCounters("session-2"))).not.toBeNull();
+    expect(await claimAttempt(visitor)).not.toBeNull();
   });
 
   it("lets nobody try while the database is away", async () => {

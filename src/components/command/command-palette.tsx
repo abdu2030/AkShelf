@@ -15,6 +15,7 @@ import {
   PlayCircle,
   Search,
   Settings,
+  ShieldCheck,
   SunMoon,
 } from "lucide-react";
 import type { SearchResultItem } from "@/app/api/search/route";
@@ -191,6 +192,13 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
         keywords: "password preferences account",
         icon: <Settings className={icon} />,
         run: go("/settings"),
+      },
+      {
+        key: "security",
+        label: "Devices and activity",
+        keywords: "security sign out sessions log",
+        icon: <ShieldCheck className={icon} />,
+        run: go("/settings/security"),
       },
       {
         key: "theme",

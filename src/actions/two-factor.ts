@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { auth } from "@/lib/auth";
 import { confirmPassword } from "@/lib/auth/confirm-password";
 import { SHELF_UNAVAILABLE_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/auth/errors";
+import { currentClient, type Client } from "@/lib/auth/security-log";
 import {
   acceptCode,
   removeApp,
@@ -38,7 +39,12 @@ const textOf = (formData: FormData, name: string) => {
   return typeof value === "string" ? value : "";
 };
 
-type Owner = { userId: string; sessionId: string | undefined; email: string };
+type Owner = {
+  userId: string;
+  sessionId: string | undefined;
+  email: string;
+  client: Client;
+};
 
 /** Runs a change for the owner, and says that nothing happened when the database is away. */
 async function asOwner(
@@ -48,7 +54,12 @@ async function asOwner(
     const session = await auth();
     if (!session?.user?.id) return { error: SIGNED_OUT_MESSAGE };
     const { id: userId, email } = session.user;
-    return await change({ userId, sessionId: session.sessionId, email: email ?? "owner" });
+    return await change({
+      userId,
+      sessionId: session.sessionId,
+      email: email ?? "owner",
+      client: await currentClient(),
+    });
   } catch (error) {
     safeLogger.error("[Auth] Two-factor sign-in could not be changed:", error);
     if (error instanceof UnreadableSecretError) {
@@ -99,7 +110,7 @@ export async function connectTwoFactorAction(
     }
 
     await clearAttempts(counters);
-    const recoveryCodes = await replaceRecoveryCodes(owner.userId, { isOn: false });
+    const recoveryCodes = await replaceRecoveryCodes(owner.userId, { isOn: false }, owner.client);
     refresh();
     return recoveryCodes ? { recoveryCodes } : { error: CHANGED_ELSEWHERE };
   });
@@ -107,7 +118,7 @@ export async function connectTwoFactorAction(
 
 export async function turnOnTwoFactorAction(): Promise<TwoFactorAnswer> {
   return asOwner(async (owner) => {
-    const isOn = await turnOn(owner.userId, owner.sessionId);
+    const isOn = await turnOn(owner.userId, owner.sessionId, owner.client);
     refresh();
     return isOn ? { isDone: true } : { error: CHANGED_ELSEWHERE };
   });
@@ -122,7 +133,7 @@ export async function renewRecoveryCodesAction(
     const { error } = await confirmPassword(owner, textOf(formData, "password"));
     if (error) return { error };
 
-    const recoveryCodes = await replaceRecoveryCodes(owner.userId, { isOn: true });
+    const recoveryCodes = await replaceRecoveryCodes(owner.userId, { isOn: true }, owner.client);
     refresh();
     return recoveryCodes ? { recoveryCodes } : { error: CHANGED_ELSEWHERE };
   });
@@ -136,7 +147,7 @@ export async function removeTwoFactorAction(
     const { error } = await confirmPassword(owner, textOf(formData, "password"));
     if (error) return { error };
 
-    await removeApp(owner.userId);
+    await removeApp(owner.userId, owner.client);
     refresh();
     return { isDone: true };
   });
