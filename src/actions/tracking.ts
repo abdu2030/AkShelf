@@ -41,6 +41,8 @@ export type TrackingActionResult = {
   status?: string | null;
   statusTransitioned?: boolean;
   previousStatus?: string | null;
+  /** The title was not removed, because it has a note. */
+  hasNote?: boolean;
   rating?: number | null;
   startedAt?: Date | null;
   watchedAt?: Date | null;
@@ -517,6 +519,7 @@ export async function updateTitleStatusAction(
     titleExternalSource,
     titleExternalId,
     status,
+    discardNote = false,
     titleName,
     mediaType,
     rating,
@@ -556,6 +559,7 @@ export async function updateTitleStatusAction(
 
   try {
     let resolvedDbTitleId: string | null = null;
+    let hasNote = false;
 
     await prisma.$transaction(async (tx) => {
       // 1. Ensure Title exists in database with enriched metadata
@@ -597,12 +601,15 @@ export async function updateTitleStatusAction(
 
       // 2. If status is null, untrack / remove title from shelf
       if (status === null) {
-        await tx.userTitle.deleteMany({
-          where: {
-            userId,
-            titleId: title.id,
-          },
+        const entry = { userId, titleId: title.id };
+        // Asked here and not on the page, which may not know of a note from another device.
+        const { count } = await tx.userTitle.deleteMany({
+          where: discardNote ? entry : { ...entry, note: null },
         });
+        if (count === 0 && (await tx.userTitle.count({ where: entry })) > 0) {
+          hasNote = true;
+          return;
+        }
 
         await tx.watchHistory.create({
           data: {
@@ -693,6 +700,15 @@ export async function updateTitleStatusAction(
         });
       }
     });
+
+    if (hasNote) {
+      // The text is for a page that was opened before an update and cannot ask.
+      return {
+        success: false,
+        hasNote,
+        error: "This title has a note. Reload the page, then remove it.",
+      };
+    }
 
     revalidatePath(`/title/${titleExternalSource}:${titleExternalId}`);
     if (resolvedDbTitleId) {

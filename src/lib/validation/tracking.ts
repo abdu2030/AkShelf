@@ -114,6 +114,8 @@ export const updateTitleStatusSchema = z.object({
   titleExternalSource: z.enum(["tmdb", "anilist"]),
   titleExternalId: z.string().min(1, "titleExternalId is required"),
   status: z.enum(["WATCHED", "WATCHING", "PLAN_TO_WATCH", "ON_HOLD", "DROPPED"]).nullable(),
+  /** Removes a title that has a note, and the note with it. Without this, it stays. */
+  discardNote: z.boolean().optional(),
   titleName: z.string().optional(),
   mediaType: z.enum(["MOVIE", "TV", "ANIME"]).optional(),
   rating: z.number().min(0).max(10).optional().nullable(),
