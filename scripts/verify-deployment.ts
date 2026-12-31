@@ -35,6 +35,7 @@ async function main() {
   checkEnv("DATABASE_URL", "Database", true);
   checkEnv("DIRECT_URL", "Database", true);
   checkEnv("AUTH_SECRET", "Environment", true);
+  checkEnv("ENCRYPTION_KEY", "Environment", false);
   checkEnv("OWNER_EMAIL", "Environment", true);
   checkEnv("OWNER_PASSWORD_HASH", "Environment", true);
   checkEnv("TMDB_API_READ_ACCESS_TOKEN", "Metadata", false);

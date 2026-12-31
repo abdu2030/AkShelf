@@ -107,11 +107,18 @@ describe("changePasswordAction", () => {
 
   it("says that nothing changed when the database cannot be reached", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.mocked(replacePassword).mockRejectedValue(new Error("Query failed"));
+    const refused = {
+      success: false,
+      error: `Your password was not changed. ${SHELF_UNAVAILABLE_MESSAGE}`,
+    };
 
-    const result = await change();
-    expect(result.success).toBe(false);
-    expect(result.error).toBe(`Your password was not changed. ${SHELF_UNAVAILABLE_MESSAGE}`);
+    vi.mocked(replacePassword).mockRejectedValueOnce(new Error("Query failed"));
+    expect(await change()).toEqual(refused);
+    // The password was right.
+    expect(clearAttempts).toHaveBeenCalledTimes(1);
+
+    vi.mocked(prisma.user.findUnique).mockRejectedValueOnce(new Error("Query failed"));
+    expect(await change()).toEqual(refused);
     expect(releaseAttempt).toHaveBeenCalledTimes(1);
   });
 

@@ -3,7 +3,7 @@ import {
   claimAttempt,
   clearAttempts,
   getClientAddress,
-  passwordChangeCounters,
+  passwordGuessCounters,
   releaseAttempt,
   signInCounters,
 } from "./login-throttle";
@@ -141,11 +141,11 @@ describe("limit on wrong passwords", () => {
   });
 
   it("limits guesses in Settings per session, apart from signing in", async () => {
-    const stolen = passwordChangeCounters("session-1");
+    const stolen = passwordGuessCounters("session-1");
     await fail(stolen, 5);
 
     expect(await claimAttempt(stolen)).toBe(false);
-    expect(await claimAttempt(passwordChangeCounters("session-2"))).toBe(true);
+    expect(await claimAttempt(passwordGuessCounters("session-2"))).toBe(true);
     expect(await claimAttempt(visitor)).toBe(true);
   });
 

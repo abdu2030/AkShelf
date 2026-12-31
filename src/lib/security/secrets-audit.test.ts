@@ -51,6 +51,7 @@ describe("Secrets, Environment & Logging Sanitization Audit Suite (Day 46)", () 
       expect(content).toContain("DATABASE_URL=");
       expect(content).toContain("DIRECT_URL=");
       expect(content).toContain("AUTH_SECRET=");
+      expect(content).toContain("ENCRYPTION_KEY=");
       expect(content).toContain("OWNER_EMAIL=");
       expect(content).toContain("OWNER_PASSWORD_HASH=");
       expect(content).toContain("TMDB_API_KEY=");
@@ -59,6 +60,7 @@ describe("Secrets, Environment & Logging Sanitization Audit Suite (Day 46)", () 
       // Verify no live passwords or secrets are committed in .env.example
       expect(content).not.toMatch(/DATABASE_URL=[^\s#]+/);
       expect(content).not.toMatch(/AUTH_SECRET=[a-zA-Z0-9_-]{16,}/);
+      expect(content).not.toMatch(/ENCRYPTION_KEY=[^\s#]+/);
       expect(content).not.toMatch(/TMDB_API_KEY=[a-zA-Z0-9_-]{10,}/);
     });
 

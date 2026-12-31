@@ -47,8 +47,13 @@ export const signInCounters = (address: string): Counters => [
  * Guesses at the current password in Settings, by someone at a device that is signed in. Counted
  * per session, so that they cannot stop the owner from changing the password on another device.
  */
-export const passwordChangeCounters = (sessionId: string): Counters => [
+export const passwordGuessCounters = (sessionId: string): Counters => [
   { key: hashClient(`password-change:${sessionId}`), limit: 5, restarts: true },
+];
+
+/** Wrong codes from an authenticator app in Settings. */
+export const codeGuessCounters = (sessionId: string): Counters => [
+  { key: hashClient(`two-factor-code:${sessionId}`), limit: 5, restarts: true },
 ];
 
 /**

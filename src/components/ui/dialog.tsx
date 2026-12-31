@@ -4,6 +4,7 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   useId,
@@ -114,6 +115,8 @@ export function DialogContent({
   const { isOpen, setIsOpen, titleId, descriptionId, triggerRef } = useDialog();
   const contentRef = useRef<HTMLDivElement>(null);
   const isClient = useIsClient();
+  // Not a dependency of the effect below: it would run after every render and move the focus.
+  const close = useEffectEvent(() => setIsOpen(false));
 
   // Keyboard navigation & Focus trap
   useEffect(() => {
@@ -141,7 +144,7 @@ export function DialogContent({
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
-        setIsOpen(false);
+        close();
         triggerEl?.focus();
         return;
       }
@@ -175,7 +178,7 @@ export function DialogContent({
       document.removeEventListener("keydown", handleKeyDown);
       triggerEl?.focus();
     };
-  }, [isOpen, setIsOpen, triggerRef]);
+  }, [isOpen, triggerRef]);
 
   if (!isOpen) return null;
 
