@@ -94,7 +94,7 @@ Unified Search ───► Instant Status Badge ───► Track / Episode Ch
 | **Language**       | [TypeScript 5](https://www.typescriptlang.org/)                               | Strict type-safety across models, APIs, and UI           |
 | **Styling**        | [Tailwind CSS 3.4](https://tailwindcss.com/)                                  | Custom dark glassmorphic design system                   |
 | **Database**       | [PostgreSQL](https://www.postgresql.org/) / [Supabase](https://supabase.com/) | Relational database with connection pooling              |
-| **ORM**            | [Prisma 6](https://www.prisma.io/)                                            | Type-safe database queries and automated migrations      |
+| **ORM**            | [Prisma 7](https://www.prisma.io/)                                            | Type-safe database queries and automated migrations      |
 | **Authentication** | [Auth.js (NextAuth v5)](https://authjs.dev/)                                  | Secure single-owner session authentication               |
 | **Validation**     | [Zod 3](https://zod.dev/)                                                     | Strict runtime input validation for all actions          |
 | **Metadata APIs**  | [TMDB API](https://www.themoviedb.org/) + [AniList API](https://anilist.co/)  | Movie, TV, and Anime external metadata                   |
@@ -107,7 +107,7 @@ Unified Search ───► Instant Status Badge ───► Track / Episode Ch
 
 ### 1. Prerequisites
 
-- **Node.js**: v20 or higher (v24 LTS recommended)
+- **Node.js**: v20.19, v22.12, or v24 and newer (v24 LTS recommended)
 - **npm** or **pnpm**
 - A **PostgreSQL** database (local or cloud like [Supabase](https://supabase.com), [Neon](https://neon.tech), or [Railway](https://railway.com))
 - A free **TMDB API Key** (from [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api))
@@ -223,6 +223,8 @@ Open [http://localhost:3000](http://localhost:3000) in your browser. Log in with
 | `OWNER_PASSWORD_HASH`        | **Yes**  | Bcrypt hash of your login password                             | `node -e "console.log(require('bcryptjs').hashSync('pwd', 10))"`               |
 | `TMDB_API_KEY`               | **Yes**  | The Movie Database API Key or Read Access Token                | Free at [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) |
 | `TMDB_API_READ_ACCESS_TOKEN` | Optional | TMDB v4 Bearer access token                                    | Alternative to `TMDB_API_KEY`                                                  |
+
+> 🔐 **Encryption**: The app encrypts its connection to every database that is not on the same computer. If your database cannot encrypt, for example inside a private container network, add `sslmode=disable` to `DATABASE_URL`. To also check the server's certificate, see the [Deployment Guide](docs/DEPLOYMENT_GUIDE.md#encryption).
 
 > 🔒 **Security Notice**: Never commit `.env` or `.env.local` to public repositories. Always keep your credentials in your deployment provider's secret manager.
 

@@ -1,7 +1,5 @@
-import { PrismaClient } from "@prisma/client";
 import { demoTitles } from "../src/lib/data/demo-titles";
-
-const prisma = new PrismaClient();
+import { prisma } from "../src/lib/db";
 
 async function syncPosters() {
   console.log("Syncing poster URLs to Supabase database...");

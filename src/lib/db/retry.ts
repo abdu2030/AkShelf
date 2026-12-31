@@ -38,6 +38,10 @@ const TRANSIENT_ERROR_PATTERNS = [
   /etimedout/i,
   /socket hang up/i,
   /server has closed the connection/i,
+  // The `pg` driver reports these without a Prisma error code.
+  /connection terminated/i,
+  /timeout exceeded when trying to connect/i,
+  /eai_again/i,
 ];
 
 /**

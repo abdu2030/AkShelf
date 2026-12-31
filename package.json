@@ -25,10 +25,12 @@
     "db:clean": "tsx --env-file=.env.local scripts/wipe-dummy-data.ts",
     "db:export": "tsx --env-file=.env.local scripts/export-data.ts",
     "deploy:check": "tsx --env-file=.env.local scripts/verify-deployment.ts",
+    "postinstall": "prisma generate",
     "prepare": "husky"
   },
   "dependencies": {
-    "@prisma/client": "^6.19.3",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -57,14 +59,19 @@
     "lint-staged": "^15.4.3",
     "playwright": "^1.66.1",
     "prettier": "^3.10.3",
-    "prisma": "^6.19.3",
+    "prisma": "^7.10.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.16",
     "typescript": "^5",
     "vitest": "^3.0.5"
   },
-  "prisma": {
-    "seed": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs prisma/seed.ts"
+  "overrides": {
+    "@prisma/config": {
+      "effect": "^3.22.6"
+    },
+    "prisma": {
+      "mysql2": "^3.27.0"
+    }
   },
   "lint-staged": {
     "*.{ts,tsx,js,mjs}": [

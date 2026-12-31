@@ -49,7 +49,7 @@ One owner on a phone, tablet or desktop. There is no registration, no second rol
 | Part     | Choice                                                                        |
 | :------- | :---------------------------------------------------------------------------- |
 | App      | Next.js 16 (App Router, Server Actions), React 19, TypeScript, Tailwind CSS 4 |
-| Database | PostgreSQL on Supabase through Prisma 6                                       |
+| Database | PostgreSQL on Supabase through Prisma 7                                       |
 | Sign-in  | Auth.js 5, email and password, signed session cookie                          |
 | Hosting  | Vercel or Railway                                                             |
 | Browsers | Current Chrome, Edge, Safari and Firefox, from 360px wide                     |
@@ -219,7 +219,7 @@ Supabase serves every table in the `public` schema over its Data API. Prisma cre
 | SEC-11 | Settings lists active sessions, with sign-out for each, and a log of security events.                   | Week 2     |
 | SEC-12 | Scripts run only with a per-request nonce, which removes `unsafe-inline`.                               | Done       |
 | SEC-13 | Tracking actions reject requests without a session, and the app never shows demo data as the owner's.   | Done       |
-| SEC-14 | No known high or critical advisory in installed packages. Seven remain in Prisma and Vitest tooling.    | Week 1     |
+| SEC-14 | No known high or critical advisory in installed packages. Three remain, all in Vitest tooling.          | Week 1     |
 | SEC-15 | Two-factor secrets and backups are encrypted with a key that is not in the database.                    | Weeks 2, 7 |
 | SEC-16 | Scheduled job endpoints require a secret and compare it in constant time.                               | Week 4     |
 

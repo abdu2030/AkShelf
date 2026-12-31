@@ -336,6 +336,49 @@ describe("Day 48 - Data Safety & Export Service", () => {
       expect(result.episodesRestored).toBe(1);
       expect(result.historyRestored).toBe(1);
       expect(result.errors).toHaveLength(0);
+
+      // Prisma stops a transaction after 5 seconds by default, too soon for a full library.
+      const [, options] = vi.mocked(prisma.$transaction).mock.calls[0] as unknown as [
+        unknown,
+        { timeout: number },
+      ];
+      expect(options.timeout).toBeGreaterThanOrEqual(300_000);
+    });
+
+    it("reports nothing as restored when the transaction fails", async () => {
+      vi.mocked(prisma.title.upsert).mockResolvedValueOnce({ id: "t-1" } as never);
+      vi.mocked(prisma.userTitle.upsert).mockRejectedValueOnce(new Error("connection lost"));
+
+      const result = await restoreFromJson("user-123", {
+        app: "AkShelf",
+        version: "1.0.0",
+        schemaVersion: 1,
+        exportedAt: "2026-10-16T12:00:00.000Z",
+        user: { email: "owner@akshelf.local" },
+        stats: { totalTitles: 1, totalEpisodes: 0, totalHistory: 0 },
+        titles: [
+          {
+            title: "Inception",
+            type: "MOVIE",
+            year: 2010,
+            externalSource: "tmdb",
+            externalId: "27205",
+            status: "WATCHED",
+            rating: 10,
+            genres: [],
+          },
+        ],
+        episodes: [],
+        history: [],
+      });
+
+      expect(result).toEqual({
+        success: false,
+        titlesRestored: 0,
+        episodesRestored: 0,
+        historyRestored: 0,
+        errors: ["connection lost"],
+      });
     });
   });
 });

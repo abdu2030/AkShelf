@@ -47,6 +47,21 @@ Before starting deployment, ensure you have:
    DIRECT_URL="postgresql://postgres.[PROJECT_REF]:[PASSWORD]@aws-0-[REGION].pooler.supabase.com:5432/postgres"
    ```
 
+The app reads `connection_limit`, `connect_timeout`, `pool_timeout` and `sslmode` from `DATABASE_URL` (`src/lib/db/connection.ts`). Prisma commands read `DIRECT_URL` (`prisma.config.ts`).
+
+#### Encryption
+
+The app encrypts its connection to every database that is not on the same computer. You do not need to add anything to the address.
+
+By default it does not check who signed the server's certificate, because Supabase signs its own. To check that too:
+
+1. In Supabase, open the database settings, find **SSL Configuration** and download the certificate.
+2. Add the file to the project, for example as `prisma/supabase-ca.crt`. It is public, so it can be committed.
+3. Add `&sslmode=verify-full&sslrootcert=prisma/supabase-ca.crt` to `DATABASE_URL`.
+4. On Vercel only: list the file under `outputFileTracingIncludes` in `next.config.ts`, or it is left out of the deployment.
+
+The same page can refuse unencrypted connections from everyone (**Enforce SSL on incoming connections**). The app works with that switched on.
+
 ---
 
 ### Step 2: Apply Database Migrations in Production

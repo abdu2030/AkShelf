@@ -191,6 +191,9 @@ export function verifySchemaConsistency(rawData: unknown): {
   return { valid: true, errors: [] };
 }
 
+// Every record takes a few queries, so a full library needs far longer than Prisma's 5 seconds.
+const RESTORE_TRANSACTION = { maxWait: 10_000, timeout: 600_000 };
+
 /**
  * Restores a user's library, episode progress, and watch history from a validated JSON backup.
  */
@@ -211,7 +214,6 @@ export async function restoreFromJson(userId: string, rawData: unknown): Promise
   let titlesRestored = 0;
   let episodesRestored = 0;
   let historyRestored = 0;
-  const errors: string[] = [];
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -387,7 +389,7 @@ export async function restoreFromJson(userId: string, rawData: unknown): Promise
 
         historyRestored++;
       }
-    });
+    }, RESTORE_TRANSACTION);
 
     return {
       success: true,
@@ -398,13 +400,13 @@ export async function restoreFromJson(userId: string, rawData: unknown): Promise
     };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to restore database backup";
-    errors.push(message);
+    // The transaction was rolled back, so nothing that was counted above is saved.
     return {
       success: false,
-      titlesRestored,
-      episodesRestored,
-      historyRestored,
-      errors,
+      titlesRestored: 0,
+      episodesRestored: 0,
+      historyRestored: 0,
+      errors: [message],
     };
   }
 }
