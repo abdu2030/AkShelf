@@ -10,11 +10,39 @@ import { safeLogger } from "@/lib/security/sanitizer";
 import {
   LOGIN_THROTTLED_CODE,
   LOGIN_UNAVAILABLE_CODE,
+  SECOND_STEP_CODES,
   SHELF_UNAVAILABLE_MESSAGE,
 } from "@/lib/auth/errors";
 
 export type LoginState = {
   error?: string;
+  /** The password was right. Now a code from the authenticator app is needed. */
+  needsCode?: boolean;
+};
+
+const WRONG_CREDENTIALS: LoginState = { error: "That email or password is not right." };
+
+const REFUSALS: Record<string, LoginState> = {
+  [LOGIN_THROTTLED_CODE]: { error: "Too many sign in attempts. Wait 15 minutes and try again." },
+  [LOGIN_UNAVAILABLE_CODE]: { error: SHELF_UNAVAILABLE_MESSAGE },
+  [SECOND_STEP_CODES.missing]: { needsCode: true },
+  [SECOND_STEP_CODES.wrongCode]: {
+    needsCode: true,
+    error: "That code did not work. Each code works only once, so type the newest one.",
+  },
+  [SECOND_STEP_CODES.wrongRecoveryCode]: {
+    needsCode: true,
+    error:
+      "That recovery code did not work. Check it for typing mistakes. Each one works only once.",
+  },
+  [SECOND_STEP_CODES.throttled]: {
+    needsCode: true,
+    error: "Too many wrong codes. Wait 15 minutes, or use a recovery code.",
+  },
+  [SECOND_STEP_CODES.unreadable]: {
+    needsCode: true,
+    error: "The server cannot check codes from your app right now. Use a recovery code.",
+  },
 };
 
 export async function loginAction(
@@ -28,34 +56,28 @@ export async function loginAction(
   const parsed = loginSchema.safeParse({
     email: rawEmail,
     password: rawPassword,
+    code: formData.get("code") ?? undefined,
   });
 
-  if (!parsed.success) {
-    return {
-      error: "That email or password is not right.",
-    };
-  }
+  if (!parsed.success) return WRONG_CREDENTIALS;
 
   const targetUrl = validateCallbackUrl(
     typeof rawCallbackUrl === "string" ? rawCallbackUrl : undefined,
   );
 
   try {
+    const { email, password, code } = parsed.data;
     await signIn("credentials", {
-      email: parsed.data.email,
-      password: parsed.data.password,
+      email,
+      password,
+      // Left out when empty: Auth.js would send the word "undefined".
+      ...(code && { code }),
       redirectTo: targetUrl,
     });
     return {};
   } catch (error) {
     if (error instanceof AuthError) {
-      if ("code" in error && error.code === LOGIN_THROTTLED_CODE) {
-        return { error: "Too many sign in attempts. Wait 15 minutes and try again." };
-      }
-      if ("code" in error && error.code === LOGIN_UNAVAILABLE_CODE) {
-        return { error: SHELF_UNAVAILABLE_MESSAGE };
-      }
-      return { error: "That email or password is not right." };
+      return ("code" in error && REFUSALS[String(error.code)]) || WRONG_CREDENTIALS;
     }
     // Next.js redirect throws an internal NEXT_REDIRECT error which must be re-thrown
     throw error;

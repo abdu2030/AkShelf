@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Settings can connect an authenticator app with a QR code. Starting and removing it asks for the password, each code is accepted once, and the secret is stored encrypted with the new `ENCRYPTION_KEY`. Signing in does not ask for codes yet. That follows together with recovery codes.
+- **Two-factor sign-in** (optional): after the password, signing in needs a code from an authenticator app. Set it up in Settings with a QR code. Each code works once, and turning it on signs out every other device. The app's secret is stored encrypted with the new `ENCRYPTION_KEY`.
+- Ten recovery codes for a lost phone. Each signs you in once, and Settings shows how many are left. They have to be saved before two-factor sign-in can be turned on.
 - **Restore from backup** in Settings: choose a JSON backup, see its date and what it holds, then confirm. Nothing is deleted, and files from earlier versions still work.
 - JSON backups also hold the number of episodes per season, and the titles that are only in your history. Without them, a restored show looked finished and that history was lost.
 

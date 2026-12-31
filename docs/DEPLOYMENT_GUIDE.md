@@ -178,17 +178,18 @@ A free service goes to sleep after 15 minutes without visitors, and the next vis
 
 #### When something fails
 
-| What you see                                                | Likely cause                                                                                                                                     |
-| :---------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `husky` or `prisma` not found during the build              | `NODE_ENV=production` is set for the build, which skips the tools. Remove it, or use the build command above                                     |
-| The build works, but the deploy never goes live             | The health check fails. Open `/api/health` on your address, and check `DATABASE_URL` and the log                                                 |
-| `The server does not support SSL connections`               | Your database is not on Supabase and cannot encrypt. Add `sslmode=disable` only if it is on a private network                                    |
-| Sign-in works, but the shelf says it cannot load            | The tables are missing. Run `npm run db:deploy`                                                                                                  |
-| Signed out everywhere after a deploy                        | `AUTH_SECRET` changed, or you updated from 1.1 or older. Sign in again                                                                           |
-| "Too many sign in attempts", and you cannot wait 15 minutes | Run `DELETE FROM login_attempts;` in the Supabase **SQL Editor**. Restarting the app does not clear it                                           |
-| Settings asks for `ENCRYPTION_KEY`                          | Render: **Environment** > **Edit** > **Add variable**, type `ENCRYPTION_KEY`, click **Generate**, and save. Keep a copy in your password manager |
-| Codes of the authenticator app stopped working              | The clock of the phone is wrong, or `ENCRYPTION_KEY` changed. In that case remove the app in Settings and connect it again                       |
-| Sign-in and every page say that the shelf cannot be reached | The database is down, or the migration `20261231150000_sign_in_security` is missing. Apply it, see **Updating**                                  |
+| What you see                                                | Likely cause                                                                                                                                              |
+| :---------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `husky` or `prisma` not found during the build              | `NODE_ENV=production` is set for the build, which skips the tools. Remove it, or use the build command above                                              |
+| The build works, but the deploy never goes live             | The health check fails. Open `/api/health` on your address, and check `DATABASE_URL` and the log                                                          |
+| `The server does not support SSL connections`               | Your database is not on Supabase and cannot encrypt. Add `sslmode=disable` only if it is on a private network                                             |
+| Sign-in works, but the shelf says it cannot load            | The tables are missing. Run `npm run db:deploy`                                                                                                           |
+| Signed out everywhere after a deploy                        | `AUTH_SECRET` changed, or you updated from 1.1 or older. Sign in again                                                                                    |
+| "Too many sign in attempts", and you cannot wait 15 minutes | Run `DELETE FROM login_attempts;` in the Supabase **SQL Editor**. Restarting the app does not clear it                                                    |
+| Settings asks for `ENCRYPTION_KEY`                          | Render: **Environment** > **Edit** > **Add variable**, type `ENCRYPTION_KEY`, click **Generate**, and save. Keep a copy in your password manager          |
+| Codes of the authenticator app stopped working              | The clock of the phone is wrong, or `ENCRYPTION_KEY` changed. If it changed, sign in with a recovery code, remove the app in Settings and set it up again |
+| Phone and recovery codes are both lost                      | Run `DELETE FROM two_factor;` in the Supabase **SQL Editor**. Signing in then needs only the password, and you can set it up again                        |
+| Sign-in and every page say that the shelf cannot be reached | The database is down, or the migration `20261231150000_sign_in_security` is missing. Apply it, see **Updating**                                           |
 
 #### Other hosts
 

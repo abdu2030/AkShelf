@@ -144,8 +144,8 @@ export function DialogContent({
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
+        // The focus goes back below, once it is closed. The owner of the dialog may keep it open.
         close();
-        triggerEl?.focus();
         return;
       }
 

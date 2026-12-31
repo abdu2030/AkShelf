@@ -1,9 +1,38 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { codeAt } from "./totp";
-import { acceptCode, isAppConnected, removeApp, startSetup } from "./two-factor";
+import {
+  acceptCode,
+  checkSecondStep,
+  getTwoFactorState,
+  removeApp,
+  replaceRecoveryCodes,
+  startSetup,
+  turnOn,
+  UnreadableSecretError,
+} from "./two-factor";
 import { decrypt } from "@/lib/security/encryption";
+import { claimAttempt, clearAttempts, releaseAttempt } from "@/lib/security/login-throttle";
 
-type Row = { userId: string; secretEncrypted: string; lastUsedStep: number | null };
+type Row = {
+  userId: string;
+  secretEncrypted: string;
+  lastUsedStep: number | null;
+  enabledAt: Date | null;
+  recoveryCodeHashes: string[];
+};
+
+vi.mock("@/lib/security/login-throttle", async (original) => ({
+  ...(await original<typeof import("@/lib/security/login-throttle")>()),
+  claimAttempt: vi.fn(),
+  clearAttempts: vi.fn(),
+  releaseAttempt: vi.fn(),
+}));
+vi.mock("@/lib/auth/session-store", async () => {
+  const { prisma } = await import("@/lib/db");
+  return {
+    changeAndEndOthers: vi.fn((_user, _keep, change: (tx: unknown) => unknown) => change(prisma)),
+  };
+});
 
 /** Stands in for the table two_factor: just enough of Prisma for the queries used here. */
 const table = vi.hoisted(() => ({ rows: new Map<string, Row>() }));
@@ -21,27 +50,48 @@ vi.mock("@/lib/db", () => {
         },
         createMany: async ({ data }: { data: Omit<Row, "lastUsedStep"> }) => {
           if (rows.has(data.userId)) return { count: 0 };
-          rows.set(data.userId, { ...data, lastUsedStep: null });
+          rows.set(data.userId, {
+            ...data,
+            lastUsedStep: null,
+            enabledAt: null,
+            recoveryCodeHashes: [],
+          });
           return { count: 1 };
         },
-        updateMany: async ({
-          where,
-          data,
-        }: {
-          where: Row & { OR: [unknown, { lastUsedStep: { lt: number } }] };
-          data: { lastUsedStep: number };
-        }) => {
+        updateMany: async ({ where, data }: { where: Where; data: Partial<Row> }) => {
           const row = rows.get(where.userId);
-          const isNewer =
-            row?.secretEncrypted === where.secretEncrypted &&
-            (row.lastUsedStep === null || row.lastUsedStep < where.OR[1].lastUsedStep.lt);
-          if (isNewer) rows.set(row.userId, { ...row, ...data });
-          return { count: isNewer ? 1 : 0 };
+          const { secretEncrypted, OR, lastUsedStep, enabledAt, recoveryCodeHashes } = where;
+          const isMatch =
+            row &&
+            (!secretEncrypted || row.secretEncrypted === secretEncrypted) &&
+            (!OR || row.lastUsedStep === null || row.lastUsedStep < OR[1].lastUsedStep.lt) &&
+            (!lastUsedStep || row.lastUsedStep !== null) &&
+            (enabledAt === undefined || (row.enabledAt === null) === (enabledAt === null)) &&
+            (!recoveryCodeHashes || row.recoveryCodeHashes.length > 0);
+          if (isMatch) rows.set(row.userId, { ...row, ...data });
+          return { count: isMatch ? 1 : 0 };
         },
+      },
+      // Only for deleting a recovery code.
+      $executeRaw: async (_sql: unknown, hash: string, userId: string) => {
+        const row = rows.get(userId);
+        if (!row?.recoveryCodeHashes.includes(hash)) return 0;
+        const recoveryCodeHashes = row.recoveryCodeHashes.filter((stored) => stored !== hash);
+        rows.set(userId, { ...row, recoveryCodeHashes });
+        return 1;
       },
     },
   };
 });
+
+type Where = {
+  userId: string;
+  secretEncrypted?: string;
+  OR?: [unknown, { lastUsedStep: { lt: number } }];
+  lastUsedStep?: { not: null };
+  enabledAt?: { not: null } | null;
+  recoveryCodeHashes?: { isEmpty: false };
+};
 
 const STEP = 60_000_000;
 /** What the app of the user shows. */
@@ -56,6 +106,8 @@ describe("authenticator app", () => {
     table.rows.clear();
     vi.stubEnv("ENCRYPTION_KEY", "a-key-for-tests-with-enough-characters");
     vi.useFakeTimers({ now: STEP * 30_000 });
+    vi.clearAllMocks();
+    vi.mocked(claimAttempt).mockResolvedValue(true);
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -63,14 +115,14 @@ describe("authenticator app", () => {
   });
 
   it("is connected once a code from it was accepted", async () => {
-    expect(await isAppConnected("u1")).toBe(false);
+    expect((await getTwoFactorState("u1")).status).toBe("off");
     const setup = await startSetup("u1", "owner@example.com");
     expect(setup?.secret).toMatch(/^[A-Z2-7]{32}$/);
     expect(setup?.link).toContain(`secret=${setup?.secret}`);
-    expect(await isAppConnected("u1")).toBe(false);
+    expect((await getTwoFactorState("u1")).status).toBe("off");
 
     expect(await acceptCode("u1", codeOf("u1"))).toBe(true);
-    expect(await isAppConnected("u1")).toBe(true);
+    expect((await getTwoFactorState("u1")).status).toBe("connected");
   });
 
   it("accepts every code once, and none that is older", async () => {
@@ -105,7 +157,7 @@ describe("authenticator app", () => {
     expect(table.rows.get("u1")!.secretEncrypted).toBe(secretEncrypted);
 
     await removeApp("u1");
-    expect(await isAppConnected("u1")).toBe(false);
+    expect((await getTwoFactorState("u1")).status).toBe("off");
     expect(await startSetup("u1", "owner@example.com")).not.toBeNull();
   });
 
@@ -121,5 +173,95 @@ describe("authenticator app", () => {
     const corners = qr.path.match(/M\d+ \d+/g)!.map((at) => at.slice(1).split(" ").map(Number));
     expect(corners[0]).toEqual([4, 4]);
     expect(Math.max(...corners.flat())).toBe(qr.size - 5);
+  });
+
+  describe("at sign in", () => {
+    /** Goes through the setup and returns the recovery codes. The clock moves on to new codes. */
+    async function setUp(userId = "u1") {
+      await startSetup(userId, "owner@example.com");
+      await acceptCode(userId, codeOf(userId));
+      const codes = await replaceRecoveryCodes(userId, { isOn: false });
+      await turnOn(userId, "session-1");
+      vi.advanceTimersByTime(60_000);
+      return codes!;
+    }
+
+    it("is asked for only once it was turned on, which needs recovery codes", async () => {
+      expect(await checkSecondStep("u1", "123456")).toBe("not-needed");
+      await startSetup("u1", "owner@example.com");
+      expect(await replaceRecoveryCodes("u1", { isOn: false })).toBeNull();
+      await acceptCode("u1", codeOf("u1"));
+      expect(await turnOn("u1", "session-1")).toBe(false);
+      expect(await checkSecondStep("u1")).toBe("not-needed");
+
+      expect(await replaceRecoveryCodes("u1", { isOn: false })).toHaveLength(10);
+      expect(await turnOn("u1", "session-1")).toBe(true);
+      expect(await getTwoFactorState("u1")).toEqual({ status: "on", recoveryCodesLeft: 10 });
+      expect(await checkSecondStep("u1")).toBe("missing");
+      expect(await checkSecondStep("u1", " - ")).toBe("missing");
+      expect(claimAttempt).not.toHaveBeenCalled();
+    });
+
+    it("accepts a code from the app once", async () => {
+      await setUp();
+      const code = codeOf("u1");
+      expect(await checkSecondStep("u1", `${code.slice(0, 3)} ${code.slice(3)}`)).toBe("passed");
+      expect(clearAttempts).toHaveBeenCalledTimes(1);
+      expect(await checkSecondStep("u1", code)).toBe("wrongCode");
+      expect(clearAttempts).toHaveBeenCalledTimes(1);
+    });
+
+    it("accepts every recovery code once, also when it is sent twice at once", async () => {
+      const codes = await setUp();
+      const both = await Promise.all([1, 2].map(() => checkSecondStep("u1", codes[0])));
+      expect(both.sort()).toEqual(["passed", "wrongRecoveryCode"]);
+      expect((await getTwoFactorState("u1")).recoveryCodesLeft).toBe(9);
+
+      expect(await checkSecondStep("u1", codes[9].toLowerCase().replaceAll("-", ""))).toBe(
+        "passed",
+      );
+      const others = await setUp("u2");
+      expect(await checkSecondStep("u1", others[1])).toBe("wrongRecoveryCode");
+    });
+
+    it("still accepts recovery codes after too many wrong codes", async () => {
+      const codes = await setUp();
+      vi.mocked(claimAttempt).mockResolvedValue(false);
+      expect(await checkSecondStep("u1", codeOf("u1"))).toBe("throttled");
+      expect(await checkSecondStep("u1", codes[0])).toBe("passed");
+    });
+
+    it("still accepts recovery codes when the key is lost", async () => {
+      const codes = await setUp();
+      const code = codeOf("u1");
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.stubEnv("ENCRYPTION_KEY", "another-key-with-more-than-enough-characters");
+
+      expect(await getTwoFactorState("u1")).toEqual({
+        status: "unreadable",
+        recoveryCodesLeft: 10,
+      });
+      expect(await checkSecondStep("u1", code)).toBe("unreadable");
+      expect(releaseAttempt).toHaveBeenCalledTimes(1);
+      await expect(acceptCode("u1", code)).rejects.toBeInstanceOf(UnreadableSecretError);
+      expect(await checkSecondStep("u1", codes[0])).toBe("passed");
+    });
+
+    it("replaces the old recovery codes", async () => {
+      const [old] = await setUp();
+      expect(await replaceRecoveryCodes("u1", { isOn: false })).toBeNull();
+      const [fresh] = (await replaceRecoveryCodes("u1", { isOn: true }))!;
+      expect(await checkSecondStep("u1", old)).toBe("wrongRecoveryCode");
+      expect(await checkSecondStep("u1", fresh)).toBe("passed");
+    });
+
+    it("stores no recovery code in plain text", async () => {
+      const codes = await setUp();
+      const stored = JSON.stringify(table.rows.get("u1"));
+      for (const code of codes) {
+        expect(stored).not.toContain(code);
+        expect(stored).not.toContain(code.replaceAll("-", ""));
+      }
+    });
   });
 });

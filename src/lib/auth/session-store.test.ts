@@ -1,12 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/db";
-import { checkSession, endSession, replacePassword, startSession } from "./session-store";
+import {
+  changeAndEndOthers,
+  checkSession,
+  endSession,
+  replacePassword,
+  startSession,
+} from "./session-store";
 
 vi.mock("@/lib/db", () => {
   const prisma = {
     $queryRaw: vi.fn(),
     $transaction: vi.fn(),
     user: { updateMany: vi.fn() },
+    twoFactor: { findUnique: vi.fn() },
     authSession: {
       create: vi.fn(),
       deleteMany: vi.fn(),
@@ -19,6 +26,7 @@ vi.mock("@/lib/db", () => {
 
 const db = vi.mocked(prisma.authSession);
 const MINUTE = 60_000;
+const withPassword = { storedHash: "hash-1", hasSecondStep: false };
 const row = (changes = {}) =>
   ({ userId: "owner", revokedAt: null, lastSeenAt: new Date(), ...changes }) as never;
 
@@ -46,7 +54,7 @@ describe("startSession", () => {
     db.create.mockResolvedValue({ id } as never);
 
     const firefox = "Mozilla/5.0 (Windows NT 10.0) Firefox/146.0";
-    expect(await startSession("owner", "hash-1", firefox)).toBe(id);
+    expect(await startSession("owner", withPassword, firefox)).toBe(id);
 
     expect(db.create.mock.calls[0][0].data).toEqual({
       userId: "owner",
@@ -65,15 +73,24 @@ describe("startSession after a password change", () => {
   ])("records nothing when %s", async (_, stored) => {
     vi.mocked(prisma.$queryRaw).mockResolvedValue(stored);
 
-    expect(await startSession("owner", "hash-1", null)).toBeNull();
+    expect(await startSession("owner", withPassword, null)).toBeNull();
     expect(db.create).not.toHaveBeenCalled();
+  });
+
+  it("needs a code if two-factor sign-in was turned on while the password was checked", async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ passwordHash: "hash-1" }]);
+    vi.mocked(prisma.twoFactor.findUnique).mockResolvedValue({ enabledAt: new Date() } as never);
+    db.create.mockResolvedValue({ id } as never);
+
+    expect(await startSession("owner", withPassword, null)).toBeNull();
+    expect(await startSession("owner", { ...withPassword, hasSecondStep: true }, null)).toBe(id);
   });
 
   it("works for an owner whose password is still the configured one", async () => {
     vi.mocked(prisma.$queryRaw).mockResolvedValue([{ passwordHash: null }]);
     db.create.mockResolvedValue({ id } as never);
 
-    expect(await startSession("owner", null, null)).toBe(id);
+    expect(await startSession("owner", { ...withPassword, storedHash: null }, null)).toBe(id);
   });
 });
 
@@ -184,5 +201,19 @@ describe("replacePassword", () => {
 
     expect(await replacePassword({ ...change, keepSessionId: "this-one" })).toBe(false);
     expect(db.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("changeAndEndOthers", () => {
+  it("makes sign-ins wait before it changes anything", async () => {
+    const change = vi.fn().mockResolvedValue(true);
+    expect(await changeAndEndOthers("owner", "this-one", change)).toBe(true);
+
+    const [lock] = vi.mocked(prisma.$queryRaw).mock.calls[0] as unknown as [string[]];
+    expect(lock.join("?")).toContain("FOR UPDATE");
+    const order = [vi.mocked(prisma.$queryRaw), change, db.updateMany].map(
+      (step) => step.mock.invocationCallOrder[0],
+    );
+    expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 });
