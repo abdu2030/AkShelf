@@ -26,7 +26,7 @@ export function ChangePasswordForm() {
         <h3 className="text-sm font-semibold">Change Password</h3>
       </div>
       <p className="text-xs text-ink-muted">
-        Update your login password. Changes will take effect immediately in your database.
+        Changing it signs out every other device. This one stays signed in.
       </p>
 
       <form ref={formRef} action={formAction} className="space-y-4 max-w-md">
@@ -150,13 +150,13 @@ export function ChangePasswordForm() {
         {state?.success && (
           <div
             role="status"
-            className="flex items-center gap-2 p-3 rounded-[12px] bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 text-xs font-medium"
+            className="flex items-center gap-2 p-3 rounded-[12px] bg-emerald-500/15 border border-emerald-500/30 text-status-watched-text text-xs font-medium"
           >
             <CheckCircle2
               className="h-4 w-4 shrink-0 text-status-watched-text"
               aria-hidden="true"
             />
-            <span>{state.message || "Password updated successfully."}</span>
+            <span>{state.message}</span>
           </div>
         )}
 

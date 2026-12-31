@@ -47,7 +47,7 @@ const signInAs = (email: string) =>
 describe("owner sign in", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(verifyOwnerCredentials).mockResolvedValue(true);
+    vi.mocked(verifyOwnerCredentials).mockResolvedValue({ storedHash: "hash-1" });
   });
 
   it("signs in as the stored owner and records the session", async () => {
@@ -57,12 +57,19 @@ describe("owner sign in", () => {
 
     const user = await signInAs(owner.email);
     expect(user).toEqual({ ...owner, sessionId: "session-1" });
-    expect(startSession).toHaveBeenCalledWith("owner-1", "Firefox/146.0");
+    expect(startSession).toHaveBeenCalledWith("owner-1", "hash-1", "Firefox/146.0");
 
     expect(await callbacks.jwt({ token: {}, user })).toEqual({
       id: "owner-1",
       sessionId: "session-1",
     });
+  });
+
+  it("refuses a password that was replaced while it was being checked", async () => {
+    vi.mocked(prisma.user.upsert).mockResolvedValue({ id: "owner-1" } as never);
+    vi.mocked(startSession).mockResolvedValue(null);
+
+    expect(await signInAs("owner@akshelf.local")).toBeNull();
   });
 
   it("refuses to sign in when the session cannot be recorded", async () => {
@@ -97,7 +104,7 @@ describe("owner sign in", () => {
   });
 
   it("does not touch the owner record when the password is wrong", async () => {
-    vi.mocked(verifyOwnerCredentials).mockResolvedValue(false);
+    vi.mocked(verifyOwnerCredentials).mockResolvedValue(null);
 
     expect(await signInAs("owner@akshelf.local")).toBeNull();
     expect(prisma.user.upsert).not.toHaveBeenCalled();
@@ -116,7 +123,7 @@ describe("a session on every request", () => {
   it("continues while it is active", async () => {
     vi.mocked(checkSession).mockResolvedValue("active");
 
-    expect(await read()).toEqual({ user: { id: "owner-1" } });
+    expect(await read()).toEqual({ user: { id: "owner-1" }, sessionId: "session-1" });
     expect(checkSession).toHaveBeenCalledWith("session-1", "owner-1");
   });
 
@@ -131,7 +138,7 @@ describe("a session on every request", () => {
     await expect(auth()).rejects.toBeInstanceOf(SessionLookupError);
 
     vi.mocked(checkSession).mockResolvedValue("active");
-    expect(await auth()).toEqual({ user: { id: "owner-1" } });
+    expect(await auth()).toEqual({ user: { id: "owner-1" }, sessionId: "session-1" });
   });
 
   it("ends in the database when the owner signs out", async () => {

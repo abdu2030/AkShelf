@@ -1,17 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/db";
-import { checkSession, endSession, startSession } from "./session-store";
+import { checkSession, endSession, replacePassword, startSession } from "./session-store";
 
-vi.mock("@/lib/db", () => ({
-  prisma: {
+vi.mock("@/lib/db", () => {
+  const prisma = {
+    $queryRaw: vi.fn(),
+    $transaction: vi.fn(),
+    user: { updateMany: vi.fn() },
     authSession: {
       create: vi.fn(),
       deleteMany: vi.fn(),
       findUnique: vi.fn(),
       updateMany: vi.fn(),
     },
-  },
-}));
+  };
+  return { prisma };
+});
 
 const db = vi.mocked(prisma.authSession);
 const MINUTE = 60_000;
@@ -28,6 +32,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   db.updateMany.mockResolvedValue({ count: 1 });
+  vi.mocked(prisma.$transaction).mockImplementation(async (run) => run(prisma as never));
   id = `session-${nextId++}`;
 });
 afterEach(() => {
@@ -37,9 +42,11 @@ afterEach(() => {
 
 describe("startSession", () => {
   it("records the device and forgets sign-ins whose cookie has expired", async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ passwordHash: "hash-1" }]);
     db.create.mockResolvedValue({ id } as never);
 
-    expect(await startSession("owner", "Mozilla/5.0 (Windows NT 10.0) Firefox/146.0")).toBe(id);
+    const firefox = "Mozilla/5.0 (Windows NT 10.0) Firefox/146.0";
+    expect(await startSession("owner", "hash-1", firefox)).toBe(id);
 
     expect(db.create.mock.calls[0][0].data).toEqual({
       userId: "owner",
@@ -48,6 +55,25 @@ describe("startSession", () => {
     expect(db.deleteMany).toHaveBeenCalledWith({
       where: { userId: "owner", lastSeenAt: { lt: new Date("2026-12-05T10:00:00Z") } },
     });
+  });
+});
+
+describe("startSession after a password change", () => {
+  it.each([
+    ["changed", [{ passwordHash: "hash-2" }]],
+    ["the user is gone", []],
+  ])("records nothing when %s", async (_, stored) => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue(stored);
+
+    expect(await startSession("owner", "hash-1", null)).toBeNull();
+    expect(db.create).not.toHaveBeenCalled();
+  });
+
+  it("works for an owner whose password is still the configured one", async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ passwordHash: null }]);
+    db.create.mockResolvedValue({ id } as never);
+
+    expect(await startSession("owner", null, null)).toBe(id);
   });
 });
 
@@ -126,6 +152,37 @@ describe("endSession", () => {
 
   it("ignores a cookie without a session", async () => {
     await endSession(undefined);
+    expect(db.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("replacePassword", () => {
+  const change = { userId: "owner", storedHash: "hash-1", newHash: "hash-2" };
+
+  it("saves the password and ends every other session at once", async () => {
+    vi.mocked(prisma.user.updateMany).mockResolvedValue({ count: 1 });
+    db.findUnique.mockResolvedValue(row());
+    expect(await checkSession(id, "owner")).toBe("active");
+
+    expect(await replacePassword({ ...change, keepSessionId: "this-one" })).toBe(true);
+    expect(prisma.user.updateMany).toHaveBeenCalledWith({
+      where: { id: "owner", passwordHash: "hash-1" },
+      data: { passwordHash: "hash-2" },
+    });
+    expect(db.updateMany).toHaveBeenCalledWith({
+      where: { userId: "owner", revokedAt: null, id: { not: "this-one" } },
+      data: { revokedAt: new Date() },
+    });
+
+    // Although the last answer was remembered.
+    db.findUnique.mockResolvedValue(row({ revokedAt: new Date() }));
+    expect(await checkSession(id, "owner")).toBe("ended");
+  });
+
+  it("changes nothing when the password was replaced in the meantime", async () => {
+    vi.mocked(prisma.user.updateMany).mockResolvedValue({ count: 0 });
+
+    expect(await replacePassword({ ...change, keepSessionId: "this-one" })).toBe(false);
     expect(db.updateMany).not.toHaveBeenCalled();
   });
 });
