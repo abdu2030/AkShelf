@@ -1,6 +1,6 @@
-import { expect, test } from "playwright/test";
+import { expect, test, type Browser } from "playwright/test";
 import { codeAt } from "../src/lib/auth/totp";
-import { OWNER_PASSWORD } from "./helpers";
+import { OWNER_EMAIL, OWNER_PASSWORD } from "./helpers";
 
 /** The bytes of a secret as an authenticator app reads it. */
 function fromBase32(text: string): Buffer {
@@ -11,7 +11,21 @@ function fromBase32(text: string): Buffer {
   return Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)));
 }
 
-test("connects an authenticator app in Settings and removes it again", async ({ page }) => {
+/** Another browser, which has typed the right password and is asked for a code. */
+async function typePassword(browser: Browser) {
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const page = await context.newPage();
+  await page.goto("/login");
+  await page.fill('input[name="email"]', OWNER_EMAIL);
+  await page.fill('input[name="password"]', OWNER_PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "One more step" })).toBeVisible();
+  return page;
+}
+
+// Goes through everything at once: while it is on, no other test could sign in.
+test("two-factor sign-in, from setting it up to turning it off", async ({ page, browser }) => {
+  test.setTimeout(60_000);
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Two-factor sign-in" })).toBeVisible();
   const needsKey = page.getByText("add ENCRYPTION_KEY to the settings of your server");
@@ -29,22 +43,51 @@ test("connects an authenticator app in Settings and removes it again", async ({ 
 
   await expect(dialog.getByRole("img", { name: /QR code/ })).toBeVisible();
   await dialog.getByText("I cannot scan it").click();
-  const key = (await dialog.locator("code").innerText()).replace(/\s/g, "");
-  const code = codeAt(fromBase32(key), Math.floor(Date.now() / 30_000));
+  const secret = fromBase32((await dialog.locator("code").innerText()).replace(/\s/g, ""));
+  const step = Math.floor(Date.now() / 30_000);
+  const code = codeAt(secret, step);
 
   const wrongCode = code.replace(/\d/g, (digit) => String(9 - Number(digit)));
   await dialog.getByLabel("Code from the app").fill(wrongCode);
-  await dialog.getByRole("button", { name: "Connect" }).click();
+  await dialog.getByRole("button", { name: "Continue" }).click();
   await expect(dialog.getByRole("alert")).toContainText("did not work");
-
   await dialog.getByLabel("Code from the app").fill(code);
-  await dialog.getByRole("button", { name: "Connect" }).click();
-  await expect(dialog).toBeHidden();
-  await expect(page.getByText("App connected")).toBeVisible();
+  await dialog.getByRole("button", { name: "Continue" }).click();
 
-  await page.getByRole("button", { name: "Remove app" }).click();
+  await expect(dialog.getByRole("listitem")).toHaveCount(10);
+  const recoveryCode = await dialog.getByRole("listitem").first().innerText();
+  const turnOn = dialog.getByRole("button", { name: "Turn on" });
+  await expect(turnOn).toBeDisabled();
+  await dialog.getByLabel("I have saved these codes").check();
+  await turnOn.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("10 recovery codes are left.")).toBeVisible();
+
+  const withApp = await typePassword(browser);
+  const codeField = withApp.getByLabel("Code from your authenticator app");
+  await expect(codeField).toBeFocused();
+  await codeField.fill(code);
+  await withApp.keyboard.press("Enter");
+  await expect(withApp.getByText("Each code works only once")).toBeVisible();
+  // The next one is accepted already, so there is no need to wait for it.
+  await codeField.fill(codeAt(secret, step + 1));
+  await withApp.keyboard.press("Enter");
+  await expect(withApp).not.toHaveURL(/login/);
+
+  const withoutPhone = await typePassword(browser);
+  await withoutPhone.getByRole("button", { name: "Use a recovery code" }).click();
+  await withoutPhone.getByLabel("Recovery code").fill(recoveryCode);
+  await withoutPhone.keyboard.press("Enter");
+  await expect(withoutPhone).not.toHaveURL(/login/);
+
+  await page.reload();
+  await expect(page.getByText("9 recovery codes are left.")).toBeVisible();
+  await expect(async () => {
+    await page.getByRole("button", { name: "Turn off" }).click({ timeout: 2000 });
+    await expect(password).toBeFocused({ timeout: 2000 });
+  }).toPass();
   await password.fill(OWNER_PASSWORD);
-  await dialog.getByRole("button", { name: "Remove app" }).click();
+  await dialog.getByRole("button", { name: "Turn off" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("button", { name: "Set up" })).toBeVisible();
 });

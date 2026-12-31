@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
 import { describeDevice } from "@/lib/auth/device";
@@ -30,21 +31,37 @@ type Lookup = { reuseUntil: number; owner: Promise<string | null> };
 const shared = globalThis as unknown as { sessionLookups?: Map<string, Lookup> };
 const lookups = (shared.sessionLookups ??= new Map<string, Lookup>());
 
+/** What was checked at sign in. */
+interface CheckedSignIn {
+  storedHash: string | null;
+  /** Whether a code was given, not only the password. */
+  hasSecondStep: boolean;
+}
+
 /**
- * Records a sign-in and returns its id for the session cookie. Returns null if the password is no
- * longer the one that was checked: replacePassword() has already ended the other sessions then,
- * and this one would be left over.
+ * Records a sign-in and returns its id for the session cookie. Returns null if what was checked is
+ * no longer enough, because the password was replaced or two-factor sign-in was turned on:
+ * changeAndEndOthers() has already ended the other sessions then, and this one would be left over.
  */
 export async function startSession(
   userId: string,
-  storedHash: string | null,
+  { storedHash, hasSecondStep }: CheckedSignIn,
   userAgent: string | null,
 ): Promise<string | null> {
   return prisma.$transaction(async (tx) => {
-    // The lock makes this wait for a password change in progress, and the other way round.
+    // The lock makes this wait for changeAndEndOthers(), and the other way round.
     const [user] = await tx.$queryRaw<{ passwordHash: string | null }[]>`
       SELECT password_hash AS "passwordHash" FROM users WHERE id = ${userId} FOR SHARE`;
     if (!user || user.passwordHash !== storedHash) return null;
+
+    if (!hasSecondStep) {
+      // Asked after the lock, so that the answer is from after the wait.
+      const twoFactor = await tx.twoFactor.findUnique({
+        where: { userId },
+        select: { enabledAt: true },
+      });
+      if (twoFactor?.enabledAt) return null;
+    }
 
     // Their cookies have expired, and an unknown session counts as ended.
     const expired = new Date(Date.now() - SESSION_MAX_AGE_SECONDS * 1000 - DAY_MS);
@@ -119,23 +136,18 @@ export async function endSession(id: unknown): Promise<void> {
 }
 
 /**
- * Saves a new password and ends every session of the user except the given one, both or neither.
- * Returns false if the password is no longer the one that was checked.
+ * Makes a change to how the user signs in, and ends every session except the given one: both or
+ * neither. Returns false, and ends nothing, if the change says that it no longer applies.
  */
-export async function replacePassword(change: {
-  userId: string;
-  storedHash: string | null;
-  newHash: string;
-  keepSessionId: string | undefined;
-}): Promise<boolean> {
-  const { userId, storedHash, newHash, keepSessionId } = change;
-  const isReplaced = await prisma.$transaction(async (tx) => {
-    // First, because it locks the user: see startSession().
-    const { count } = await tx.user.updateMany({
-      where: { id: userId, passwordHash: storedHash },
-      data: { passwordHash: newHash },
-    });
-    if (count === 0) return false;
+export async function changeAndEndOthers(
+  userId: string,
+  keepSessionId: string | undefined,
+  change: (tx: Prisma.TransactionClient) => Promise<boolean>,
+): Promise<boolean> {
+  const isChanged = await prisma.$transaction(async (tx) => {
+    // Makes sign-ins wait: see startSession().
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+    if (!(await change(tx))) return false;
 
     await tx.authSession.updateMany({
       where: { userId, revokedAt: null, id: { not: keepSessionId } },
@@ -144,6 +156,26 @@ export async function replacePassword(change: {
     return true;
   });
   // After the write, as in endSession().
-  if (isReplaced) lookups.clear();
-  return isReplaced;
+  if (isChanged) lookups.clear();
+  return isChanged;
+}
+
+/**
+ * Saves a new password and signs out every other device. Returns false if the password is no
+ * longer the one that was checked.
+ */
+export async function replacePassword(change: {
+  userId: string;
+  storedHash: string | null;
+  newHash: string;
+  keepSessionId: string | undefined;
+}): Promise<boolean> {
+  const { userId, storedHash, newHash, keepSessionId } = change;
+  return changeAndEndOthers(userId, keepSessionId, async (tx) => {
+    const { count } = await tx.user.updateMany({
+      where: { id: userId, passwordHash: storedHash },
+      data: { passwordHash: newHash },
+    });
+    return count === 1;
+  });
 }

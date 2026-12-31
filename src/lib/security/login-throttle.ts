@@ -51,6 +51,14 @@ export const passwordGuessCounters = (sessionId: string): Counters => [
   { key: hashClient(`password-change:${sessionId}`), limit: 5, restarts: true },
 ];
 
+/**
+ * Wrong codes from an authenticator app at sign in, by someone who knows the password. Counted per
+ * owner, whatever the address: six digits are guessed sooner or later without a strict limit.
+ */
+export const signInCodeCounters = (userId: string): Counters => [
+  { key: hashClient(`sign-in-code:${userId}`), limit: 5, restarts: true },
+];
+
 /** Wrong codes from an authenticator app in Settings. */
 export const codeGuessCounters = (sessionId: string): Counters => [
   { key: hashClient(`two-factor-code:${sessionId}`), limit: 5, restarts: true },

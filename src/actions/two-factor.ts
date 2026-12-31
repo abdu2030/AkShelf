@@ -4,7 +4,15 @@ import { refresh } from "next/cache";
 import { auth } from "@/lib/auth";
 import { confirmPassword } from "@/lib/auth/confirm-password";
 import { SHELF_UNAVAILABLE_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/auth/errors";
-import { acceptCode, removeApp, startSetup, type TwoFactorSetup } from "@/lib/auth/two-factor";
+import {
+  acceptCode,
+  removeApp,
+  replaceRecoveryCodes,
+  startSetup,
+  turnOn,
+  UnreadableSecretError,
+  type TwoFactorSetup,
+} from "@/lib/auth/two-factor";
 import { hasEncryptionKey } from "@/lib/security/encryption";
 import {
   claimAttempt,
@@ -14,12 +22,16 @@ import {
 } from "@/lib/security/login-throttle";
 import { safeLogger } from "@/lib/security/sanitizer";
 
-export type TwoFactorState = {
+export type TwoFactorAnswer = {
   error?: string;
   /** Only in the answer to startTwoFactorAction. */
   setup?: TwoFactorSetup;
+  /** New ones, which cannot be shown again. */
+  recoveryCodes?: string[];
   isDone?: boolean;
 };
+
+const CHANGED_ELSEWHERE = "This was changed on another device. Reload this page.";
 
 const textOf = (formData: FormData, name: string) => {
   const value = formData.get(name);
@@ -29,7 +41,9 @@ const textOf = (formData: FormData, name: string) => {
 type Owner = { userId: string; sessionId: string | undefined; email: string };
 
 /** Runs a change for the owner, and says that nothing happened when the database is away. */
-async function asOwner(change: (owner: Owner) => Promise<TwoFactorState>): Promise<TwoFactorState> {
+async function asOwner(
+  change: (owner: Owner) => Promise<TwoFactorAnswer>,
+): Promise<TwoFactorAnswer> {
   try {
     const session = await auth();
     if (!session?.user?.id) return { error: SIGNED_OUT_MESSAGE };
@@ -37,15 +51,18 @@ async function asOwner(change: (owner: Owner) => Promise<TwoFactorState>): Promi
     return await change({ userId, sessionId: session.sessionId, email: email ?? "owner" });
   } catch (error) {
     safeLogger.error("[Auth] Two-factor sign-in could not be changed:", error);
+    if (error instanceof UnreadableSecretError) {
+      return { error: "The server can no longer read the key of your app. Connect it again." };
+    }
     return { error: `Nothing was changed. ${SHELF_UNAVAILABLE_MESSAGE}` };
   }
 }
 
 /** Needs the password: a stranger at a signed-in device could otherwise connect their own phone. */
 export async function startTwoFactorAction(
-  _previous: TwoFactorState,
+  _previous: TwoFactorAnswer,
   formData: FormData,
-): Promise<TwoFactorState> {
+): Promise<TwoFactorAnswer> {
   return asOwner(async (owner) => {
     if (!hasEncryptionKey()) return { error: "The server has no ENCRYPTION_KEY yet." };
 
@@ -57,10 +74,11 @@ export async function startTwoFactorAction(
   });
 }
 
+/** Accepts a code from the app, and answers with the recovery codes that have to be saved next. */
 export async function connectTwoFactorAction(
-  _previous: TwoFactorState,
+  _previous: TwoFactorAnswer,
   formData: FormData,
-): Promise<TwoFactorState> {
+): Promise<TwoFactorAnswer> {
   return asOwner(async (owner) => {
     const code = textOf(formData, "code").replace(/\s/g, "");
     if (!/^\d{6}$/.test(code)) return { error: "Type the 6 digits that your app shows." };
@@ -81,15 +99,39 @@ export async function connectTwoFactorAction(
     }
 
     await clearAttempts(counters);
+    const recoveryCodes = await replaceRecoveryCodes(owner.userId, { isOn: false });
     refresh();
-    return { isDone: true };
+    return recoveryCodes ? { recoveryCodes } : { error: CHANGED_ELSEWHERE };
+  });
+}
+
+export async function turnOnTwoFactorAction(): Promise<TwoFactorAnswer> {
+  return asOwner(async (owner) => {
+    const isOn = await turnOn(owner.userId, owner.sessionId);
+    refresh();
+    return isOn ? { isDone: true } : { error: CHANGED_ELSEWHERE };
+  });
+}
+
+/** Needs the password, because a recovery code opens the shelf without the phone. */
+export async function renewRecoveryCodesAction(
+  _previous: TwoFactorAnswer,
+  formData: FormData,
+): Promise<TwoFactorAnswer> {
+  return asOwner(async (owner) => {
+    const { error } = await confirmPassword(owner, textOf(formData, "password"));
+    if (error) return { error };
+
+    const recoveryCodes = await replaceRecoveryCodes(owner.userId, { isOn: true });
+    refresh();
+    return recoveryCodes ? { recoveryCodes } : { error: CHANGED_ELSEWHERE };
   });
 }
 
 export async function removeTwoFactorAction(
-  _previous: TwoFactorState,
+  _previous: TwoFactorAnswer,
   formData: FormData,
-): Promise<TwoFactorState> {
+): Promise<TwoFactorAnswer> {
   return asOwner(async (owner) => {
     const { error } = await confirmPassword(owner, textOf(formData, "password"));
     if (error) return { error };

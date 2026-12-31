@@ -5,9 +5,11 @@ import {
   LOGIN_THROTTLED_CODE,
   LOGIN_UNAVAILABLE_CODE,
   PasswordLookupError,
+  SECOND_STEP_CODES,
   SessionLookupError,
 } from "@/lib/auth/errors";
 import { checkSession, endSession, startSession } from "@/lib/auth/session-store";
+import { checkSecondStep } from "@/lib/auth/two-factor";
 import { claimAttempt, clearAttempts, releaseAttempt } from "@/lib/security/login-throttle";
 
 type Authorize = (credentials: unknown, request: Request) => Promise<unknown>;
@@ -39,6 +41,7 @@ vi.mock("@/lib/security/login-throttle", async (original) => ({
   clearAttempts: vi.fn(),
   releaseAttempt: vi.fn(),
 }));
+vi.mock("@/lib/auth/two-factor", () => ({ checkSecondStep: vi.fn() }));
 vi.mock("@/lib/auth/session-store", () => ({
   checkSession: vi.fn(),
   endSession: vi.fn(),
@@ -50,9 +53,9 @@ import { auth } from "./index";
 
 const { callbacks, events } = captured.config as Record<string, Record<string, Callback>>;
 
-const signInAs = (email: string) =>
+const signInAs = (email: string, code?: string) =>
   (captured.authorize as Authorize)(
-    { email, password: "a-test-password" },
+    { email, password: "a-test-password", code },
     new Request("http://localhost:3000/login", { headers: { "user-agent": "Firefox/146.0" } }),
   );
 
@@ -61,6 +64,7 @@ describe("owner sign in", () => {
     vi.clearAllMocks();
     vi.mocked(claimAttempt).mockResolvedValue(true);
     vi.mocked(verifyOwnerCredentials).mockResolvedValue({ storedHash: "hash-1" });
+    vi.mocked(checkSecondStep).mockResolvedValue("not-needed");
   });
 
   it("signs in as the stored owner and records the session", async () => {
@@ -70,13 +74,56 @@ describe("owner sign in", () => {
 
     const user = await signInAs(owner.email);
     expect(user).toEqual({ ...owner, sessionId: "session-1" });
-    expect(startSession).toHaveBeenCalledWith("owner-1", "hash-1", "Firefox/146.0");
+    expect(startSession).toHaveBeenCalledWith(
+      "owner-1",
+      { storedHash: "hash-1", hasSecondStep: false },
+      "Firefox/146.0",
+    );
     expect(clearAttempts).toHaveBeenCalledTimes(1);
 
     expect(await callbacks.jwt({ token: {}, user })).toEqual({
       id: "owner-1",
       sessionId: "session-1",
     });
+  });
+
+  it("passes on the code, and that it was right", async () => {
+    vi.mocked(prisma.user.upsert).mockResolvedValue({ id: "owner-1" } as never);
+    vi.mocked(checkSecondStep).mockResolvedValue("passed");
+    vi.mocked(startSession).mockResolvedValue("session-1");
+
+    expect(await signInAs("owner@akshelf.local", "123456")).toMatchObject({ id: "owner-1" });
+    expect(checkSecondStep).toHaveBeenCalledWith("owner-1", "123456");
+    expect(startSession).toHaveBeenCalledWith(
+      "owner-1",
+      { storedHash: "hash-1", hasSecondStep: true },
+      "Firefox/146.0",
+    );
+  });
+
+  it.each([
+    // Codes of the app have a limit of their own, so they must not use up this one.
+    ["missing", 1],
+    ["wrongCode", 1],
+    ["throttled", 1],
+    ["unreadable", 1],
+    ["wrongRecoveryCode", 0],
+  ] as const)("signs nobody in when the second step is %s", async (problem, released) => {
+    vi.mocked(prisma.user.upsert).mockResolvedValue({ id: "owner-1" } as never);
+    vi.mocked(checkSecondStep).mockResolvedValue(problem);
+
+    await expect(signInAs("owner@akshelf.local", "123456")).rejects.toMatchObject({
+      code: SECOND_STEP_CODES[problem],
+    });
+    expect(startSession).not.toHaveBeenCalled();
+    expect(clearAttempts).not.toHaveBeenCalled();
+    expect(releaseAttempt).toHaveBeenCalledTimes(released);
+  });
+
+  it("does not say whether a code is right while the password is wrong", async () => {
+    vi.mocked(verifyOwnerCredentials).mockResolvedValue(null);
+    expect(await signInAs("owner@akshelf.local", "123456")).toBeNull();
+    expect(checkSecondStep).not.toHaveBeenCalled();
   });
 
   it("refuses a password that was replaced while it was being checked", async () => {

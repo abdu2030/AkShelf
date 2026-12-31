@@ -1,10 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { refresh } from "next/cache";
-import { connectTwoFactorAction, removeTwoFactorAction, startTwoFactorAction } from "./two-factor";
+import {
+  connectTwoFactorAction,
+  removeTwoFactorAction,
+  renewRecoveryCodesAction,
+  startTwoFactorAction,
+  turnOnTwoFactorAction,
+} from "./two-factor";
 import { auth } from "@/lib/auth";
 import { confirmPassword } from "@/lib/auth/confirm-password";
 import { SHELF_UNAVAILABLE_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/auth/errors";
-import { acceptCode, removeApp, startSetup } from "@/lib/auth/two-factor";
+import {
+  acceptCode,
+  removeApp,
+  replaceRecoveryCodes,
+  startSetup,
+  turnOn,
+  UnreadableSecretError,
+} from "@/lib/auth/two-factor";
 import { hasEncryptionKey } from "@/lib/security/encryption";
 import { claimAttempt, clearAttempts, releaseAttempt } from "@/lib/security/login-throttle";
 
@@ -14,7 +27,10 @@ vi.mock("@/lib/auth/confirm-password", () => ({ confirmPassword: vi.fn() }));
 vi.mock("@/lib/auth/two-factor", () => ({
   acceptCode: vi.fn(),
   removeApp: vi.fn(),
+  replaceRecoveryCodes: vi.fn(),
   startSetup: vi.fn(),
+  turnOn: vi.fn(),
+  UnreadableSecretError: class UnreadableSecretError extends Error {},
 }));
 vi.mock("@/lib/security/encryption", () => ({ hasEncryptionKey: vi.fn() }));
 vi.mock("@/lib/security/login-throttle", async (original) => ({
@@ -32,6 +48,7 @@ const form = (fields: Record<string, string>) => {
 };
 const start = () => startTwoFactorAction({}, form({ password: "right" }));
 const connect = (code = "123456") => connectTwoFactorAction({}, form({ code }));
+const renew = () => renewRecoveryCodesAction({}, form({ password: "right" }));
 const remove = () => removeTwoFactorAction({}, form({ password: "right" }));
 
 describe("two-factor actions", () => {
@@ -44,6 +61,8 @@ describe("two-factor actions", () => {
     vi.mocked(claimAttempt).mockResolvedValue(true);
     vi.mocked(startSetup).mockResolvedValue(setup);
     vi.mocked(acceptCode).mockResolvedValue(true);
+    vi.mocked(replaceRecoveryCodes).mockResolvedValue(["A", "B"]);
+    vi.mocked(turnOn).mockResolvedValue(true);
   });
 
   it("shows the secret after the right password only", async () => {
@@ -65,8 +84,9 @@ describe("two-factor actions", () => {
     expect(startSetup).toHaveBeenCalledTimes(1);
   });
 
-  it("connects the app with a code, which may be typed with a space", async () => {
-    expect(await connect("123 456")).toEqual({ isDone: true });
+  it("answers a right code, which may be typed with a space, with recovery codes", async () => {
+    expect(await connect("123 456")).toEqual({ recoveryCodes: ["A", "B"] });
+    expect(replaceRecoveryCodes).toHaveBeenCalledWith("u1", { isOn: false });
     expect(acceptCode).toHaveBeenCalledWith("u1", "123456");
     expect(clearAttempts).toHaveBeenCalledTimes(1);
     expect(refresh).toHaveBeenCalledTimes(1);
@@ -84,7 +104,31 @@ describe("two-factor actions", () => {
     vi.mocked(claimAttempt).mockResolvedValue(false);
     expect((await connect()).error).toContain("Too many wrong codes");
     expect(acceptCode).toHaveBeenCalledTimes(1);
+    expect(replaceRecoveryCodes).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("turns it on and keeps this session", async () => {
+    expect(await turnOnTwoFactorAction()).toEqual({ isDone: true });
+    expect(turnOn).toHaveBeenCalledWith("u1", "session-1");
+
+    vi.mocked(turnOn).mockResolvedValue(false);
+    expect((await turnOnTwoFactorAction()).error).toContain("Reload this page");
+  });
+
+  it("makes new recovery codes after the right password only", async () => {
+    vi.mocked(confirmPassword).mockResolvedValueOnce({ error: "Wrong" });
+    expect(await renew()).toEqual({ error: "Wrong" });
+    expect(replaceRecoveryCodes).not.toHaveBeenCalled();
+
+    expect(await renew()).toEqual({ recoveryCodes: ["A", "B"] });
+    expect(replaceRecoveryCodes).toHaveBeenCalledWith("u1", { isOn: true });
+  });
+
+  it("says so when the key of the server no longer fits", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(acceptCode).mockRejectedValue(new UnreadableSecretError());
+    expect((await connect()).error).toContain("no longer read the key");
   });
 
   it("removes the app after the right password only", async () => {
@@ -98,11 +142,12 @@ describe("two-factor actions", () => {
 
   it("refuses without a session", async () => {
     vi.mocked(auth).mockResolvedValue(null);
-    for (const action of [start, connect, remove]) {
+    for (const action of [start, connect, turnOnTwoFactorAction, renew, remove]) {
       expect(await action()).toEqual({ error: SIGNED_OUT_MESSAGE });
     }
     expect(confirmPassword).not.toHaveBeenCalled();
     expect(acceptCode).not.toHaveBeenCalled();
+    expect(turnOn).not.toHaveBeenCalled();
   });
 
   it("says that nothing changed when the database is away, and counts no wrong code", async () => {

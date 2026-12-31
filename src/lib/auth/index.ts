@@ -9,7 +9,9 @@ import {
   LOGIN_THROTTLED_CODE,
   LOGIN_UNAVAILABLE_CODE,
   PasswordLookupError,
+  SECOND_STEP_CODES,
   SessionLookupError,
+  type SecondStepProblem,
 } from "@/lib/auth/errors";
 import {
   checkSession,
@@ -17,6 +19,7 @@ import {
   SESSION_MAX_AGE_SECONDS,
   startSession,
 } from "@/lib/auth/session-store";
+import { checkSecondStep } from "@/lib/auth/two-factor";
 import {
   claimAttempt,
   clearAttempts,
@@ -47,6 +50,13 @@ class LoginUnavailableError extends CredentialsSignin {
   code = LOGIN_UNAVAILABLE_CODE;
 }
 
+class SecondStepError extends CredentialsSignin {
+  constructor(problem: SecondStepProblem) {
+    super();
+    this.code = SECOND_STEP_CODES[problem];
+  }
+}
+
 const nextAuth = NextAuth({
   trustHost: true,
   providers: [
@@ -55,6 +65,7 @@ const nextAuth = NextAuth({
       credentials: {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
+        code: { label: "Code", type: "text" },
       },
       authorize: async (credentials, request) => {
         const parsed = loginSchema.safeParse(credentials);
@@ -62,7 +73,7 @@ const nextAuth = NextAuth({
           return null;
         }
 
-        const { email, password } = parsed.data;
+        const { email, password, code } = parsed.data;
 
         // Throttled here rather than in the login form action, because the credentials endpoint
         // under /api/auth can be called directly.
@@ -111,15 +122,29 @@ const nextAuth = NextAuth({
               }),
             { label: "authorize:owner" },
           );
+
+          const secondStep = await checkSecondStep(owner.id, code);
+          if (secondStep !== "not-needed" && secondStep !== "passed") {
+            // The password was right, and codes from the app have a limit of their own. If they
+            // counted here too, five typing mistakes would also block the recovery codes.
+            if (secondStep !== "wrongRecoveryCode") await releaseAttempt(counters);
+            throw new SecondStepError(secondStep);
+          }
+
+          const checked = {
+            storedHash: verified.storedHash,
+            hasSecondStep: secondStep === "passed",
+          };
           const userAgent = request.headers.get("user-agent");
-          const sessionId = await startSession(owner.id, verified.storedHash, userAgent);
+          const sessionId = await startSession(owner.id, checked, userAgent);
           if (!sessionId) return null;
 
           await clearAttempts(counters);
           return { ...owner, sessionId };
-        } catch (dbError) {
+        } catch (error) {
+          if (error instanceof SecondStepError) throw error;
           await releaseAttempt(counters);
-          safeLogger.error("[Auth] Database unavailable during sign in:", dbError);
+          safeLogger.error("[Auth] Database unavailable during sign in:", error);
           throw new LoginUnavailableError();
         }
       },

@@ -20,3 +20,14 @@ export class SessionLookupError extends Error {
 
 /** `code` on the Auth.js error raised when the database cannot be reached during sign in. */
 export const LOGIN_UNAVAILABLE_CODE = "login_unavailable";
+
+/** `code` on the Auth.js errors raised when the password is right, but not the second step. */
+export const SECOND_STEP_CODES = {
+  missing: "second_step_missing",
+  wrongCode: "second_step_wrong_code",
+  wrongRecoveryCode: "second_step_wrong_recovery_code",
+  throttled: "second_step_throttled",
+  unreadable: "second_step_unreadable",
+} as const;
+
+export type SecondStepProblem = keyof typeof SECOND_STEP_CODES;

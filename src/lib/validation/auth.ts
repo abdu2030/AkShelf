@@ -3,6 +3,8 @@ import { z } from "zod";
 export const loginSchema = z.object({
   email: z.string().email("Please enter a valid email address."),
   password: z.string().min(1, "Password is required."),
+  /** From the authenticator app, or a recovery code. */
+  code: z.string().max(64).optional(),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
