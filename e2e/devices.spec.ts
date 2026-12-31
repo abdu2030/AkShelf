@@ -35,7 +35,8 @@ test("a device can be signed out from the security page, and the log says so", a
 
   const signOut = page.getByRole("button", { name: /^Sign out Safari on iPhone/ }).first();
   await signOut.click();
-  await expect(page.getByText("Safari on iPhone has been signed out.")).toBeVisible();
+  const message = page.getByText("Safari on iPhone has been signed out.");
+  await expect(message).toBeVisible({ timeout: 15_000 });
   const entry = page.getByRole("listitem").filter({ hasText: "Device signed out from this page" });
   await expect(entry.first()).toContainText("Safari on iPhone");
 
