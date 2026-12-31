@@ -24,19 +24,75 @@ enum WatchStatus {
 
 // User identity for owner account
 model User {
-  id           String    @id @default(cuid())
-  email        String    @unique
+  id           String   @id @default(cuid())
+  email        String   @unique
   name         String?
   image        String?
-  passwordHash String?   @map("password_hash")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  passwordHash String?  @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
 
-  userTitles   UserTitle[]
-  userEpisodes UserEpisode[]
-  watchHistory WatchHistory[]
+  userTitles     UserTitle[]
+  userEpisodes   UserEpisode[]
+  watchHistory   WatchHistory[]
+  authSessions   AuthSession[]
+  securityEvents SecurityEvent[]
+  twoFactor      TwoFactor?
 
   @@map("users")
+}
+
+// One sign-in. A session cookie only works while its row exists and is not revoked
+model AuthSession {
+  id         String    @id @default(cuid())
+  userId     String    @map("user_id")
+  device     String?
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at")
+  revokedAt  DateTime? @map("revoked_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("auth_sessions")
+}
+
+// Failed sign-ins per client. Addresses are only stored hashed
+model LoginAttempt {
+  clientHash      String   @id @map("client_hash")
+  failedCount     Int      @default(0) @map("failed_count")
+  windowStartedAt DateTime @default(now()) @map("window_started_at")
+
+  @@map("login_attempts")
+}
+
+// What happened to the account: sign-ins, password changes, two-factor changes
+model SecurityEvent {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  type       String
+  device     String?
+  clientHash String?  @map("client_hash")
+  occurredAt DateTime @default(now()) @map("occurred_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, occurredAt])
+  @@map("security_events")
+}
+
+// The authenticator app's secret, encrypted with a key that is not in the database
+model TwoFactor {
+  userId             String    @id @map("user_id")
+  secretEncrypted    String    @map("secret_encrypted")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  enabledAt          DateTime? @map("enabled_at")
+  lastUsedStep       Int?      @map("last_used_step")
+  recoveryCodeHashes String[]  @default([]) @map("recovery_code_hashes")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("two_factor")
 }
 
 // Normalized movie, TV, and anime metadata

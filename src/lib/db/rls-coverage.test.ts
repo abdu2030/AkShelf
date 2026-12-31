@@ -40,7 +40,7 @@ describe("Row level security coverage", () => {
 
   it.each(models)("has a migration for every column of $table", ({ body, table }) => {
     const createTable = migrations.match(
-      new RegExp(`CREATE TABLE "${table}" \\(([\\s\\S]*?)\\n\\);`),
+      new RegExp(`CREATE TABLE (?:IF NOT EXISTS )?"${table}" \\(([\\s\\S]*?)\\n\\);`),
     )?.[1];
     expect(createTable, `no CREATE TABLE for ${table}`).toBeDefined();
 
