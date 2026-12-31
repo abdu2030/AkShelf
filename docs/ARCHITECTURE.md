@@ -95,19 +95,28 @@ AkShelf/
 
 The PostgreSQL database is managed via Prisma ORM (`prisma/schema.prisma`):
 
-| Model               | Table Name        | Purpose & Cardinality                                                                                                                                                               |
-| :------------------ | :---------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`User`**          | `users`           | Single owner identity record with email, hashed credentials, and timestamps.                                                                                                        |
-| **`Title`**         | `titles`          | Normalized external media metadata (movies, TV, anime) keyed by unique `[externalSource, externalId]`.                                                                              |
-| **`Season`**        | `seasons`         | TV and anime season groupings keyed by `[titleId, seasonNumber]`.                                                                                                                   |
-| **`Episode`**       | `episodes`        | Granular episode metadata keyed by `[seasonId, episodeNumber]`.                                                                                                                     |
-| **`UserTitle`**     | `user_titles`     | Core tracking state: user status (`WATCHED`, `WATCHING`, `PLAN_TO_WATCH`, `ON_HOLD`, `DROPPED`), decimal float rating (`1.0–10.0`), and watch dates. Unique on `[userId, titleId]`. |
-| **`UserEpisode`**   | `user_episodes`   | Episode-level completion progress and watch timestamps. Unique on `[userId, episodeId]`.                                                                                            |
-| **`WatchHistory`**  | `watch_history`   | Append-only chronological audit trail of all status transitions, ratings, and episode completions.                                                                                  |
-| **`AuthSession`**   | `auth_sessions`   | One row per sign-in, with the device and when it was last seen. A cookie works only while its row exists and is not revoked.                                                        |
-| **`LoginAttempt`**  | `login_attempts`  | Wrong passwords per visitor, per signed-in device in Settings, and overall. Addresses are only stored as a keyed hash.                                                              |
-| **`SecurityEvent`** | `security_events` | Log of sign-ins, refused attempts and changes to the account's protection. Holds a short device name and a keyed hash of the address.                                               |
-| **`TwoFactor`**     | `two_factor`      | Encrypted authenticator secret and hashed recovery codes, one per user. `last_used_step` is set once an app is connected, `enabled_at` once signing in needs a code.                |
+| Model               | Table Name        | Purpose & Cardinality                                                                                                                                                                               |
+| :------------------ | :---------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`User`**          | `users`           | Single owner identity record with email, hashed credentials, and timestamps.                                                                                                                        |
+| **`Title`**         | `titles`          | Normalized external media metadata (movies, TV, anime) keyed by unique `[externalSource, externalId]`.                                                                                              |
+| **`Season`**        | `seasons`         | TV and anime season groupings keyed by `[titleId, seasonNumber]`.                                                                                                                                   |
+| **`Episode`**       | `episodes`        | Granular episode metadata keyed by `[seasonId, episodeNumber]`.                                                                                                                                     |
+| **`UserTitle`**     | `user_titles`     | Core tracking state: user status (`WATCHED`, `WATCHING`, `PLAN_TO_WATCH`, `ON_HOLD`, `DROPPED`), decimal float rating (`1.0–10.0`), watch dates, and a private note. Unique on `[userId, titleId]`. |
+| **`Watch`**         | `watches`         | One row per time a title was watched, with an optional date and rating. Every watched title has exactly one first watch, see below. The others are rewatches.                                       |
+| **`Tag`**           | `tags`            | Personal labels with an optional colour. Names are unique per user, also when only the case differs.                                                                                                |
+| **`TitleTag`**      | `title_tags`      | Which shelf entry has which tag.                                                                                                                                                                    |
+| **`UserEpisode`**   | `user_episodes`   | Episode-level completion progress and watch timestamps. Unique on `[userId, episodeId]`.                                                                                                            |
+| **`WatchHistory`**  | `watch_history`   | Append-only chronological audit trail of all status transitions, ratings, and episode completions.                                                                                                  |
+| **`AuthSession`**   | `auth_sessions`   | One row per sign-in, with the device and when it was last seen. A cookie works only while its row exists and is not revoked.                                                                        |
+| **`LoginAttempt`**  | `login_attempts`  | Wrong passwords per visitor, per signed-in device in Settings, and overall. Addresses are only stored as a keyed hash.                                                                              |
+| **`SecurityEvent`** | `security_events` | Log of sign-ins, refused attempts and changes to the account's protection. Holds a short device name and a keyed hash of the address.                                                               |
+| **`TwoFactor`**     | `two_factor`      | Encrypted authenticator secret and hashed recovery codes, one per user. `last_used_step` is set once an app is connected, `enabled_at` once signing in needs a code.                                |
+
+### The first watch
+
+`user_titles.watched_at` is the date of the first watch, and the only place where the app sets it. The database trigger `sync_first_watch` (migration `20261231180000_notes_tags_watches`) copies it into `watches`: the first watch exists while the title is watched or has a date, and always has the same date. A unique index allows only one per title. The app writes nothing but rewatches (`is_rewatch`), and the trigger never touches those. This way the many actions that set a date, a restore, and an older version of the app that is still running cannot leave the two out of step.
+
+Watches, tags and the note belong to the shelf entry and are deleted with it. Code that changes an entry must therefore update it, never delete and add it again.
 
 ---
 

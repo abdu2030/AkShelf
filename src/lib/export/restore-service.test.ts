@@ -42,7 +42,22 @@ const fake = vi.hoisted(() => {
       }
     },
   });
-  const client: Record<string, unknown> = { $executeRaw: async () => 0 };
+  /** Stands in for the one SQL statement that saves shelf entries, and ignores the lock. */
+  const saveEntries = async (_sql: unknown, entries: { values?: unknown[] }) => {
+    const FIELDS = ["id", "userId", "titleId", "status", "rating", "startedAt", "watchedAt"];
+    FIELDS.push("createdAt", "updatedAt");
+    const values = [...(entries.values ?? [])];
+    while (values.length > 0) {
+      const cells = values.splice(0, FIELDS.length);
+      const row: Row = Object.fromEntries(FIELDS.map((field, i) => [field, cells[i]]));
+      const old = rows.userTitle.find(
+        (other) => other.userId === row.userId && other.titleId === row.titleId,
+      );
+      if (old) Object.assign(old, row, { id: old.id });
+      else rows.userTitle.push(row);
+    }
+  };
+  const client: Record<string, unknown> = { $executeRaw: saveEntries };
   for (const name of Object.keys(UNIQUE)) client[name] = table(name);
   client.$transaction = async (work: (tx: unknown) => Promise<unknown>) => {
     const before = structuredClone(rows);
@@ -183,6 +198,8 @@ describe("restoreBackup", () => {
     await restoreBackup("u1", backup());
     fake.rows.userTitle[0].status = "DROPPED";
     fake.rows.userTitle[0].rating = 2;
+    fake.rows.userTitle[0].note = "Watch with subtitles";
+    const { id } = fake.rows.userTitle[0];
     fake.rows.title[0].posterUrl = "https://image.tmdb.org/newer.jpg";
     fake.rows.userEpisode[0].watchedAt = new Date("2026-12-01T00:00:00.000Z");
     fake.rows.title.push({ id: "new", externalSource: "tmdb", externalId: "99", title: "New" });
@@ -200,7 +217,9 @@ describe("restoreBackup", () => {
 
     expect(summary).toEqual({ titles: 1, episodes: 1, history: 0, skipped: 0 });
     const entry = fake.rows.userTitle.find((row) => row.titleId === fake.rows.title[0].id);
-    expect(entry).toMatchObject({ status: "WATCHING", rating: 9.5 });
+    // The same entry, because its tags and rewatches would go with it
+    expect(entry).toMatchObject({ id, status: "WATCHING", rating: 9.5 });
+    expect(entry).toMatchObject({ note: "Watch with subtitles" });
     expect(fake.rows.title[0].posterUrl).toBe("https://image.tmdb.org/newer.jpg");
     expect(fake.rows.userTitle).toHaveLength(3);
     expect(fake.rows.watchHistory).toHaveLength(5);

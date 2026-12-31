@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Before you update:** apply the new database migration `20261231180000_notes_tags_watches` (`npm run db:deploy`, or paste it into the Supabase SQL Editor, see `docs/DEPLOYMENT_GUIDE.md`). Without it, pages say that the shelf cannot be loaded.
+
+### Added
+
+- The database is ready for notes, tags and rewatches: a note for every title, tags, and a list of every time you watched something. It starts with the watch dates you have already. Nothing looks different yet.
+
+### Changed
+
+- Restoring a backup changes the titles on your shelf in place. It used to delete each one and add it again, which would have taken its note, tags and rewatches along.
+
 ## [1.2.0] - 2026-12-31
 
 This release protects your account: two-factor sign-in, a page that shows every signed-in device, and limits that hold against break-in attempts.

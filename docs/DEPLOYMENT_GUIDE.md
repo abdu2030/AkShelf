@@ -75,7 +75,7 @@ Run Prisma migration deploy against your production database using `DIRECT_URL`:
 npm run db:deploy
 ```
 
-This applies all versioned migrations (`prisma/migrations/*`) and ensures the relational schema (`users`, `titles`, `seasons`, `episodes`, `user_titles`, `user_episodes`, `watch_history`, `auth_sessions`, `login_attempts`, `security_events`, `two_factor`) is created identically to your development environment.
+This applies all versioned migrations (`prisma/migrations/*`) and ensures the relational schema (`users`, `titles`, `seasons`, `episodes`, `user_titles`, `user_episodes`, `watch_history`, `auth_sessions`, `login_attempts`, `security_events`, `two_factor`, `watches`, `tags`, `title_tags`) is created identically to your development environment.
 
 ---
 
@@ -183,7 +183,7 @@ A free service goes to sleep after 15 minutes without visitors, and the next vis
 | `husky` or `prisma` not found during the build              | `NODE_ENV=production` is set for the build, which skips the tools. Remove it, or use the build command above                                              |
 | The build works, but the deploy never goes live             | The health check fails. Open `/api/health` on your address, and check `DATABASE_URL` and the log                                                          |
 | `The server does not support SSL connections`               | Your database is not on Supabase and cannot encrypt. Add `sslmode=disable` only if it is on a private network                                             |
-| Sign-in works, but the shelf says it cannot load            | The tables are missing. Run `npm run db:deploy`                                                                                                           |
+| Sign-in works, but the shelf says it cannot load            | A migration is missing. Apply it, see **Updating**                                                                                                        |
 | Signed out everywhere after a deploy                        | `AUTH_SECRET` changed, or you updated from 1.1 or older. Sign in again                                                                                    |
 | "Too many sign in attempts", and you cannot wait 15 minutes | Run `DELETE FROM login_attempts;` in the Supabase **SQL Editor**. Restarting the app does not clear it                                                    |
 | Settings asks for `ENCRYPTION_KEY`                          | Render: **Environment** > **Edit** > **Add variable**, type `ENCRYPTION_KEY`, click **Generate**, and save. Keep a copy in your password manager          |

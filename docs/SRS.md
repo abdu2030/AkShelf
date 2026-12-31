@@ -239,8 +239,8 @@ All new tables carry `user_id` with cascade delete, and RLS.
 | `security_events`     | SEC-11                 | `type`, `device`, `client_hash`, `occurred_at`                                                |
 | `two_factor`          | SEC-10                 | `secret_encrypted`, `enabled_at`, `last_used_step`, `recovery_code_hashes`                    |
 | `releases`            | CAL-1 to CAL-4         | `title_id`, `season`, `episode`, `airs_on`, `airs_at` (nullable), `fetched_at` (no `user_id`) |
-| `watches`             | NOT-3                  | `title_id`, `watched_at`, `rating`, `is_rewatch`                                              |
-| `tags`, `title_tags`  | NOT-2                  | `name`, `color`; `tag_id`, `user_title_id`                                                    |
+| `watches`             | NOT-3                  | `title_id`, `watched_at` (nullable), `rating`, `is_rewatch`                                   |
+| `tags`, `title_tags`  | NOT-2                  | `name`, `color`; `title_id`, `tag_id`                                                         |
 | `lists`, `list_items` | LST-1 to LST-4         | `name`, `position`, `filter` (JSON, automatic lists); `title_id`, `position`                  |
 | `import_batches`      | IMP-4                  | `source`, `created_at`, `undone_at`, `changes` (JSON)                                         |
 | `push_subscriptions`  | PWA-4                  | `endpoint`, `keys`, `created_at`                                                              |
