@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Clapperboard, Tv, Sparkles, Star, MoreHorizontal } from "lucide-react";
+import { CARD_POSTER_SIZES } from "@/lib/images/sizes";
 import { cn } from "@/lib/utils/cn";
 import {
   formatMediaType,
@@ -200,7 +201,7 @@ export function MediaCard({
                 src={resolvedPoster as string}
                 alt=""
                 fill
-                sizes="(max-width: 479px) 46vw, (max-width: 767px) 30vw, (max-width: 1279px) 20vw, 16vw"
+                sizes={CARD_POSTER_SIZES}
                 className="object-cover"
                 preload={priority}
                 onError={() => setImageError(true)}

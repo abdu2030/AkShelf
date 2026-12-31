@@ -14,10 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Other sites no longer learn the address of your app when you follow a link or load a picture (`Referrer-Policy: same-origin`). TMDB and AniList do see your IP address now, because your browser loads the pictures from them.
 - A restore writes records in batches and leaves out what is there already. Restoring the same file twice used to double the watch history.
 
 ### Fixed
 
+- Pictures load much faster. The browser gets them straight from TMDB and AniList in a small size. Before, the server converted each one first, which took minutes for a page on a small server, happened again after every update, and left some posters missing.
 - Home no longer says "All Episodes Watched" for a show whose number of episodes is unknown.
 
 ## [1.1.0] - 2026-12-31

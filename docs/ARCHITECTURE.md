@@ -128,6 +128,10 @@ Every mutation in AkShelf executes through type-safe Next.js Server Actions:
 [Success Confirmation] ──> Show 6-second floating Toast with Undo rollback
 ```
 
+### Artwork
+
+Pictures do not pass through the server. `src/lib/images/loader.ts` points every `next/image` straight to TMDB or AniList, in the size that fits. The image optimizer of Next.js downloaded and converted each picture first, which took a small server several seconds per poster and started over after every deployment.
+
 ---
 
 ## 5. Security & Defensive Invariants

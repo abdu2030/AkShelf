@@ -1,5 +1,6 @@
 import React from "react";
 import { Clock, Star } from "lucide-react";
+import { BACKDROP_SIZES } from "@/lib/images/sizes";
 import { cn } from "@/lib/utils/cn";
 import { SharedPoster } from "@/components/motion/shared-poster";
 import { StatusBadge, WatchStatusType } from "@/components/ui/status-badge";
@@ -59,12 +60,7 @@ export function TitleHero({
       data-fx="parallax"
     >
       <div className="parallax-back">
-        <Backdrop
-          backdropUrl={backdropUrl}
-          posterUrl={posterUrl}
-          sizes="(max-width: 767px) 100vw, 80vw"
-          priority
-        />
+        <Backdrop backdropUrl={backdropUrl} posterUrl={posterUrl} sizes={BACKDROP_SIZES} priority />
       </div>
       <div className="artwork-scrim" aria-hidden="true" />
       <div className="relative z-10 p-6 sm:p-8 lg:p-10 flex flex-col sm:flex-row items-start gap-6 sm:gap-8">
