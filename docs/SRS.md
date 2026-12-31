@@ -51,7 +51,7 @@ One owner on a phone, tablet or desktop. There is no registration, no second rol
 | App      | Next.js 16 (App Router, Server Actions), React 19, TypeScript, Tailwind CSS 4 |
 | Database | PostgreSQL on Supabase through Prisma 7                                       |
 | Sign-in  | Auth.js 5, email and password, signed session cookie                          |
-| Hosting  | Vercel or Railway                                                             |
+| Hosting  | Render web service. Vercel and Railway also work                              |
 | Browsers | Current Chrome, Edge, Safari and Firefox, from 360px wide                     |
 
 ### 2.3 Constraints
@@ -199,10 +199,10 @@ _Bring your history with you._
 
 Supabase serves every table in the `public` schema over its Data API. Prisma creates tables without RLS, so anyone with the project's `anon` key could read and change all seven AkShelf tables, including `users.password_hash`. This was reproduced on a test database, and so was the fix.
 
-| Id     | Requirement                                                                         | State                                       |
-| :----- | :---------------------------------------------------------------------------------- | :------------------------------------------ |
-| SEC-01 | RLS on every table, no privileges for `anon` and `authenticated`.                   | Built. **Must be applied to your database** |
-| SEC-02 | A test fails when a new table lacks RLS. `deploy:check` verifies the live database. | Done                                        |
+| Id     | Requirement                                                                         | State |
+| :----- | :---------------------------------------------------------------------------------- | :---- |
+| SEC-01 | RLS on every table, no privileges for `anon` and `authenticated`.                   | Done  |
+| SEC-02 | A test fails when a new table lacks RLS. `deploy:check` verifies the live database. | Done  |
 
 ### 5.2 Everything else
 

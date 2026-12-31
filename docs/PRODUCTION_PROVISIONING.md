@@ -30,18 +30,18 @@ npm run db:provision -- --hash-only "YourStrongPassword123!"
 🔑 Password Bcrypt Hash Generated Successfully:
 ----------------------------------------------------------------
 Raw Hash:     $2b$10$jCJr/XFkJh8qCKfqN6PVwOOuOOGv0Wj7.OJErh4udH/kyeumvrcly
-Escaped Hash: \$2b\$10\$jCJr/XFkJh8qCKfqN6PVwOOuOOGv0Wj7.OJErh4udH/kyeumvrcly  (Recommended for .env.local and Vercel)
+Escaped Hash: \$2b\$10\$jCJr/XFkJh8qCKfqN6PVwOOuOOGv0Wj7.OJErh4udH/kyeumvrcly  (Recommended for .env.local)
 ----------------------------------------------------------------
 ```
 
 > [!IMPORTANT]
-> Always use the **Escaped Hash** (`\$2b\$...`) in `.env.local` or Vercel Environment Variables. This prevents shell and Node.js dotenv parsers from treating `$` characters as unexpanded environment variables.
+> Always use the **Escaped Hash** (`\$2b\$...`) in `.env.local`. This prevents shell and Node.js dotenv parsers from treating `$` characters as unexpanded environment variables.
 
 ---
 
 ### Step 2: Configure Production Environment Variables
 
-Add the following keys to your Vercel Project Settings (or production `.env` file):
+Add the following keys to the environment variables of your host, for example **Environment** in Render:
 
 | Variable              | Description                                 | Example                                                                                |
 | :-------------------- | :------------------------------------------ | :------------------------------------------------------------------------------------- |
@@ -150,11 +150,12 @@ Before opening your AkShelf instance to daily use, verify the deployment:
 
    ```json
    {
-     "status": "healthy",
-     "version": "1.0.0",
-     "database": {
-       "status": "connected",
-       "latencyMs": 45
+     "status": "ok",
+     "version": "1.1.0",
+     "services": {
+       "database": {
+         "status": "connected"
+       }
      }
    }
    ```

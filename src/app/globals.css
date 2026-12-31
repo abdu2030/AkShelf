@@ -167,6 +167,13 @@
   --glass-3-border: var(--divider);
 }
 
+/* The phone header stays on top, so a jump to a heading has to stop below it. */
+@media (max-width: 767.98px) {
+  html {
+    scroll-padding-top: 5rem;
+  }
+}
+
 body {
   background-color: var(--bg-base);
   color: var(--text-primary);

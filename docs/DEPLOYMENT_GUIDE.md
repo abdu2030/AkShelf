@@ -1,7 +1,7 @@
 # AkShelf Production Deployment Guide 🚀
 
-**Target Architecture**: Next.js (Vercel Serverless) + PostgreSQL (Supabase with Connection Pooling)  
-**Edition**: v1.0.0 / October 2026
+**Target Architecture**: Next.js (Render web service) + PostgreSQL (Supabase with Connection Pooling)  
+**Edition**: v1.1.0 / December 2026
 
 ---
 
@@ -9,9 +9,9 @@
 
 AkShelf is designed as a single-owner, high-performance entertainment notebook. In production, it runs on:
 
-- **Compute & CDN**: [Vercel](https://vercel.com/) (Next.js 16 App Router, Turbopack, Server Actions, Route Handlers).
+- **Hosting**: [Render](https://render.com/) web service that runs `npm start` (Next.js 16 App Router, Server Actions, Route Handlers). [Vercel and Railway](#other-hosts) work too.
 - **Primary Database**: [Supabase](https://supabase.com/) managed PostgreSQL.
-- **Connection Strategy**: Supabase Transaction Pooler (Port `6543`) with `pgbouncer=true` for serverless lambdas + Direct Connection (Port `5432`) for Prisma CLI migrations.
+- **Connection Strategy**: Supabase Transaction Pooler (Port `6543`) with `pgbouncer=true` for the app + Direct Connection (Port `5432`) for Prisma CLI migrations.
 - **Authentication**: Auth.js (NextAuth) v5 with server-only JWT encryption and single-owner credentials.
 - **Metadata Integration**: TMDB v4 Bearer Read Access Token (Server-only) + AniList GraphQL API (Direct).
 
@@ -23,7 +23,7 @@ Before starting deployment, ensure you have:
 
 1. **A GitHub repository** containing your AkShelf code.
 2. **A Supabase account** ([supabase.com](https://supabase.com)).
-3. **A Vercel account** ([vercel.com](https://vercel.com)).
+3. **A Render account** ([render.com](https://render.com)).
 4. **A TMDB API Read Access Token** from [The Movie Database API Settings](https://www.themoviedb.org/settings/api).
 
 ---
@@ -33,7 +33,7 @@ Before starting deployment, ensure you have:
 ### Step 1: Configure Supabase Database & Connection Pooling
 
 1. Log into your Supabase Dashboard and click **New Project**.
-2. Choose a project name (e.g. `akshelf-prod`), a strong database password, and select the AWS region closest to your Vercel deployment region (e.g. `us-east-1` for Vercel `iad1`).
+2. Choose a project name (e.g. `akshelf-prod`), a strong database password, and select the region closest to your Render region. Render offers Oregon, Ohio, Virginia, Frankfurt and Singapore, and a service cannot be moved later.
 3. Once the database is provisioned, go to **Project Settings** &rarr; **Database**:
    - Scroll down to **Connection parameters** &rarr; **Connection pooling**.
    - Note the **Transaction pooler** string (Port `6543`).
@@ -41,11 +41,13 @@ Before starting deployment, ensure you have:
 4. Format your connection strings:
    ```env
    # Pooled connection for Next.js application queries (Transaction mode)
-   DATABASE_URL="postgresql://postgres.[PROJECT_REF]:[PASSWORD]@aws-0-[REGION].pooler.supabase.com:6543/postgres?pgbouncer=true&connection_limit=1"
+   DATABASE_URL="postgresql://postgres.[PROJECT_REF]:[PASSWORD]@aws-0-[REGION].pooler.supabase.com:6543/postgres?pgbouncer=true&connection_limit=5"
 
    # Direct connection for Prisma CLI migrations
    DIRECT_URL="postgresql://postgres.[PROJECT_REF]:[PASSWORD]@aws-0-[REGION].pooler.supabase.com:5432/postgres"
    ```
+
+`connection_limit` is how many queries can run at once. Use `5` for one server that keeps running, such as Render, and `1` on Vercel, where every request can start another server.
 
 The app reads `connection_limit`, `connect_timeout`, `pool_timeout` and `sslmode` from `DATABASE_URL` (`src/lib/db/connection.ts`). Prisma commands read `DIRECT_URL` (`prisma.config.ts`).
 
@@ -129,43 +131,78 @@ node -e "const b=require('bcryptjs'); console.log(b.hashSync('YourStrongPassword
 
 ---
 
-### Step 4: Configure Vercel Project
+### Step 4: Deploy to Render
 
-1. In the Vercel Dashboard, click **Add New...** &rarr; **Project**.
-2. Select your `AkShelf` GitHub repository and click **Import**.
-3. In **Project Settings**:
-   - **Framework Preset**: Next.js (automatically detected via `vercel.json`).
-   - **Root Directory**: `./`
-   - **Build Command**: `next build` (or leave default).
-   - **Install Command**: `npm ci`
-4. Expand **Environment Variables** and add the following keys for **Production**:
+1. In the [Render Dashboard](https://dashboard.render.com), click **New** > **Web Service**. Connect your GitHub account if asked, and choose the repository.
+2. Fill in the form:
 
-| Variable Name                | Environment | Description                                                                             |
-| :--------------------------- | :---------: | :-------------------------------------------------------------------------------------- |
-| `DATABASE_URL`               | Production  | Supabase pooled connection string (port 6543 with `?pgbouncer=true&connection_limit=1`) |
-| `DIRECT_URL`                 | Production  | Supabase direct connection string (port 5432)                                           |
-| `AUTH_SECRET`                | Production  | 32-byte random secret string                                                            |
-| `NEXTAUTH_URL`               | Production  | Your canonical production domain (e.g. `https://akshelf.vercel.app`)                    |
-| `OWNER_EMAIL`                | Production  | Owner account email (e.g. `owner@akshelf.local`)                                        |
-| `OWNER_PASSWORD_HASH`        | Production  | Bcrypt hash of owner password                                                           |
-| `TMDB_API_READ_ACCESS_TOKEN` | Production  | TMDB v4 Bearer Read Access Token                                                        |
-| `TMDB_API_KEY`               | Production  | TMDB v3 API Key (optional fallback)                                                     |
+   | Field         | Value                                        |
+   | :------------ | :------------------------------------------- |
+   | Name          | Becomes part of your address                 |
+   | Region        | The one closest to your database             |
+   | Branch        | `main`                                       |
+   | Language      | `Node`                                       |
+   | Build Command | `npm install --include=dev && npm run build` |
+   | Start Command | `npm start`                                  |
 
-5. Click **Deploy**. Vercel will build the project and output your live production URL.
+3. Under **Advanced**, set the health check path to `/api/health`. Render then switches to a new version only when that version can reach your database. Until then the old one stays live. The downside: while the database is down, Render restarts the app and shows its own error page. Use `/login` instead if you prefer AkShelf's own message, but then a wrong `DATABASE_URL` can go live.
+4. Add the environment variables:
+
+   | Variable                     | Value                                                                                    |
+   | :--------------------------- | :--------------------------------------------------------------------------------------- |
+   | `DATABASE_URL`               | Supabase pooled address (port 6543, with `?pgbouncer=true&connection_limit=5`)           |
+   | `DIRECT_URL`                 | Supabase direct address (port 5432). Only Prisma commands use it                         |
+   | `AUTH_SECRET`                | The secret from step 3                                                                   |
+   | `NEXTAUTH_URL`               | Your address, for example `https://your-app.onrender.com`. Change it if you add a domain |
+   | `OWNER_EMAIL`                | The email you sign in with                                                               |
+   | `OWNER_PASSWORD_HASH`        | The password hash from step 3. A password changed in the app replaces it                 |
+   | `TMDB_API_READ_ACCESS_TOKEN` | TMDB read access token                                                                   |
+   | `TMDB_API_KEY`               | TMDB API key, if you do not use the token                                                |
+
+5. Click **Deploy web service** and follow the log on the **Deploys** page.
+
+Render reads the Node.js version from `.nvmrc` and sets `PORT` itself. Leave `NODE_ENV` alone: Render sets it when the app runs.
+
+#### Updating
+
+- By default, every merge into `main` goes live by itself. In **Settings**, set **Auto-Deploy** to **After CI Checks Pass**, so a version that fails its checks does not.
+- When a version contains a new migration, run `npm run db:deploy` before you merge it.
+- To deploy by hand, open **Deploys** and choose **Manual Deploy** > **Deploy latest commit**.
+- To go back, choose **Manual Deploy** > **Deploy a specific commit**. This switches automatic deploys off, so turn them on again afterwards.
+- After changing an environment variable, choose **Save and deploy**. **Save only** waits for the next deploy.
+
+#### Free plan
+
+A free service goes to sleep after 15 minutes without visitors, and the next visit takes about a minute. It has 512 MB of memory and no permanent disk, which is fine here because everything is stored in the database.
+
+#### When something fails
+
+| What you see                                     | Likely cause                                                                                                  |
+| :----------------------------------------------- | :------------------------------------------------------------------------------------------------------------ |
+| `husky` or `prisma` not found during the build   | `NODE_ENV=production` is set for the build, which skips the tools. Remove it, or use the build command above  |
+| The build works, but the deploy never goes live  | The health check fails. Open `/api/health` on your address, and check `DATABASE_URL` and the log              |
+| `The server does not support SSL connections`    | Your database is not on Supabase and cannot encrypt. Add `sslmode=disable` only if it is on a private network |
+| Sign-in works, but the shelf says it cannot load | The tables are missing. Run `npm run db:deploy`                                                               |
+| Signed out everywhere after a deploy             | `AUTH_SECRET` changed. Sign in again                                                                          |
+
+#### Other hosts
+
+- **Vercel**: import the repository and add the same variables, with `connection_limit=1`. `vercel.json` contains the build settings.
+- **Railway**: create a project from the repository, add the same variables, then generate a domain under **Networking**.
 
 ---
 
 ### Step 5: Post-Deployment Smoke Test & Verification
 
 1. **Verify Health Endpoint**:
-   Visit `https://your-domain.vercel.app/api/health` in your browser.
+   Visit `https://your-app.onrender.com/api/health` in your browser.
    You should receive an HTTP `200 OK` response:
 
    ```json
    {
      "status": "ok",
      "app": "AkShelf",
-     "version": "1.0.0",
+     "version": "1.1.0",
      "services": {
        "database": {
          "status": "connected"
@@ -175,7 +212,7 @@ node -e "const b=require('bcryptjs'); console.log(b.hashSync('YourStrongPassword
    ```
 
 2. **Verify Single-Owner Login**:
-   - Open `https://your-domain.vercel.app/login`.
+   - Open `https://your-app.onrender.com/login`.
    - Enter your `OWNER_EMAIL` and password.
    - Verify that you are redirected to the clean dashboard (`/`).
 

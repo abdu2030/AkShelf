@@ -66,7 +66,7 @@ Options:
   --help, -h              Show this help message
 
 Examples:
-  # 1. Provision owner using environment variables (.env.local / Vercel)
+  # 1. Provision owner using environment variables (.env.local)
   npm run db:provision
 
   # 2. Generate a bcrypt hash for your secret password
@@ -101,7 +101,7 @@ async function main() {
     console.log(`\n🔑 Password Bcrypt Hash Generated Successfully:`);
     console.log(`----------------------------------------------------------------`);
     console.log(`Raw Hash:     ${rawHash}`);
-    console.log(`Escaped Hash: ${escapedHash}  (Recommended for .env.local and Vercel)`);
+    console.log(`Escaped Hash: ${escapedHash}  (Recommended for .env.local)`);
     console.log(`----------------------------------------------------------------`);
     console.log(`\nAdd this to your environment variables:`);
     console.log(`OWNER_PASSWORD_HASH="${escapedHash}"\n`);
@@ -155,7 +155,7 @@ async function main() {
     console.log(`\n🔑 Computed Bcrypt Hash:`);
     console.log(`   Raw Hash:     ${rawHash}`);
     console.log(`   Escaped Hash: ${escapedHash}`);
-    console.log(`\nMake sure to set in your Vercel or production .env:`);
+    console.log(`\nMake sure to set these on your host:`);
     console.log(`OWNER_EMAIL="${email}"`);
     console.log(`OWNER_PASSWORD_HASH="${escapedHash}"\n`);
   } else if (!process.env.OWNER_PASSWORD_HASH) {

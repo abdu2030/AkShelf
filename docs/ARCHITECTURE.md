@@ -1,7 +1,7 @@
 # AkShelf System Architecture & Technical Specification 🏛️
 
 **Application**: AkShelf (Personal Watch Tracker)  
-**Edition**: v1.0.0 / October 2026  
+**Edition**: v1.1.0 / December 2026  
 **License**: MIT
 
 ---
@@ -20,7 +20,7 @@ AkShelf is designed from first principles as a **private, single-user personal e
                                      │
                     HTTPS / TLS 1.3  │  (HSTS, CSP, X-Frame-Options)
                                      ▼
-                      [Vercel Serverless / Edge]
+                        [Render web service]
                                      │
                  ┌───────────────────┴───────────────────┐
                  ▼                                       ▼

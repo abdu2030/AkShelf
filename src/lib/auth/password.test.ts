@@ -5,6 +5,7 @@ import {
   verifyOwnerCredentials,
   type VerifyOwnerCredentialsOptions,
 } from "./password";
+import { PasswordLookupError } from "./errors";
 
 describe("Password verification", () => {
   const originalEnv = process.env;
@@ -41,11 +42,14 @@ describe("Password verification", () => {
   });
 
   describe("verifyOwnerCredentials", () => {
+    // No password stored yet, so OWNER_PASSWORD_HASH decides.
+    const options = { prismaClient: { user: { findUnique: vi.fn(async () => null) } } };
+
     it("returns true for valid owner email and password", async () => {
       process.env.OWNER_EMAIL = "owner@test.com";
       process.env.OWNER_PASSWORD_HASH = testHash;
 
-      const result = await verifyOwnerCredentials("owner@test.com", testPassword);
+      const result = await verifyOwnerCredentials("owner@test.com", testPassword, options);
       expect(result).toBe(true);
     });
 
@@ -53,7 +57,7 @@ describe("Password verification", () => {
       process.env.OWNER_EMAIL = "Owner@Test.com";
       process.env.OWNER_PASSWORD_HASH = testHash;
 
-      const result = await verifyOwnerCredentials("OWNER@TEST.COM", testPassword);
+      const result = await verifyOwnerCredentials("OWNER@TEST.COM", testPassword, options);
       expect(result).toBe(true);
     });
 
@@ -61,7 +65,7 @@ describe("Password verification", () => {
       process.env.OWNER_EMAIL = "owner@test.com";
       process.env.OWNER_PASSWORD_HASH = testHash;
 
-      const result = await verifyOwnerCredentials("stranger@test.com", testPassword);
+      const result = await verifyOwnerCredentials("stranger@test.com", testPassword, options);
       expect(result).toBe(false);
     });
 
@@ -69,7 +73,7 @@ describe("Password verification", () => {
       process.env.OWNER_EMAIL = "owner@test.com";
       delete process.env.OWNER_PASSWORD_HASH;
 
-      await expect(verifyOwnerCredentials("owner@test.com", testPassword)).rejects.toThrow(
+      await expect(verifyOwnerCredentials("owner@test.com", testPassword, options)).rejects.toThrow(
         "Missing required environment variable: OWNER_PASSWORD_HASH",
       );
     });
@@ -124,6 +128,43 @@ describe("Password verification", () => {
           prismaClient: mockPrisma,
         }),
       ).toBe(true);
+    });
+
+    it("accepts no password at all when the stored one cannot be read", async () => {
+      process.env.OWNER_EMAIL = "owner@test.com";
+      process.env.OWNER_PASSWORD_HASH = testHash;
+      const prismaClient = {
+        user: { findUnique: vi.fn().mockRejectedValue(new Error("Query failed")) },
+      };
+
+      // testPassword is the old one, still in OWNER_PASSWORD_HASH after a change in the app.
+      for (const email of ["owner@test.com", "stranger@test.com"]) {
+        await expect(
+          verifyOwnerCredentials(email, testPassword, { prismaClient }),
+        ).rejects.toBeInstanceOf(PasswordLookupError);
+      }
+    });
+
+    it("tries again when the connection drops for a moment", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      process.env.OWNER_EMAIL = "owner@test.com";
+      process.env.OWNER_PASSWORD_HASH = testHash;
+      const stored = {
+        id: "u1",
+        email: "owner@test.com",
+        passwordHash: bcrypt.hashSync("changedPassword123", 4),
+      };
+      const findUnique = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("Connection terminated unexpectedly"))
+        .mockResolvedValue(stored);
+
+      expect(
+        await verifyOwnerCredentials("owner@test.com", testPassword, {
+          prismaClient: { user: { findUnique } },
+        }),
+      ).toBe(false);
+      expect(findUnique).toHaveBeenCalledTimes(2);
     });
 
     it("falls back to process.env.OWNER_PASSWORD_HASH when database passwordHash is null", async () => {

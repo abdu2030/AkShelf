@@ -43,14 +43,43 @@ interface PaletteCommand extends PaletteEntry {
   keywords: string;
 }
 
-type TitleSearch = { query: string; items: SearchResultItem[]; failed: boolean };
+interface TitleSearch {
+  query: string;
+  onShelf: SearchResultItem[];
+  results: SearchResultItem[];
+  failed: boolean;
+}
 
-/** Titles on the shelf come first: "Did I watch this?" is the question being asked. */
+const NO_SEARCH: TitleSearch = { query: "", onShelf: [], results: [], failed: false };
+
+const isNamedLike = (item: SearchResultItem, query: string) =>
+  item.title.toLowerCase().includes(query.toLowerCase());
+
+/**
+ * Picks the titles to list. "Did I watch this?" is the question being asked, so shelf titles lead
+ * when their name matches. Those that only mention the query in their description or genres go
+ * last: there can be many, and they would push out the title that was typed.
+ */
 export function mergeTitleResults(
-  onShelf: SearchResultItem[] = [],
-  results: SearchResultItem[] = [],
+  onShelf: SearchResultItem[],
+  results: SearchResultItem[],
+  query: string,
 ): SearchResultItem[] {
-  return [...onShelf, ...results].slice(0, MAX_TITLES);
+  const needle = query.toLowerCase();
+  const rank = (item: SearchResultItem, isOnShelf: boolean) => {
+    const name = item.title.toLowerCase();
+    if (name === needle) return 0;
+    if (!isOnShelf) return 3;
+    if (name.startsWith(needle)) return 1;
+    return name.includes(needle) ? 2 : 4;
+  };
+  return [
+    ...onShelf.map((item) => ({ item, rank: rank(item, true) })),
+    ...results.map((item) => ({ item, rank: rank(item, false) })),
+  ]
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, MAX_TITLES)
+    .map(({ item }) => item);
 }
 
 /** True when the query is the start of a command's name, such as "watchl" for the watchlist. */
@@ -80,8 +109,9 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
   const listRef = useRef<HTMLDivElement>(null);
 
   const [input, setInput] = useState("");
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [search, setSearch] = useState<TitleSearch>({ query: "", items: [], failed: false });
+  // A key, not a position: results that arrive later must not move the selection to another entry.
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [search, setSearch] = useState<TitleSearch>(NO_SEARCH);
 
   const query = input.trim();
   const canSearch = query.length >= MIN_QUERY_LENGTH;
@@ -97,9 +127,14 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
         });
         if (!response.ok) throw new Error(`Search failed with status ${response.status}`);
         const data = await response.json();
-        setSearch({ query, items: mergeTitleResults(data.onShelf, data.results), failed: false });
+        setSearch({
+          query,
+          onShelf: data.onShelf ?? [],
+          results: data.results ?? [],
+          failed: false,
+        });
       } catch {
-        if (!controller.signal.aborted) setSearch({ query, items: [], failed: true });
+        if (!controller.signal.aborted) setSearch({ ...NO_SEARCH, query, failed: true });
       }
     }, SEARCH_DELAY_MS);
     return () => {
@@ -185,22 +220,30 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
     `${command.label} ${command.keywords}`.toLowerCase().includes(needle),
   );
 
-  const titleEntries: PaletteEntry[] = canSearch
-    ? search.items.map((item) => ({
-        key: `title-${item.type}-${item.id}`,
-        label: item.title,
-        hint: item.status
-          ? statusConfig[item.status].label
-          : [formatMediaType(item.type), item.year].filter(Boolean).join(" · "),
-        hintClass: item.status ? statusConfig[item.status].textClass : undefined,
-        icon: <Film className="h-4 w-4" />,
-        posterUrl: item.posterUrl,
-        run: () => {
-          onClose();
-          router.push(`/title/${item.id}?type=${item.type}`);
-        },
-      }))
+  // While a new search runs, keep only the earlier results that still match what is typed now.
+  // Enter would otherwise open a title that belongs to the previous text.
+  const stillMatches = (item: SearchResultItem) => !isSearching || isNamedLike(item, query);
+  const titles = canSearch
+    ? mergeTitleResults(
+        search.onShelf.filter(stillMatches),
+        search.results.filter(stillMatches),
+        query,
+      )
     : [];
+  const titleEntries: PaletteEntry[] = titles.map((item) => ({
+    key: `title-${item.type}-${item.id}`,
+    label: item.title,
+    hint: item.status
+      ? statusConfig[item.status].label
+      : [formatMediaType(item.type), item.year].filter(Boolean).join(" · "),
+    hintClass: item.status ? statusConfig[item.status].textClass : undefined,
+    icon: <Film className="h-4 w-4" />,
+    posterUrl: item.posterUrl,
+    run: () => {
+      onClose();
+      router.push(`/title/${item.id}?type=${item.type}`);
+    },
+  }));
 
   const fullSearch: PaletteEntry[] = canSearch
     ? [
@@ -225,19 +268,22 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
     { label: query ? "Commands" : "Go to", entries: others },
   ].filter((group) => group.entries.length > 0);
   const entries = groups.flatMap((group) => group.entries);
-  const selectedIndex = Math.min(activeIndex, entries.length - 1);
+  const selectedIndex = Math.max(
+    entries.findIndex((entry) => entry.key === activeKey),
+    0,
+  );
   const optionId = (index: number) => `${listId}-option-${index}`;
 
   const moveTo = (index: number) => {
     const next = (index + entries.length) % entries.length;
-    setActiveIndex(next);
+    setActiveKey(entries[next].key);
     listRef.current?.querySelector(`[data-index="${next}"]`)?.scrollIntoView({ block: "nearest" });
   };
 
   let status = "";
   if (canSearch && !isSearching) {
     if (search.failed) status = "Title search is unavailable right now.";
-    else if (search.items.length === 0) status = "No titles match. Try the full search.";
+    else if (titles.length === 0) status = "No titles match. Try the full search.";
   }
 
   const onKeyDown = (event: React.KeyboardEvent) => {
@@ -254,8 +300,13 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
     }
   };
 
+  // Clicking anything but the field would take the focus away from it, and the arrow keys with it.
+  const keepFocus = (event: React.MouseEvent) => {
+    if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
+  };
+
   return (
-    <div onKeyDown={onKeyDown}>
+    <div onKeyDown={onKeyDown} onMouseDown={keepFocus}>
       <div className="flex items-center gap-3 border-b border-divider px-5">
         {isSearching ? (
           <Loader2 className="h-5 w-5 shrink-0 animate-spin text-accent" aria-hidden="true" />
@@ -266,7 +317,7 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
           value={input}
           onChange={(event) => {
             setInput(event.target.value);
-            setActiveIndex(0);
+            setActiveKey(null);
           }}
           role="combobox"
           aria-label="Find a title or command"
@@ -308,7 +359,7 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
                   role="option"
                   aria-selected={isActive}
                   onClick={entry.run}
-                  onPointerMove={() => setActiveIndex(index)}
+                  onPointerMove={() => setActiveKey(entry.key)}
                   className={cn(
                     "relative flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-3 py-1.5 text-sm transition-colors",
                     isActive ? "bg-accent/15 text-ink" : "text-ink-soft",

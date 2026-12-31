@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useRef, useState, useTransition } from "react";
 import { History, Loader2, Sparkles, Film, Tv, Trash2 } from "lucide-react";
 import { HistoryItem } from "@/lib/history/types";
 import { groupHistoryByDay } from "@/lib/history/format";
@@ -32,6 +32,9 @@ type MediaTypeFilter = "ALL" | "MOVIE" | "TV" | "ANIME";
 export function HistoryList({ initialItems, initialHasMore, className }: HistoryListProps) {
   const [items, setItems] = useState<HistoryItem[]>(initialItems);
   const [activeFilter, setActiveFilter] = useState<MediaTypeFilter>("ALL");
+  // The filter that the listed entries belong to, and the latest request: earlier ones are ignored.
+  const loadedFilter = useRef<MediaTypeFilter>("ALL");
+  const latestRequest = useRef(0);
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [isPending, startTransition] = useTransition();
   const [showClearModal, setShowClearModal] = useState(false);
@@ -67,15 +70,18 @@ export function HistoryList({ initialItems, initialHasMore, className }: History
   };
 
   const loadHistory = (filter: MediaTypeFilter, offset: number) => {
-    const previousFilter = activeFilter;
+    const request = ++latestRequest.current;
     setActiveFilter(filter);
     startTransition(async () => {
       try {
         const result = await fetchMoreHistoryAction({ typeFilter: filter, limit: 50, offset });
+        if (request !== latestRequest.current) return;
+        loadedFilter.current = filter;
         setItems((prev) => (offset === 0 ? result.items : [...prev, ...result.items]));
         setHasMore(result.hasMore);
       } catch {
-        setActiveFilter(previousFilter);
+        if (request !== latestRequest.current) return;
+        setActiveFilter(loadedFilter.current);
         showToast({ type: "error", message: "Could not load your history. Try again." });
       }
     });

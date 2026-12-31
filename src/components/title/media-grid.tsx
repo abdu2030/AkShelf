@@ -1,6 +1,6 @@
 "use client";
 
-import React, { ViewTransition } from "react";
+import React, { useEffect, useState, ViewTransition } from "react";
 import { posterTransitionName } from "@/lib/motion/poster-handoff";
 import { cn } from "@/lib/utils/cn";
 import { MediaCard, MediaCardProps, MediaCardSkeleton } from "./media-card";
@@ -25,6 +25,8 @@ export interface MediaGridProps extends React.HTMLAttributes<HTMLElement> {
 
 /** Each moving card is a separate browser snapshot, so very long shelves switch instantly. */
 const MAX_ANIMATED_ITEMS = 80;
+/** The staggered entrance in motion.css: its longest delay plus its duration. */
+const ENTRANCE_MS = 495 + 620;
 /** Posters in the widest first row are loaded early: one of them is the largest paint. */
 const FIRST_ROW_ITEMS = 6;
 
@@ -89,6 +91,14 @@ export function MediaGrid({
   animated = false,
   ...props
 }: MediaGridProps) {
+  // Sorting moves cards in the page, which would start their entrance again and hide them.
+  const [hasEntered, setHasEntered] = useState(false);
+  useEffect(() => {
+    if (!animated) return;
+    const timer = setTimeout(() => setHasEntered(true), ENTRANCE_MS);
+    return () => clearTimeout(timer);
+  }, [animated]);
+
   // If in loading state, render the skeleton grid
   if (isLoading) {
     return (
@@ -114,7 +124,12 @@ export function MediaGrid({
   return (
     <Component
       data-testid="media-grid"
-      className={cn("w-full", animated && "stagger", densityClasses[density], className)}
+      className={cn(
+        "w-full",
+        animated && !hasEntered && "stagger",
+        densityClasses[density],
+        className,
+      )}
       {...props}
     >
       {hasChildren

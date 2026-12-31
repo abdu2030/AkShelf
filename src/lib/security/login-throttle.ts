@@ -78,6 +78,12 @@ export class LoginThrottle {
     this.globalFailures.pop();
   }
 
+  /** Takes back the latest attempt, for one that ended before the password was checked. */
+  cancelAttempt(client: string): void {
+    this.failures.get(client)?.pop();
+    this.globalFailures.pop();
+  }
+
   private recent(timestamps: number[]): number[] {
     const cutoff = this.now() - this.windowMs;
     return timestamps.filter((timestamp) => timestamp > cutoff);
@@ -92,8 +98,20 @@ export class LoginThrottle {
 
 export const loginThrottle = new LoginThrottle();
 
-/** Best available client address. The right-most forwarded hop is the one our proxy added. */
+/**
+ * Best available client address.
+ *
+ * Render puts Cloudflare and its own proxies in front of the app, so the right-most forwarded hop
+ * is one that all visitors share: counting by it would let anyone lock the owner out. Cloudflare
+ * names the visitor in CF-Connecting-IP and refuses requests that bring their own. Other hosts
+ * pass that header through unchecked, so there the right-most hop, added by our proxy, is used.
+ */
 export function getClientAddress(headers: Pick<Headers, "get">): string {
+  if (process.env.RENDER === "true") {
+    const visitor = headers.get("cf-connecting-ip")?.trim();
+    if (visitor) return visitor;
+  }
+
   const forwarded = headers
     .get("x-forwarded-for")
     ?.split(",")

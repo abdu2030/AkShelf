@@ -155,9 +155,7 @@ async function main() {
     );
     process.exit(1);
   } else {
-    console.log(
-      "✨ All deployment pre-flight checks passed! Application is ready for Vercel production.",
-    );
+    console.log("✨ All deployment pre-flight checks passed! Application is ready for production.");
   }
 }
 

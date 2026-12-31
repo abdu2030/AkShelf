@@ -70,7 +70,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setPaletteOpen((open) => !open);
+        // Not on top of another dialog: Escape would close both and leave the page unable to scroll.
+        const dialogOpen = document.querySelector('[aria-modal="true"]') !== null;
+        setPaletteOpen((open) => !open && !dialogOpen);
       }
     };
     window.addEventListener("keydown", onKeyDown);
