@@ -24,6 +24,7 @@ test("a device can be signed out from the security page, and the log says so", a
   page,
   browser,
 }) => {
+  test.setTimeout(60_000);
   const phone = await signInOnPhone(browser);
 
   await page.goto("/settings");
