@@ -83,6 +83,18 @@ export function formatDate(date: Date | string | null | undefined): string {
 }
 
 /**
+ * Formats how long ago something was, e.g. '2 hours ago'.
+ */
+export function formatAgo(date: Date): string {
+  const minutes = Math.floor((Date.now() - date.getTime()) / 60_000);
+  const ago = new Intl.RelativeTimeFormat("en");
+  if (minutes < 6) return "just now";
+  if (minutes < 60) return ago.format(-minutes, "minute");
+  if (minutes < 24 * 60) return ago.format(-Math.floor(minutes / 60), "hour");
+  return ago.format(-Math.floor(minutes / (24 * 60)), "day");
+}
+
+/**
  * Converts a Date or date string into YYYY-MM-DD format for HTML date inputs.
  */
 export function toDateInputValue(date: Date | string | null | undefined): string {

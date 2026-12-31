@@ -5,6 +5,7 @@ import { AuthError } from "next-auth";
 import bcrypt from "bcryptjs";
 import { loginSchema, validateCallbackUrl, changePasswordSchema } from "@/lib/validation/auth";
 import { confirmPassword, WRONG_PASSWORD_MESSAGE } from "@/lib/auth/confirm-password";
+import { currentClient } from "@/lib/auth/security-log";
 import { replacePassword } from "@/lib/auth/session-store";
 import { safeLogger } from "@/lib/security/sanitizer";
 import {
@@ -116,7 +117,8 @@ export async function changePasswordAction(
 
   try {
     const { sessionId } = session;
-    const confirmed = await confirmPassword({ userId, sessionId }, currentPassword);
+    const client = await currentClient();
+    const confirmed = await confirmPassword({ userId, sessionId, client }, currentPassword);
     if (confirmed.error !== undefined) return refuse(confirmed.error);
 
     // Fails if another device changed the password in the meantime.
@@ -125,6 +127,7 @@ export async function changePasswordAction(
       storedHash: confirmed.storedHash,
       newHash: await bcrypt.hash(newPassword, 10),
       keepSessionId: sessionId,
+      client,
     });
     if (!isReplaced) return refuse(WRONG_PASSWORD_MESSAGE);
   } catch (error) {

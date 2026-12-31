@@ -1,7 +1,13 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
-import { describeDevice } from "@/lib/auth/device";
+import type { SecondStep } from "@/lib/auth/errors";
+import {
+  forgetOldEvents,
+  recordChange,
+  type ChangeType,
+  type Client,
+} from "@/lib/auth/security-log";
 import { safeLogger } from "@/lib/security/sanitizer";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -34,9 +40,14 @@ const lookups = (shared.sessionLookups ??= new Map<string, Lookup>());
 /** What was checked at sign in. */
 interface CheckedSignIn {
   storedHash: string | null;
-  /** Whether a code was given, not only the password. */
-  hasSecondStep: boolean;
+  secondStep: SecondStep;
 }
+
+const SIGN_IN_TYPES: Record<SecondStep, ChangeType> = {
+  "not-needed": "signed_in",
+  "app-code": "signed_in_with_code",
+  "recovery-code": "signed_in_with_recovery_code",
+};
 
 /**
  * Records a sign-in and returns its id for the session cookie. Returns null if what was checked is
@@ -45,8 +56,8 @@ interface CheckedSignIn {
  */
 export async function startSession(
   userId: string,
-  { storedHash, hasSecondStep }: CheckedSignIn,
-  userAgent: string | null,
+  { storedHash, secondStep }: CheckedSignIn,
+  client: Client,
 ): Promise<string | null> {
   return prisma.$transaction(async (tx) => {
     // The lock makes this wait for changeAndEndOthers(), and the other way round.
@@ -54,7 +65,7 @@ export async function startSession(
       SELECT password_hash AS "passwordHash" FROM users WHERE id = ${userId} FOR SHARE`;
     if (!user || user.passwordHash !== storedHash) return null;
 
-    if (!hasSecondStep) {
+    if (secondStep === "not-needed") {
       // Asked after the lock, so that the answer is from after the wait.
       const twoFactor = await tx.twoFactor.findUnique({
         where: { userId },
@@ -66,11 +77,13 @@ export async function startSession(
     // Their cookies have expired, and an unknown session counts as ended.
     const expired = new Date(Date.now() - SESSION_MAX_AGE_SECONDS * 1000 - DAY_MS);
     await tx.authSession.deleteMany({ where: { userId, lastSeenAt: { lt: expired } } });
+    await forgetOldEvents(tx, userId);
 
     const { id } = await tx.authSession.create({
-      data: { userId, device: describeDevice(userAgent) },
+      data: { userId, device: client.device },
       select: { id: true },
     });
+    await recordChange(tx, userId, SIGN_IN_TYPES[secondStep], client);
     return id;
   });
 }
@@ -121,18 +134,70 @@ export async function checkSession(id: unknown, userId: unknown): Promise<Sessio
 }
 
 /** Makes a session cookie useless, also for someone who copied it. */
-export async function endSession(id: unknown): Promise<void> {
-  if (typeof id !== "string") return;
-  await withDbRetry(
+async function end(
+  where: { id: string; userId?: string },
+  record: (
+    tx: Prisma.TransactionClient,
+    ended: { userId: string; device: string | null },
+  ) => Promise<void>,
+): Promise<boolean> {
+  const isEnded = await withDbRetry(
     () =>
-      prisma.authSession.updateMany({
-        where: { id, revokedAt: null },
-        data: { revokedAt: new Date() },
+      prisma.$transaction(async (tx) => {
+        const [ended] = await tx.authSession.updateManyAndReturn({
+          where: { ...where, revokedAt: null },
+          data: { revokedAt: new Date() },
+          select: { userId: true, device: true },
+        });
+        if (!ended) return false;
+        await record(tx, ended);
+        return true;
       }),
     { label: "auth:end-session" },
   );
   // After the write: a lookup that started before it may still say "active".
-  lookups.delete(id);
+  lookups.delete(where.id);
+  return isEnded;
+}
+
+/** Logs out. */
+export async function endSession(id: unknown, client: Client): Promise<void> {
+  if (typeof id !== "string") return;
+  await end({ id }, (tx, { userId }) => recordChange(tx, userId, "signed_out", client));
+}
+
+/** Signs out another device of the user. Returns false if it was not signed in any more. */
+export async function endDevice(
+  userId: string,
+  id: string,
+  { clientHash }: Client,
+): Promise<boolean> {
+  // The log names the device that was signed out, not the one that did it.
+  return end({ id, userId }, (tx, { device }) =>
+    recordChange(tx, userId, "device_signed_out", { device, clientHash }),
+  );
+}
+
+export async function endOtherDevices(userId: string, keepSessionId: string, client: Client) {
+  await changeAndEndOthers(userId, keepSessionId, async (tx) => {
+    await recordChange(tx, userId, "other_devices_signed_out", client);
+    return true;
+  });
+}
+
+/** Everything that is signed in, most recently used first. */
+export async function listDevices(userId: string) {
+  // Cookies that were not used for longer have expired.
+  const oldest = new Date(Date.now() - SESSION_MAX_AGE_SECONDS * 1000);
+  return withDbRetry(
+    () =>
+      prisma.authSession.findMany({
+        where: { userId, revokedAt: null, lastSeenAt: { gt: oldest } },
+        orderBy: { lastSeenAt: "desc" },
+        select: { id: true, device: true, createdAt: true, lastSeenAt: true },
+      }),
+    { label: "auth:devices" },
+  );
 }
 
 /**
@@ -169,13 +234,16 @@ export async function replacePassword(change: {
   storedHash: string | null;
   newHash: string;
   keepSessionId: string | undefined;
+  client: Client;
 }): Promise<boolean> {
-  const { userId, storedHash, newHash, keepSessionId } = change;
+  const { userId, storedHash, newHash, keepSessionId, client } = change;
   return changeAndEndOthers(userId, keepSessionId, async (tx) => {
     const { count } = await tx.user.updateMany({
       where: { id: userId, passwordHash: storedHash },
       data: { passwordHash: newHash },
     });
-    return count === 1;
+    if (count === 0) return false;
+    await recordChange(tx, userId, "password_changed", client);
+    return true;
   });
 }

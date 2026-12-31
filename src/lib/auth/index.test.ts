@@ -8,6 +8,7 @@ import {
   SECOND_STEP_CODES,
   SessionLookupError,
 } from "@/lib/auth/errors";
+import { recordRefusal } from "@/lib/auth/security-log";
 import { checkSession, endSession, startSession } from "@/lib/auth/session-store";
 import { checkSecondStep } from "@/lib/auth/two-factor";
 import { claimAttempt, clearAttempts, releaseAttempt } from "@/lib/security/login-throttle";
@@ -41,6 +42,13 @@ vi.mock("@/lib/security/login-throttle", async (original) => ({
   clearAttempts: vi.fn(),
   releaseAttempt: vi.fn(),
 }));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "user-agent": "Firefox/146.0" }),
+}));
+vi.mock("@/lib/auth/security-log", async (original) => ({
+  ...(await original<typeof import("@/lib/auth/security-log")>()),
+  recordRefusal: vi.fn(),
+}));
 vi.mock("@/lib/auth/two-factor", () => ({ checkSecondStep: vi.fn() }));
 vi.mock("@/lib/auth/session-store", () => ({
   checkSession: vi.fn(),
@@ -53,6 +61,11 @@ import { auth } from "./index";
 
 const { callbacks, events } = captured.config as Record<string, Record<string, Callback>>;
 
+// The address of the visitor is unknown in these tests.
+const client = { device: "Firefox", clientHash: null };
+/** What was written in the security log. */
+const refusals = () => vi.mocked(recordRefusal).mock.calls.map(([, type]) => type);
+
 const signInAs = (email: string, code?: string) =>
   (captured.authorize as Authorize)(
     { email, password: "a-test-password", code },
@@ -62,7 +75,7 @@ const signInAs = (email: string, code?: string) =>
 describe("owner sign in", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(claimAttempt).mockResolvedValue(true);
+    vi.mocked(claimAttempt).mockResolvedValue({ isLast: false });
     vi.mocked(verifyOwnerCredentials).mockResolvedValue({ storedHash: "hash-1" });
     vi.mocked(checkSecondStep).mockResolvedValue("not-needed");
   });
@@ -76,8 +89,8 @@ describe("owner sign in", () => {
     expect(user).toEqual({ ...owner, sessionId: "session-1" });
     expect(startSession).toHaveBeenCalledWith(
       "owner-1",
-      { storedHash: "hash-1", hasSecondStep: false },
-      "Firefox/146.0",
+      { storedHash: "hash-1", secondStep: "not-needed" },
+      client,
     );
     expect(clearAttempts).toHaveBeenCalledTimes(1);
 
@@ -89,15 +102,15 @@ describe("owner sign in", () => {
 
   it("passes on the code, and that it was right", async () => {
     vi.mocked(prisma.user.upsert).mockResolvedValue({ id: "owner-1" } as never);
-    vi.mocked(checkSecondStep).mockResolvedValue("passed");
+    vi.mocked(checkSecondStep).mockResolvedValue("app-code");
     vi.mocked(startSession).mockResolvedValue("session-1");
 
     expect(await signInAs("owner@akshelf.local", "123456")).toMatchObject({ id: "owner-1" });
-    expect(checkSecondStep).toHaveBeenCalledWith("owner-1", "123456");
+    expect(checkSecondStep).toHaveBeenCalledWith("owner-1", "123456", client);
     expect(startSession).toHaveBeenCalledWith(
       "owner-1",
-      { storedHash: "hash-1", hasSecondStep: true },
-      "Firefox/146.0",
+      { storedHash: "hash-1", secondStep: "app-code" },
+      client,
     );
   });
 
@@ -137,7 +150,7 @@ describe("owner sign in", () => {
   });
 
   it("compares no password after too many attempts", async () => {
-    vi.mocked(claimAttempt).mockResolvedValue(false);
+    vi.mocked(claimAttempt).mockResolvedValue(null);
 
     await expect(signInAs("owner@akshelf.local")).rejects.toMatchObject({
       code: LOGIN_THROTTLED_CODE,
@@ -195,6 +208,32 @@ describe("owner sign in", () => {
     expect(claimAttempt).toHaveBeenCalledTimes(1);
     expect(releaseAttempt).not.toHaveBeenCalled();
     expect(clearAttempts).not.toHaveBeenCalled();
+    expect(recordRefusal).toHaveBeenCalledWith(
+      { email: "owner@akshelf.local" },
+      "wrong_password",
+      client,
+    );
+    expect(refusals()).toEqual(["wrong_password"]);
+  });
+
+  it("writes in the log that the last wrong attempt blocks the visitor", async () => {
+    vi.mocked(claimAttempt).mockResolvedValue({ isLast: true });
+    vi.mocked(verifyOwnerCredentials).mockResolvedValueOnce(null);
+    expect(await signInAs("owner@akshelf.local")).toBeNull();
+    expect(refusals()).toEqual(["wrong_password", "sign_in_blocked"]);
+
+    // Recovery codes count towards the same limit, but the others do not.
+    vi.mocked(prisma.user.upsert).mockResolvedValue({ id: "owner-1" } as never);
+    for (const [problem, blocks] of [
+      ["wrongRecoveryCode", 1],
+      ["wrongCode", 0],
+      ["missing", 0],
+    ] as const) {
+      vi.mocked(recordRefusal).mockClear();
+      vi.mocked(checkSecondStep).mockResolvedValue(problem);
+      await expect(signInAs("owner@akshelf.local", "x")).rejects.toThrow();
+      expect(refusals()).toHaveLength(blocks);
+    }
   });
 });
 
@@ -230,6 +269,6 @@ describe("a session on every request", () => {
 
   it("ends in the database when the owner signs out", async () => {
     await events.signOut({ token });
-    expect(endSession).toHaveBeenCalledWith("session-1");
+    expect(endSession).toHaveBeenCalledWith("session-1", client);
   });
 });

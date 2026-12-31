@@ -1,7 +1,8 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { AppShell } from "@/components/layout/app-shell";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { logoutAction } from "@/actions/auth";
 import { APP_VERSION } from "@/lib/version";
 import { AppearanceSettings } from "@/components/settings/appearance-settings";
@@ -9,7 +10,7 @@ import { ChangePasswordForm } from "@/components/settings/change-password-form";
 import { RestoreBackup } from "@/components/settings/restore-backup";
 import { TwoFactorSection } from "@/components/settings/two-factor-section";
 import { Skeleton } from "@/components/ui/skeleton";
-import { User, Database, Info } from "lucide-react";
+import { User, Database, Info, MonitorSmartphone } from "lucide-react";
 
 // What it shows about the account depends on who is signed in.
 export const dynamic = "force-dynamic";
@@ -46,6 +47,24 @@ export default function SettingsPage() {
           <Suspense fallback={<Skeleton className="h-32" />}>
             <TwoFactorSection />
           </Suspense>
+
+          <div className="space-y-4 border-t border-divider pt-4">
+            <div className="flex items-center gap-2 text-ink">
+              <MonitorSmartphone className="h-4 w-4 text-accent" aria-hidden="true" />
+              <h3 className="text-sm font-semibold">Devices and activity</h3>
+            </div>
+            <p className="max-w-xl text-xs leading-relaxed text-ink-muted">
+              See where you are signed in, sign out a device, and check what happened to your
+              account.
+            </p>
+            <Link
+              href="/settings/security"
+              transitionTypes={["nav-forward"]}
+              className={buttonVariants({ variant: "secondary" })}
+            >
+              Open security
+            </Link>
+          </div>
         </section>
 
         {/* Panel 2: Appearance */}

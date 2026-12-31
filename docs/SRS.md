@@ -216,7 +216,7 @@ Supabase serves every table in the `public` schema over its Data API. Prisma cre
 | SEC-08 | Sign-in throttling is shared by all server instances, and covers the current password in Settings.    | Done               |
 | SEC-09 | Changing the password signs out every other device.                                                   | Done               |
 | SEC-10 | Optional two-factor sign-in with an authenticator app, plus ten single-use recovery codes.            | Done               |
-| SEC-11 | Settings lists active sessions, with sign-out for each, and a log of security events.                 | Week 2             |
+| SEC-11 | Settings lists active sessions, with sign-out for each, and a log of security events.                 | Done               |
 | SEC-12 | Scripts run only with a per-request nonce, which removes `unsafe-inline`.                             | Done               |
 | SEC-13 | Tracking actions reject requests without a session, and the app never shows demo data as the owner's. | Done               |
 | SEC-14 | No known high or critical advisory in installed packages. CI fails when one appears.                  | Done               |

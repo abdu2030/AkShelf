@@ -31,3 +31,10 @@ export const SECOND_STEP_CODES = {
 } as const;
 
 export type SecondStepProblem = keyof typeof SECOND_STEP_CODES;
+
+/** What was checked at sign in besides the password. */
+export type SecondStep = "not-needed" | "app-code" | "recovery-code";
+
+export const isSecondStepProblem = (
+  result: SecondStep | SecondStepProblem,
+): result is SecondStepProblem => result in SECOND_STEP_CODES;
