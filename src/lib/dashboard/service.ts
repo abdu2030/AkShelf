@@ -242,7 +242,13 @@ export async function getContinueWatching(params: {
       const title = ut.title;
       const watchedMap: Record<string, boolean> = {};
 
-      if (title.seasons && title.seasons.length > 0) {
+      // Marking an episode while the catalogue is unreachable, or restoring a backup from before
+      // version 1.2, saves episodes without their total. Those episodes are not the whole season.
+      const isTotalKnown = title.seasons?.every(
+        (season) => season.episodeCount > 0 || season.episodes.length === 0,
+      );
+
+      if (isTotalKnown && title.seasons.length > 0) {
         const progressSeasons: ProgressSeasonItem[] = title.seasons.map((season) => ({
           seasonNumber: season.seasonNumber,
           name: season.name,
@@ -280,7 +286,7 @@ export async function getContinueWatching(params: {
         };
       }
 
-      // Fallback if seasons are not ingested yet
+      // Opening the title loads its seasons from the catalogue
       return {
         id: title.id,
         externalSource: title.externalSource,
