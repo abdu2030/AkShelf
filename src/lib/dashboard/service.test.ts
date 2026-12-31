@@ -203,6 +203,33 @@ describe("Dashboard Service (Day 36, Day 37 & Day 38)", () => {
       expect(items[0].isCompleted).toBe(false);
     });
 
+    it("does not call a show finished when its number of episodes is unknown", async () => {
+      const season = (seasonNumber: number, episodeCount: number, episodes: object[]) => ({
+        id: `s-${seasonNumber}`,
+        seasonNumber,
+        episodeCount,
+        episodes,
+      });
+      const show = (seasons: object[]) => ({
+        updatedAt: new Date("2026-10-14T10:00:00Z"),
+        title: { id: "title-1", title: "Severance", type: "TV", seasons },
+      });
+      const watched = [{ id: "ep-1", episodeNumber: 1 }];
+      vi.mocked(prisma.userTitle.findMany).mockResolvedValueOnce([
+        show([season(1, 0, watched)]),
+        // An announced season without episodes says nothing about the first one
+        show([season(1, 9, watched), season(2, 0, [])]),
+      ] as unknown as never);
+      vi.mocked(prisma.userEpisode.findMany).mockResolvedValueOnce([
+        { episodeId: "ep-1" },
+      ] as unknown as never);
+
+      const [unknown, known] = await getContinueWatching({ userId: "user-1" });
+
+      expect(unknown).toMatchObject({ isCompleted: false, totalEpisodes: 0 });
+      expect(known).toMatchObject({ isCompleted: false, totalEpisodes: 9, watchedEpisodes: 1 });
+    });
+
     it("returns empty array when authenticated user has no in-progress series", async () => {
       vi.mocked(prisma.userTitle.findMany).mockResolvedValueOnce([] as unknown as never);
 

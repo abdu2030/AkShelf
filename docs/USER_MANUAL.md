@@ -131,4 +131,5 @@ Navigate to **Settings** (`/settings`):
 - **Reduce Transparency**: Replaces translucent frosted glass with solid surfaces for maximum contrast.
 - **Reduce Motion**: Disables smooth animations and backdrop shimmers.
 - **Export JSON**: One-click download of a full structured backup (`akshelf-backup-YYYY-MM-DD.json`).
+- **Restore from backup**: Choose a file from **Export JSON**. You see what it holds and confirm before anything changes. Titles in the file go back to how they were, and nothing you added since is deleted.
 - **Export CSV**: One-click download of your library formatted for Excel or Google Sheets (`akshelf-library-YYYY-MM-DD.csv`).

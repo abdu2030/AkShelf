@@ -1,0 +1,273 @@
+import { prisma } from "@/lib/db";
+import type { ExportDataJson, ExportTitleItem, RestorePreview, RestoreSummary } from "./types";
+
+// Written in batches: one query per record would take minutes for a large library, and hosts cut
+// off requests long before that.
+const RESTORE_TRANSACTION = { maxWait: 10_000, timeout: 120_000 };
+/** Rows per query. PostgreSQL accepts 65,535 values in one, and the widest row has 12. */
+const BATCH_SIZE = 1000;
+
+type TitleRef = { externalSource: string; externalId: string };
+type Dated = string | null | undefined;
+
+const titleKey = (ref: TitleRef) => JSON.stringify([ref.externalSource, ref.externalId]);
+const toDate = (value: Dated) => (value ? new Date(value) : null);
+
+function batches<T>(rows: T[]): T[][] {
+  const result: T[][] = [];
+  for (let start = 0; start < rows.length; start += BATCH_SIZE) {
+    result.push(rows.slice(start, start + BATCH_SIZE));
+  }
+  return result;
+}
+
+/** Runs one query per batch, in order: a transaction has a single connection. */
+async function inBatches<T, R>(rows: T[], query: (batch: T[]) => Promise<R[]>): Promise<R[]> {
+  const found: R[] = [];
+  for (const batch of batches(rows)) found.push(...(await query(batch)));
+  return found;
+}
+
+/** Keeps the last of several rows with the same key, as saving them one by one would. */
+function uniqueBy<T>(rows: T[], key: (row: T) => string): T[] {
+  return [...new Map(rows.map((row) => [key(row), row])).values()];
+}
+
+/** What a backup holds, and how many of its titles are on the shelf already. */
+export async function previewBackup(userId: string, data: ExportDataJson): Promise<RestorePreview> {
+  const shelf = await prisma.userTitle.findMany({
+    where: { userId },
+    select: { title: { select: { externalSource: true, externalId: true } } },
+  });
+  const onShelf = new Set(shelf.map(({ title }) => titleKey(title)));
+  const titles = uniqueBy(data.titles, titleKey);
+
+  return {
+    exportedAt: data.exportedAt,
+    titles: titles.length,
+    episodes: data.episodes.length,
+    history: data.history.length,
+    titlesOnShelf: titles.filter((title) => onShelf.has(titleKey(title))).length,
+  };
+}
+
+/**
+ * Brings the shelf back to what the backup holds. Titles in the backup get the status, rating and
+ * dates they had. Everything else stays: nothing is deleted. Restoring the same backup again
+ * changes nothing. Either all of it is saved or, when this throws, none of it.
+ */
+export async function restoreBackup(userId: string, data: ExportDataJson): Promise<RestoreSummary> {
+  return prisma.$transaction(async (tx) => {
+    // Someone who loses the connection and tries again must not add the same history twice.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`akshelf-restore:${userId}`}))`;
+
+    // 1. Titles. Known ones keep their details, which are newer than those in the backup.
+    const described: Omit<ExportTitleItem, "status">[] = [...data.titles, ...data.otherTitles];
+    for (const batch of batches(described)) {
+      await tx.title.createMany({
+        data: batch.map((title) => ({
+          externalSource: title.externalSource,
+          externalId: title.externalId,
+          title: title.title,
+          type: title.type,
+          year: title.year ?? null,
+          overview: title.overview ?? null,
+          posterUrl: title.posterUrl ?? null,
+          backdropUrl: title.backdropUrl ?? null,
+          genres: title.genres,
+        })),
+        skipDuplicates: true,
+      });
+    }
+    const mentioned = [...described, ...data.episodes, ...data.history];
+    const titleIds = new Map(
+      (
+        await inBatches([...new Set(mentioned.map((ref) => ref.externalId))], (externalIds) =>
+          tx.title.findMany({
+            where: { externalId: { in: externalIds } },
+            select: { id: true, externalSource: true, externalId: true },
+          }),
+        )
+      ).map((title) => [titleKey(title), title.id]),
+    );
+
+    // 2. Shelf entries
+    const shelf = new Map(
+      (await tx.userTitle.findMany({ where: { userId } })).map((entry) => [entry.titleId, entry]),
+    );
+    const changedEntries = uniqueBy(data.titles, titleKey).flatMap((title) => {
+      const titleId = titleIds.get(titleKey(title))!;
+      const current = shelf.get(titleId);
+      const entry = {
+        userId,
+        titleId,
+        status: title.status,
+        rating: title.rating ?? null,
+        startedAt: toDate(title.startedAt),
+        watchedAt: toDate(title.watchedAt),
+        createdAt: toDate(title.createdAt) ?? current?.createdAt ?? new Date(),
+        updatedAt: toDate(title.updatedAt) ?? current?.updatedAt ?? new Date(),
+      };
+      const isSame =
+        current !== undefined &&
+        current.status === entry.status &&
+        current.rating === entry.rating &&
+        current.startedAt?.getTime() === entry.startedAt?.getTime() &&
+        current.watchedAt?.getTime() === entry.watchedAt?.getTime() &&
+        current.createdAt.getTime() === entry.createdAt.getTime() &&
+        current.updatedAt.getTime() === entry.updatedAt.getTime();
+      return isSame ? [] : [entry];
+    });
+    // Replaced rather than updated, because updates would need a query each.
+    for (const batch of batches(changedEntries)) {
+      await tx.userTitle.deleteMany({
+        where: { userId, titleId: { in: batch.map((entry) => entry.titleId) } },
+      });
+      await tx.userTitle.createMany({ data: batch });
+    }
+
+    // 3. Seasons and episodes that the progress and the history refer to
+    const seasonKey = (titleId: string, seasonNumber: number) => `${titleId}:${seasonNumber}`;
+    const episodeKey = (seasonId: string, episodeNumber: number) => `${seasonId}:${episodeNumber}`;
+    const watched = data.episodes.flatMap((episode) => {
+      const titleId = titleIds.get(titleKey(episode));
+      return titleId ? [{ ...episode, titleId }] : [];
+    });
+    const events = data.history.flatMap((event) => {
+      const titleId = titleIds.get(titleKey(event));
+      return titleId ? [{ ...event, titleId }] : [];
+    });
+    const eventEpisodes = events.flatMap(({ titleId, seasonNumber, episodeNumber }) =>
+      seasonNumber != null && episodeNumber != null
+        ? [{ titleId, seasonNumber, episodeNumber, episodeName: null }]
+        : [],
+    );
+    const neededEpisodes = [...eventEpisodes, ...watched];
+
+    // Later rows win, so the season details from the backup come after the bare numbers.
+    const seasonRows = uniqueBy(
+      [
+        ...neededEpisodes.map(({ titleId, seasonNumber }) => ({
+          titleId,
+          seasonNumber,
+          name: null,
+          episodeCount: 0,
+        })),
+        ...described.flatMap((title) =>
+          title.seasons.map((season) => ({
+            titleId: titleIds.get(titleKey(title))!,
+            seasonNumber: season.seasonNumber,
+            name: season.name ?? null,
+            episodeCount: season.episodeCount,
+          })),
+        ),
+      ],
+      (season) => seasonKey(season.titleId, season.seasonNumber),
+    );
+    for (const batch of batches(seasonRows)) {
+      await tx.season.createMany({ data: batch, skipDuplicates: true });
+    }
+    const seasonIds = new Map(
+      (
+        await inBatches([...new Set(seasonRows.map((season) => season.titleId))], (ids) =>
+          tx.season.findMany({
+            where: { titleId: { in: ids } },
+            select: { id: true, titleId: true, seasonNumber: true },
+          }),
+        )
+      ).map((season) => [seasonKey(season.titleId, season.seasonNumber), season.id]),
+    );
+
+    const seasonIdOf = (episode: { titleId: string; seasonNumber: number }) =>
+      seasonIds.get(seasonKey(episode.titleId, episode.seasonNumber))!;
+    const episodeRows = uniqueBy(
+      neededEpisodes.map((episode) => ({
+        seasonId: seasonIdOf(episode),
+        episodeNumber: episode.episodeNumber,
+        name: episode.episodeName ?? null,
+      })),
+      (episode) => episodeKey(episode.seasonId, episode.episodeNumber),
+    );
+    for (const batch of batches(episodeRows)) {
+      await tx.episode.createMany({ data: batch, skipDuplicates: true });
+    }
+    const episodeIds = new Map(
+      (
+        await inBatches([...new Set(episodeRows.map((episode) => episode.seasonId))], (ids) =>
+          tx.episode.findMany({
+            where: { seasonId: { in: ids } },
+            select: { id: true, seasonId: true, episodeNumber: true },
+          }),
+        )
+      ).map((episode) => [episodeKey(episode.seasonId, episode.episodeNumber), episode.id]),
+    );
+
+    // 4. Watched episodes
+    const progress = new Map(
+      (
+        await tx.userEpisode.findMany({
+          where: { userId },
+          select: { episodeId: true, watchedAt: true },
+        })
+      ).map((entry) => [entry.episodeId, entry.watchedAt.getTime()]),
+    );
+    const changedProgress = uniqueBy(
+      watched.map((episode) => ({
+        userId,
+        episodeId: episodeIds.get(episodeKey(seasonIdOf(episode), episode.episodeNumber))!,
+        watchedAt: new Date(episode.watchedAt),
+      })),
+      (entry) => entry.episodeId,
+    ).filter((entry) => progress.get(entry.episodeId) !== entry.watchedAt.getTime());
+    for (const batch of batches(changedProgress)) {
+      await tx.userEpisode.deleteMany({
+        where: { userId, episodeId: { in: batch.map((entry) => entry.episodeId) } },
+      });
+      await tx.userEpisode.createMany({ data: batch });
+    }
+
+    // 5. History. The backup may hold equal entries, so count them instead of only comparing.
+    const eventKey = (event: {
+      titleId: string;
+      episodeId: string | null;
+      action: string;
+      occurredAt: Date;
+    }) =>
+      JSON.stringify([event.titleId, event.episodeId, event.action, event.occurredAt.getTime()]);
+    const recorded = new Map<string, number>();
+    for (const event of await tx.watchHistory.findMany({
+      where: { userId },
+      select: { titleId: true, episodeId: true, action: true, occurredAt: true },
+    })) {
+      const key = eventKey(event);
+      recorded.set(key, (recorded.get(key) ?? 0) + 1);
+    }
+    const newEvents = events
+      .map(({ titleId, seasonNumber, episodeNumber, action, occurredAt }) => ({
+        userId,
+        titleId,
+        episodeId:
+          seasonNumber != null && episodeNumber != null
+            ? episodeIds.get(episodeKey(seasonIdOf({ titleId, seasonNumber }), episodeNumber))!
+            : null,
+        action,
+        occurredAt: new Date(occurredAt),
+      }))
+      .filter((event) => {
+        const key = eventKey(event);
+        const left = recorded.get(key) ?? 0;
+        if (left > 0) recorded.set(key, left - 1);
+        return left === 0;
+      });
+    for (const batch of batches(newEvents)) {
+      await tx.watchHistory.createMany({ data: batch });
+    }
+
+    return {
+      titles: changedEntries.length,
+      episodes: changedProgress.length,
+      history: newEvents.length,
+      skipped: data.episodes.length - watched.length + (data.history.length - events.length),
+    };
+  }, RESTORE_TRANSACTION);
+}
