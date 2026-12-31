@@ -57,7 +57,7 @@ npm run typecheck && npm run lint && npm run format:check && npm test && npm run
 | 4 ✅ | Two-factor setup: QR code, confirmation code, encrypted secret. `SEC-10` `SEC-15`                                                   | A code from an authenticator app is accepted once and refused when replayed |
 | 5 ✅ | Two-factor step at sign-in, and ten single-use recovery codes. `SEC-10`                                                             | Sign-in works with a code, and with a recovery code exactly once            |
 | 6 ✅ | Security page in Settings: sessions, sign out one or all, event log. `SEC-11`                                                       | Every security action appears in the log                                    |
-|  7   | Try to break in: replay codes, reuse cookies, guess in parallel. Release                                                            | Each attempt has a test. `1.2.0` is live                                    |
+| 7 ✅ | Try to break in: replay codes, reuse cookies, guess in parallel. Release                                                            | Each attempt has a test. `1.2.0` is live                                    |
 
 ## Week 3: Notes, tags and rewatches
 

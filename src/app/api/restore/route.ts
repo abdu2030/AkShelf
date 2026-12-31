@@ -4,28 +4,13 @@ import { SHELF_UNAVAILABLE_MESSAGE } from "@/lib/auth/errors";
 import { readBackupFile } from "@/lib/export/backup-file";
 import { BACKUP_TOO_LARGE, MAX_BACKUP_BYTES } from "@/lib/export/limits";
 import { previewBackup, restoreBackup } from "@/lib/export/restore-service";
+import { readLimited } from "@/lib/security/read-limited";
 import { safeLogger } from "@/lib/security/sanitizer";
 
 export const dynamic = "force-dynamic";
 
 const refuse = (status: number, error: string) =>
   NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
-
-/** Reads the body as text, or returns null as soon as it is larger than a backup may be. */
-async function readLimited(request: Request): Promise<string | null> {
-  if (Number(request.headers.get("content-length")) > MAX_BACKUP_BYTES) return null;
-  if (!request.body) return "";
-
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  // Counted while reading, because a client can leave out the length or lie about it.
-  for await (const chunk of request.body as unknown as AsyncIterable<Uint8Array>) {
-    size += chunk.byteLength;
-    if (size > MAX_BACKUP_BYTES) return null;
-    chunks.push(chunk);
-  }
-  return new TextDecoder().decode(Buffer.concat(chunks));
-}
 
 /**
  * Restores a JSON backup. With `?preview` it only reports what the file holds.
@@ -50,10 +35,10 @@ export async function POST(request: Request) {
     return refuse(415, "Send the backup as JSON.");
   }
 
-  const text = await readLimited(request);
-  if (text === null) return refuse(413, BACKUP_TOO_LARGE);
+  const body = await readLimited(request, MAX_BACKUP_BYTES);
+  if (!body) return refuse(413, BACKUP_TOO_LARGE);
 
-  const backup = readBackupFile(text);
+  const backup = readBackupFile(new TextDecoder().decode(body));
   if (!backup.ok) return refuse(400, backup.error);
 
   const isPreview = new URL(request.url).searchParams.has("preview");

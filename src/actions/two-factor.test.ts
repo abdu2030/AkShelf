@@ -10,6 +10,7 @@ import {
 import { auth } from "@/lib/auth";
 import { confirmPassword } from "@/lib/auth/confirm-password";
 import { currentClient } from "@/lib/auth/security-log";
+import { moveSessionCookie } from "@/lib/auth/session-cookie";
 import { SHELF_UNAVAILABLE_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/auth/errors";
 import {
   acceptCode,
@@ -26,6 +27,7 @@ vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ auth: vi.fn() }));
 vi.mock("@/lib/auth/confirm-password", () => ({ confirmPassword: vi.fn() }));
 vi.mock("@/lib/auth/security-log", () => ({ currentClient: vi.fn() }));
+vi.mock("@/lib/auth/session-cookie", () => ({ moveSessionCookie: vi.fn() }));
 vi.mock("@/lib/auth/two-factor", () => ({
   acceptCode: vi.fn(),
   removeApp: vi.fn(),
@@ -66,7 +68,7 @@ describe("two-factor actions", () => {
     vi.mocked(startSetup).mockResolvedValue(setup);
     vi.mocked(acceptCode).mockResolvedValue(true);
     vi.mocked(replaceRecoveryCodes).mockResolvedValue(["A", "B"]);
-    vi.mocked(turnOn).mockResolvedValue(true);
+    vi.mocked(turnOn).mockResolvedValue("session-2");
   });
 
   it("shows the secret after the right password only", async () => {
@@ -115,9 +117,11 @@ describe("two-factor actions", () => {
   it("turns it on and keeps this session", async () => {
     expect(await turnOnTwoFactorAction()).toEqual({ isDone: true });
     expect(turnOn).toHaveBeenCalledWith("u1", "session-1", client);
+    expect(moveSessionCookie).toHaveBeenCalledWith("session-2");
 
-    vi.mocked(turnOn).mockResolvedValue(false);
+    vi.mocked(turnOn).mockResolvedValue(null);
     expect((await turnOnTwoFactorAction()).error).toContain("Reload this page");
+    expect(moveSessionCookie).toHaveBeenCalledTimes(1);
   });
 
   it("makes new recovery codes after the right password only", async () => {

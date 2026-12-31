@@ -48,6 +48,9 @@ export function validatePasswordStrength(password: string): { valid: boolean; er
   if (password.length < 8) {
     return { valid: false, error: "Password must be at least 8 characters long." };
   }
+  if (bcrypt.truncates(password)) {
+    return { valid: false, error: "Password must be at most 72 characters long." };
+  }
   return { valid: true };
 }
 

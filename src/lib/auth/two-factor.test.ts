@@ -31,7 +31,9 @@ vi.mock("@/lib/security/login-throttle", async (original) => ({
 vi.mock("@/lib/auth/session-store", async () => {
   const { prisma } = await import("@/lib/db");
   return {
-    changeAndEndOthers: vi.fn((_user, _keep, change: (tx: unknown) => unknown) => change(prisma)),
+    changeAndEndOthers: vi.fn(async (_user, _id, change: (tx: unknown) => unknown) =>
+      (await change(prisma)) ? "new-id" : null,
+    ),
   };
 });
 
@@ -207,11 +209,11 @@ describe("authenticator app", () => {
       await startSetup("u1", "owner@example.com");
       expect(await replaceRecoveryCodes("u1", { isOn: false }, client)).toBeNull();
       await acceptCode("u1", codeOf("u1"));
-      expect(await turnOn("u1", "session-1", client)).toBe(false);
+      expect(await turnOn("u1", "session-1", client)).toBeNull();
       expect(await checkSecondStep("u1", undefined, client)).toBe("not-needed");
 
       expect(await replaceRecoveryCodes("u1", { isOn: false }, client)).toHaveLength(10);
-      expect(await turnOn("u1", "session-1", client)).toBe(true);
+      expect(await turnOn("u1", "session-1", client)).not.toBeNull();
       expect(await getTwoFactorState("u1")).toEqual({ status: "on", recoveryCodesLeft: 10 });
       expect(await checkSecondStep("u1", undefined, client)).toBe("missing");
       expect(await checkSecondStep("u1", " - ", client)).toBe("missing");

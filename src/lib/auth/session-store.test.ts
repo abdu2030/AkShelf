@@ -37,7 +37,13 @@ const client = { device: "Firefox on Windows", clientHash: "here" };
 /** What was written in the security log. */
 const logged = () => vi.mocked(prisma.securityEvent.create).mock.calls.map(([{ data }]) => data);
 const row = (changes = {}) =>
-  ({ userId: "owner", revokedAt: null, lastSeenAt: new Date(), ...changes }) as never;
+  ({
+    userId: "owner",
+    revokedAt: null,
+    createdAt: new Date(),
+    lastSeenAt: new Date(),
+    ...changes,
+  }) as never;
 
 // Answers are remembered per id, so every test uses its own.
 let nextId = 0;
@@ -129,6 +135,8 @@ describe("checkSession", () => {
     ["unknown", null],
     ["revoked", row({ revokedAt: new Date() })],
     ["someone else's", row({ userId: "another-user" })],
+    // In use all the time, perhaps by someone who copied the cookie.
+    ["older than 90 days", row({ createdAt: new Date("2026-10-07T09:59:00Z") })],
   ])("ends a session that is %s", async (_, stored) => {
     db.findUnique.mockResolvedValue(stored);
     expect(await checkSession(id, "owner")).toBe("ended");
@@ -212,6 +220,7 @@ describe("devices", () => {
       where: {
         userId: "owner",
         revokedAt: null,
+        createdAt: { gt: new Date("2026-10-07T10:00:00Z") },
         lastSeenAt: { gt: new Date("2026-12-06T10:00:00Z") },
       },
     });
@@ -245,7 +254,8 @@ describe("devices", () => {
   });
 
   it("signs out all others with one entry", async () => {
-    await endOtherDevices("owner", "this-one", client);
+    const newId = await endOtherDevices("owner", "this-one", client);
+    expect(newId).toMatch(/^[0-9a-f-]{36}$/);
     expect(db.updateMany).toHaveBeenCalledWith({
       where: { userId: "owner", revokedAt: null, id: { not: "this-one" } },
       data: { revokedAt: new Date() },
@@ -262,7 +272,7 @@ describe("replacePassword", () => {
     db.findUnique.mockResolvedValue(row());
     expect(await checkSession(id, "owner")).toBe("active");
 
-    expect(await replacePassword({ ...change, keepSessionId: "this-one" })).toBe(true);
+    const newId = await replacePassword({ ...change, sessionId: "this-one" });
     expect(prisma.user.updateMany).toHaveBeenCalledWith({
       where: { id: "owner", passwordHash: "hash-1" },
       data: { passwordHash: "hash-2" },
@@ -273,6 +283,13 @@ describe("replacePassword", () => {
     });
     expect(logged()).toEqual([{ userId: "owner", type: "password_changed", ...client }]);
 
+    // The old id, which a copy of this browser's cookie holds, belongs to no session any more.
+    expect(db.updateMany).toHaveBeenLastCalledWith({
+      where: { id: "this-one", userId: "owner", revokedAt: null },
+      data: { id: newId },
+    });
+    expect(newId).toMatch(/^[0-9a-f-]{36}$/);
+
     // Although the last answer was remembered.
     db.findUnique.mockResolvedValue(row({ revokedAt: new Date() }));
     expect(await checkSession(id, "owner")).toBe("ended");
@@ -281,7 +298,7 @@ describe("replacePassword", () => {
   it("changes nothing when the password was replaced in the meantime", async () => {
     vi.mocked(prisma.user.updateMany).mockResolvedValue({ count: 0 });
 
-    expect(await replacePassword({ ...change, keepSessionId: "this-one" })).toBe(false);
+    expect(await replacePassword({ ...change, sessionId: "this-one" })).toBeNull();
     expect(db.updateMany).not.toHaveBeenCalled();
     expect(logged()).toEqual([]);
   });
@@ -290,7 +307,7 @@ describe("replacePassword", () => {
 describe("changeAndEndOthers", () => {
   it("makes sign-ins wait before it changes anything", async () => {
     const change = vi.fn().mockResolvedValue(true);
-    expect(await changeAndEndOthers("owner", "this-one", change)).toBe(true);
+    expect(await changeAndEndOthers("owner", "this-one", change)).not.toBeNull();
 
     const [lock] = vi.mocked(prisma.$queryRaw).mock.calls[0] as unknown as [string[]];
     expect(lock.join("?")).toContain("FOR UPDATE");

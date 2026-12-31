@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { auth } from "@/lib/auth";
 import { SHELF_UNAVAILABLE_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/auth/errors";
 import { currentClient } from "@/lib/auth/security-log";
+import { moveSessionCookie } from "@/lib/auth/session-cookie";
 import { endDevice, endOtherDevices } from "@/lib/auth/session-store";
 import { safeLogger } from "@/lib/security/sanitizer";
 
@@ -38,7 +39,8 @@ export async function signOutDeviceAction(deviceId: string): Promise<DeviceAnswe
 
 export async function signOutOtherDevicesAction(): Promise<DeviceAnswer> {
   return asOwner(async (userId, sessionId) => {
-    await endOtherDevices(userId, sessionId, await currentClient());
+    const newSessionId = await endOtherDevices(userId, sessionId, await currentClient());
+    if (newSessionId) await moveSessionCookie(newSessionId);
     return {};
   });
 }

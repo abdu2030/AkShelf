@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { confirmPassword } from "@/lib/auth/confirm-password";
 import { SHELF_UNAVAILABLE_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/auth/errors";
 import { currentClient, type Client } from "@/lib/auth/security-log";
+import { moveSessionCookie } from "@/lib/auth/session-cookie";
 import {
   acceptCode,
   removeApp,
@@ -41,7 +42,7 @@ const textOf = (formData: FormData, name: string) => {
 
 type Owner = {
   userId: string;
-  sessionId: string | undefined;
+  sessionId: string;
   email: string;
   client: Client;
 };
@@ -52,7 +53,7 @@ async function asOwner(
 ): Promise<TwoFactorAnswer> {
   try {
     const session = await auth();
-    if (!session?.user?.id) return { error: SIGNED_OUT_MESSAGE };
+    if (!session?.user?.id || !session.sessionId) return { error: SIGNED_OUT_MESSAGE };
     const { id: userId, email } = session.user;
     return await change({
       userId,
@@ -94,7 +95,7 @@ export async function connectTwoFactorAction(
     const code = textOf(formData, "code").replace(/\s/g, "");
     if (!/^\d{6}$/.test(code)) return { error: "Type the 6 digits that your app shows." };
 
-    const counters = codeGuessCounters(owner.sessionId ?? owner.userId);
+    const counters = codeGuessCounters(owner.sessionId);
     if (!(await claimAttempt(counters))) {
       return { error: "Too many wrong codes. Wait 15 minutes and try again." };
     }
@@ -118,9 +119,10 @@ export async function connectTwoFactorAction(
 
 export async function turnOnTwoFactorAction(): Promise<TwoFactorAnswer> {
   return asOwner(async (owner) => {
-    const isOn = await turnOn(owner.userId, owner.sessionId, owner.client);
+    const newSessionId = await turnOn(owner.userId, owner.sessionId, owner.client);
+    if (newSessionId) await moveSessionCookie(newSessionId);
     refresh();
-    return isOn ? { isDone: true } : { error: CHANGED_ELSEWHERE };
+    return newSessionId ? { isDone: true } : { error: CHANGED_ELSEWHERE };
   });
 }
 

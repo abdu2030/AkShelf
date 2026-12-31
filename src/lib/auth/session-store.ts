@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
@@ -14,6 +15,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** A cookie that is not used for this long expires. */
 export const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
+
+/**
+ * After this long the owner has to sign in again, however often the cookie is used. Otherwise
+ * someone who copied it could stay for years.
+ */
+const SESSION_LIMIT_MS = 90 * DAY_MS;
 
 /** How exact "last seen" is. Writing it on every request would double the work of each click. */
 const LAST_SEEN_STEP_MS = 5 * 60 * 1000;
@@ -94,11 +101,12 @@ async function findOwner(id: string): Promise<string | null> {
     () =>
       prisma.authSession.findUnique({
         where: { id },
-        select: { userId: true, revokedAt: true, lastSeenAt: true },
+        select: { userId: true, revokedAt: true, createdAt: true, lastSeenAt: true },
       }),
     { label: "auth:session" },
   );
   if (!session || session.revokedAt) return null;
+  if (Date.now() - session.createdAt.getTime() > SESSION_LIMIT_MS) return null;
 
   if (Date.now() - session.lastSeenAt.getTime() > LAST_SEEN_STEP_MS) {
     await prisma.authSession
@@ -178,8 +186,9 @@ export async function endDevice(
   );
 }
 
-export async function endOtherDevices(userId: string, keepSessionId: string, client: Client) {
-  await changeAndEndOthers(userId, keepSessionId, async (tx) => {
+/** Returns the new id of the given session: see changeAndEndOthers(). */
+export async function endOtherDevices(userId: string, sessionId: string, client: Client) {
+  return changeAndEndOthers(userId, sessionId, async (tx) => {
     await recordChange(tx, userId, "other_devices_signed_out", client);
     return true;
   });
@@ -189,10 +198,16 @@ export async function endOtherDevices(userId: string, keepSessionId: string, cli
 export async function listDevices(userId: string) {
   // Cookies that were not used for longer have expired.
   const oldest = new Date(Date.now() - SESSION_MAX_AGE_SECONDS * 1000);
+  const oldestSignIn = new Date(Date.now() - SESSION_LIMIT_MS);
   return withDbRetry(
     () =>
       prisma.authSession.findMany({
-        where: { userId, revokedAt: null, lastSeenAt: { gt: oldest } },
+        where: {
+          userId,
+          revokedAt: null,
+          createdAt: { gt: oldestSignIn },
+          lastSeenAt: { gt: oldest },
+        },
         orderBy: { lastSeenAt: "desc" },
         select: { id: true, device: true, createdAt: true, lastSeenAt: true },
       }),
@@ -202,42 +217,51 @@ export async function listDevices(userId: string) {
 
 /**
  * Makes a change to how the user signs in, and ends every session except the given one: both or
- * neither. Returns false, and ends nothing, if the change says that it no longer applies.
+ * neither. Returns null, and ends nothing, if the change says that it no longer applies.
+ *
+ * The given session gets a new id, which is returned and belongs in the cookie of this browser
+ * (moveSessionCookie). With the old one, a copy of the cookie would stay signed in as well.
  */
 export async function changeAndEndOthers(
   userId: string,
-  keepSessionId: string | undefined,
+  sessionId: string,
   change: (tx: Prisma.TransactionClient) => Promise<boolean>,
-): Promise<boolean> {
+): Promise<string | null> {
+  const newId = randomUUID();
   const isChanged = await prisma.$transaction(async (tx) => {
     // Makes sign-ins wait: see startSession().
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
     if (!(await change(tx))) return false;
 
     await tx.authSession.updateMany({
-      where: { userId, revokedAt: null, id: { not: keepSessionId } },
+      where: { userId, revokedAt: null, id: { not: sessionId } },
       data: { revokedAt: new Date() },
+    });
+    await tx.authSession.updateMany({
+      where: { id: sessionId, userId, revokedAt: null },
+      data: { id: newId },
     });
     return true;
   });
+  if (!isChanged) return null;
   // After the write, as in endSession().
-  if (isChanged) lookups.clear();
-  return isChanged;
+  lookups.clear();
+  return newId;
 }
 
 /**
- * Saves a new password and signs out every other device. Returns false if the password is no
- * longer the one that was checked.
+ * Saves a new password and signs out every other device. Returns the new id of this session, or
+ * null if the password is no longer the one that was checked.
  */
 export async function replacePassword(change: {
   userId: string;
   storedHash: string | null;
   newHash: string;
-  keepSessionId: string | undefined;
+  sessionId: string;
   client: Client;
-}): Promise<boolean> {
-  const { userId, storedHash, newHash, keepSessionId, client } = change;
-  return changeAndEndOthers(userId, keepSessionId, async (tx) => {
+}): Promise<string | null> {
+  const { userId, storedHash, newHash, sessionId, client } = change;
+  return changeAndEndOthers(userId, sessionId, async (tx) => {
     const { count } = await tx.user.updateMany({
       where: { id: userId, passwordHash: storedHash },
       data: { passwordHash: newHash },

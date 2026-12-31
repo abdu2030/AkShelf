@@ -1,6 +1,6 @@
 import { expect, test, type Browser } from "playwright/test";
 import { codeAt } from "../src/lib/auth/totp";
-import { OWNER_EMAIL, OWNER_PASSWORD } from "./helpers";
+import { AUTH_FILE, OWNER_EMAIL, OWNER_PASSWORD } from "./helpers";
 
 /** The bytes of a secret as an authenticator app reads it. */
 function fromBase32(text: string): Buffer {
@@ -62,6 +62,8 @@ test("two-factor sign-in, from setting it up to turning it off", async ({ page, 
   await turnOn.click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("10 recovery codes are left.")).toBeVisible();
+  // Turning it on replaced the cookie, which the tests after this one need.
+  await page.context().storageState({ path: AUTH_FILE });
 
   const withApp = await typePassword(browser);
   const codeField = withApp.getByLabel("Code from your authenticator app");
@@ -79,6 +81,12 @@ test("two-factor sign-in, from setting it up to turning it off", async ({ page, 
   await withoutPhone.getByLabel("Recovery code").fill(recoveryCode);
   await withoutPhone.keyboard.press("Enter");
   await expect(withoutPhone).not.toHaveURL(/login/);
+
+  const again = await typePassword(browser);
+  await again.getByRole("button", { name: "Use a recovery code" }).click();
+  await again.getByLabel("Recovery code").fill(recoveryCode);
+  await again.keyboard.press("Enter");
+  await expect(again.getByText("That recovery code did not work.")).toBeVisible();
 
   await page.reload();
   await expect(page.getByText("9 recovery codes are left.")).toBeVisible();

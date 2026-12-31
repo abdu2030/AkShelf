@@ -1,6 +1,5 @@
 import { test as setup, expect } from "playwright/test";
-
-const authFile = "playwright/.auth/user.json";
+import { AUTH_FILE } from "./helpers";
 
 setup("authenticate as owner", async ({ page }) => {
   await page.goto("/login");
@@ -14,5 +13,5 @@ setup("authenticate as owner", async ({ page }) => {
   await page.waitForURL((url) => !url.pathname.includes("/login"), { timeout: 30000 });
   await expect(page).not.toHaveURL(/\/login/);
 
-  await page.context().storageState({ path: authFile });
+  await page.context().storageState({ path: AUTH_FILE });
 });

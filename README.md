@@ -4,7 +4,7 @@
 > A private, distraction-free tracker for Movies, TV Shows, and Anime built to answer one question with zero friction: _"Did I watch this?"_
 
 [![CI](https://github.com/abdu2030/AkShelf/actions/workflows/ci.yml/badge.svg)](https://github.com/abdu2030/AkShelf/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/Version-v1.1.0-emerald.svg)](https://github.com/abdu2030/AkShelf/releases)
+[![Version](https://img.shields.io/badge/Version-v1.2.0-emerald.svg)](https://github.com/abdu2030/AkShelf/releases)
 [![Next.js](https://img.shields.io/badge/Next.js-16.4-black.svg?logo=next.js)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue.svg?logo=typescript)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-3.4-38B2AC.svg?logo=tailwind-css)](https://tailwindcss.com/)
@@ -69,6 +69,12 @@ Unified Search ───► Instant Status Badge ───► Track / Episode Ch
 - **Continue Watching Shelf**: Quick-resume cards for in-progress series with episode progress bars.
 - **Recently Watched**: Chronological feed of your latest completed films and series.
 - **Viewing Analytics**: Breakdown by media type, average personal rating, and total episodes watched.
+
+### 🔐 Account Protection
+
+- Optional **two-factor sign-in** with an authenticator app and ten recovery codes.
+- A **Security page** that lists every signed-in device, with sign-out for each, and an activity log.
+- Every known way to break in has a test, listed in the [Architecture guide](docs/ARCHITECTURE.md#break-in-attempts).
 
 ### 📜 Chronological Watch History
 

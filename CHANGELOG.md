@@ -7,12 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-31
+
+This release protects your account: two-factor sign-in, a page that shows every signed-in device, and limits that hold against break-in attempts.
+
 **Before you update:** apply the new database migration `20261231150000_sign_in_security` (`npm run db:deploy`, or paste it into the Supabase SQL Editor, see `docs/DEPLOYMENT_GUIDE.md`). Without it nobody can sign in, and pages say that the shelf cannot be reached. Everyone has to sign in once more after the update.
 
 ### Security
 
 - Every sign-in is recorded and checked on each request, so it can be ended. Logging out now also ends copies of the session cookie, which used to work for up to 30 days. Only a short name such as "Chrome on Windows" is stored with it.
-- Changing the password signs out every other device at once. Before, a device that was signed in stayed so for up to 30 days, also with the old password.
+- Changing the password signs out every other device at once. Before, a device that was signed in stayed so for up to 30 days, also with the old password. A copy of the cookie from the browser that makes the change stops working too.
+- A single large request to the sign-in address could use up the server's memory and stop the app, without a password. Requests are now cut off at 16 KB there, and at 1 MB on pages.
+- Everyone has to sign in again after 90 days, also on a device in daily use. Otherwise a copied cookie could be kept alive for years.
+- Strangers who use up the shared limit of 100 wrong passwords no longer lock you out on a network from which you have signed in before.
+- A new password can have at most 72 characters. The rest was ignored without a word.
+- Search answers, which say what is on your shelf, are no longer kept by the browser.
 - The limit of 5 wrong passwords in 15 minutes is kept in the database. It used to start over whenever the server restarted, and each server counted for itself. Addresses are stored only as a keyed hash.
 - Settings accepts at most 5 wrong guesses of the current password in 15 minutes. Before, someone at a device that was signed in could guess without a limit.
 - New tables for sessions, shared sign-in throttling, the security log and two-factor sign-in. They are closed to the Supabase Data API like the others.
@@ -21,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Security page** (Settings, then Open security): see every device that is signed in and when it was last used, and sign out one or all others at once.
 - An activity log on that page: every sign-in, every change to your password or two-factor sign-in, and every refused attempt, with the time and the kind of device. A right password without a code stands out, because someone may know your password.
-- **Two-factor sign-in** (optional): after the password, signing in needs a code from an authenticator app. Set it up in Settings with a QR code. Each code works once, and turning it on signs out every other device. The app's secret is stored encrypted with the new `ENCRYPTION_KEY`.
+- **Two-factor sign-in** (optional): after the password, signing in needs a code from an authenticator app. Set it up in Settings with a QR code. Each code works once, guessing stops after 20 wrong ones a day, and turning it on signs out every other device. The app's secret is stored encrypted with the new `ENCRYPTION_KEY`.
 - Ten recovery codes for a lost phone. Each signs you in once, and Settings shows how many are left. They have to be saved before two-factor sign-in can be turned on.
 - **Restore from backup** in Settings: choose a JSON backup, see its date and what it holds, then confirm. Nothing is deleted, and files from earlier versions still work.
 - JSON backups also hold the number of episodes per season, and the titles that are only in your history. Without them, a restored show looked finished and that history was lost.

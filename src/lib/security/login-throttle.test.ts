@@ -5,6 +5,7 @@ import {
   getClientAddress,
   passwordGuessCounters,
   releaseAttempt,
+  signInCodeCounters,
   signInCounters,
 } from "./login-throttle";
 
@@ -14,6 +15,7 @@ type Row = { clientHash: string; failedCount: number; windowStartedAt: Date };
 const table = vi.hoisted(() => ({ rows: new Map<string, Row>(), isDown: false }));
 vi.mock("@/lib/db", () => {
   type Args = { where: Record<string, never>; create: Row; update: Record<string, never> };
+  type Expired = { windowStartedAt: { lte: Date }; NOT?: { clientHash: { startsWith: string } } };
   const query = (run: (args: Args) => unknown) => async (args: unknown) => {
     if (table.isDown) throw new Error("Query failed");
     return run(args as Args);
@@ -22,19 +24,20 @@ vi.mock("@/lib/db", () => {
   return {
     prisma: {
       loginAttempt: {
-        findMany: query(({ where: { clientHash, windowStartedAt } }) =>
-          [...rows.values()].filter(
-            (row) =>
-              (clientHash as { in: string[] }).in.includes(row.clientHash) &&
-              row.windowStartedAt > (windowStartedAt as { gt: Date }).gt,
+        findMany: query(({ where: { clientHash } }) =>
+          [...rows.values()].filter((row) =>
+            (clientHash as { in: string[] }).in.includes(row.clientHash),
           ),
         ),
-        deleteMany: query(({ where: { clientHash, windowStartedAt } }) => {
+        deleteMany: query(({ where: { clientHash, OR = [] } }) => {
           if (clientHash) rows.delete(clientHash);
           for (const [key, row] of rows) {
-            if (windowStartedAt && row.windowStartedAt <= (windowStartedAt as { lte: Date }).lte) {
-              rows.delete(key);
-            }
+            const isExpired = (OR as Expired[]).some(
+              ({ windowStartedAt, NOT }) =>
+                row.windowStartedAt <= windowStartedAt.lte &&
+                !(NOT && key.startsWith(NOT.clientHash.startsWith)),
+            );
+            if (isExpired) rows.delete(key);
           }
         }),
         upsert: query(({ create, update }) => {
@@ -126,6 +129,41 @@ describe("limit on wrong passwords", () => {
     expect(table.rows.size).toBe(2);
   });
 
+  it("lets the owner in at home while strangers use up everyone's attempts", async () => {
+    for (let i = 0; i < 100; i++) await fail(signInCounters(`client-${i}`), 1);
+    expect(await claimAttempt(visitor)).toBeNull();
+
+    const home = signInCounters("203.0.113.9", { isKnown: true });
+    await fail(home, 5);
+    // Someone else in that network cannot guess more often than anywhere else.
+    expect(await claimAttempt(home)).toBeNull();
+  });
+
+  it("accepts 20 wrong codes a day, however they are spread", async () => {
+    const codes = signInCodeCounters("owner");
+    let compared = 0;
+    for (let i = 0; i < 24 * 12; i++) {
+      if (await claimAttempt(codes)) compared++;
+      vi.advanceTimersByTime(5 * MINUTE);
+      // Others who sign in clean up what has expired, but not this.
+      await clearAttempts(signInCounters("198.51.100.4"));
+      await claimAttempt(signInCounters("198.51.100.4"));
+    }
+    expect(compared).toBe(20);
+    expect(await claimAttempt(codes)).not.toBeNull();
+  });
+
+  it("does not give someone who guesses codes new attempts when the owner signs in", async () => {
+    const codes = signInCodeCounters("owner");
+    let compared = 0;
+    for (let i = 0; i < 40; i++) {
+      if (await claimAttempt(codes)) compared++;
+      // The owner types the right code.
+      if (await claimAttempt(codes)) await clearAttempts(codes);
+    }
+    expect(compared).toBe(20);
+  });
+
   it("does not add up single failures over days", async () => {
     for (let i = 0; i < 150; i++) {
       await fail(signInCounters(`bot-${i}`), 1);
@@ -210,6 +248,24 @@ describe("getClientAddress", () => {
   it("uses the hop added by the closest proxy, not a client-supplied one", () => {
     const headers = new Headers({ "x-forwarded-for": "6.6.6.6, 203.0.113.9" });
     expect(getClientAddress(headers)).toBe("203.0.113.9");
+  });
+
+  it("counts all addresses of one IPv6 connection as one visitor", () => {
+    const from = (address: string) => getClientAddress(new Headers({ "x-forwarded-for": address }));
+    const network = from("2001:db8:12:34::1");
+    expect(network).toBe("2001:db8:12:34::/64");
+    for (const same of [
+      "2001:0DB8:0012:0034:ffff:ffff:ffff:ffff",
+      "2001:db8:12:34:0:5efe:203.0.113.9",
+      "2001:db8:12:34::1%eth0",
+    ]) {
+      expect(from(same)).toBe(network);
+    }
+    for (const other of ["2001:db8:12:35::1", "2001:db8:12::34", "2001:db8::", "::1"]) {
+      expect(from(other)).not.toBe(network);
+    }
+    // An IPv4 address in the new way of writing. These share their first half.
+    expect(from("::ffff:203.0.113.9")).toBe("203.0.113.9");
   });
 
   it("falls back to x-real-ip and then to a shared bucket", () => {

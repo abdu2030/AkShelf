@@ -152,7 +152,7 @@ Before opening your AkShelf instance to daily use, verify the deployment:
    ```json
    {
      "status": "ok",
-     "version": "1.1.0",
+     "version": "1.2.0",
      "services": {
        "database": {
          "status": "connected"

@@ -95,7 +95,7 @@ const DESCRIPTIONS: Record<ChangeType | RefusalType, Description> = {
   },
   codes_blocked: {
     icon: Ban,
-    title: "Codes from the app blocked for 15 minutes",
+    title: "Codes from the app blocked for a while",
     detail: "There were too many wrong ones. Recovery codes still worked.",
     isWarning: true,
   },

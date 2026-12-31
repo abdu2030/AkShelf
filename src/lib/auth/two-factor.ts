@@ -139,14 +139,15 @@ export async function replaceRecoveryCodes(
 
 /**
  * From now on, signing in needs a code. Signs out every other device, because whoever is there got
- * in with the password alone. Returns false if there is no connected app with recovery codes.
+ * in with the password alone. Returns the new id of this session, or null if there is no connected
+ * app with recovery codes.
  */
 export async function turnOn(
   userId: string,
-  keepSessionId: string | undefined,
+  sessionId: string,
   client: Client,
-): Promise<boolean> {
-  return changeAndEndOthers(userId, keepSessionId, async (tx) => {
+): Promise<string | null> {
+  return changeAndEndOthers(userId, sessionId, async (tx) => {
     const { count } = await tx.twoFactor.updateMany({
       where: {
         userId,

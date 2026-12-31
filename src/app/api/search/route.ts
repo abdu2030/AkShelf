@@ -31,18 +31,22 @@ export interface SearchResultItem {
 
 const MAX_QUERY_LENGTH = 200;
 
+/** The answers say what is on the shelf, so no browser or cache may keep them. */
+const answer = (body: object, status = 200) =>
+  NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
+
 export async function GET(request: NextRequest) {
   let session;
   try {
     session = await auth();
   } catch {
-    return NextResponse.json({ error: "Search is unavailable" }, { status: 503 });
+    return answer({ error: "Search is unavailable" }, 503);
   }
   const userId = session?.user?.id;
 
   // Only signed-in pages call this route. Left open, it is a free proxy to our TMDB quota.
   if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return answer({ error: "Unauthorized" }, 401);
   }
 
   const { searchParams } = new URL(request.url);
@@ -52,7 +56,7 @@ export async function GET(request: NextRequest) {
     rawType === "MOVIE" || rawType === "TV" || rawType === "ANIME" ? rawType : "ALL";
 
   if (q.length < 2) {
-    return NextResponse.json({ onShelf: [], results: [] });
+    return answer({ onShelf: [], results: [] });
   }
 
   const queryLower = q.toLowerCase();
@@ -164,7 +168,7 @@ export async function GET(request: NextRequest) {
     } catch (dbError) {
       // Without the shelf, titles already tracked would be offered as new ones.
       console.error("[API Search Route] Database query failed:", dbError);
-      return NextResponse.json({ error: "Search is unavailable" }, { status: 503 });
+      return answer({ error: "Search is unavailable" }, 503);
     }
   }
 
@@ -218,7 +222,7 @@ export async function GET(request: NextRequest) {
     console.error("[API Search Route] Provider search failed:", error);
   }
 
-  return NextResponse.json({
+  return answer({
     onShelf: shelfMatches,
     results: externalResults,
   });

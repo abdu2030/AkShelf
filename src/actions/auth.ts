@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import { loginSchema, validateCallbackUrl, changePasswordSchema } from "@/lib/validation/auth";
 import { confirmPassword, WRONG_PASSWORD_MESSAGE } from "@/lib/auth/confirm-password";
 import { currentClient } from "@/lib/auth/security-log";
+import { moveSessionCookie } from "@/lib/auth/session-cookie";
 import { replacePassword } from "@/lib/auth/session-store";
 import { safeLogger } from "@/lib/security/sanitizer";
 import {
@@ -38,7 +39,7 @@ const REFUSALS: Record<string, LoginState> = {
   },
   [SECOND_STEP_CODES.throttled]: {
     needsCode: true,
-    error: "Too many wrong codes. Wait 15 minutes, or use a recovery code.",
+    error: "Too many wrong codes. Use a recovery code, or try again later.",
   },
   [SECOND_STEP_CODES.unreadable]: {
     needsCode: true,
@@ -103,7 +104,8 @@ export async function changePasswordAction(
 
   const session = await auth();
   const userId = session?.user?.id;
-  if (!userId) return refuse("You must be signed in to change your password.");
+  const sessionId = session?.sessionId;
+  if (!userId || !sessionId) return refuse("You must be signed in to change your password.");
 
   const parsed = changePasswordSchema.safeParse({
     currentPassword: formData.get("currentPassword"),
@@ -115,25 +117,26 @@ export async function changePasswordAction(
   }
   const { currentPassword, newPassword } = parsed.data;
 
+  let newSessionId: string | null;
   try {
-    const { sessionId } = session;
     const client = await currentClient();
     const confirmed = await confirmPassword({ userId, sessionId, client }, currentPassword);
     if (confirmed.error !== undefined) return refuse(confirmed.error);
 
     // Fails if another device changed the password in the meantime.
-    const isReplaced = await replacePassword({
+    newSessionId = await replacePassword({
       userId,
       storedHash: confirmed.storedHash,
       newHash: await bcrypt.hash(newPassword, 10),
-      keepSessionId: sessionId,
+      sessionId,
       client,
     });
-    if (!isReplaced) return refuse(WRONG_PASSWORD_MESSAGE);
+    if (!newSessionId) return refuse(WRONG_PASSWORD_MESSAGE);
   } catch (error) {
     safeLogger.error("[Auth] The password could not be changed:", error);
     return refuse(`Your password was not changed. ${SHELF_UNAVAILABLE_MESSAGE}`);
   }
+  await moveSessionCookie(newSessionId);
 
   return {
     success: true,

@@ -25,6 +25,9 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     optimizePackageImports: ["lucide-react"],
+    // Kept in memory for every request, also from strangers. Actions accept 1 MB, so more is of no
+    // use. A backup is larger, but goes to /api, which the proxy does not cover.
+    proxyClientMaxBodySize: "1mb",
   },
   headers: async () => {
     return [

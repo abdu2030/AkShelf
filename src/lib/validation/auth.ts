@@ -46,7 +46,13 @@ export function validateCallbackUrl(url: string | null | undefined): string {
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, "Current password is required."),
-    newPassword: z.string().min(8, "New password must be at least 8 characters long."),
+    newPassword: z
+      .string()
+      .min(8, "New password must be at least 8 characters long.")
+      // bcrypt ignores the rest, so a longer password would be weaker than it looks.
+      .refine((value) => new TextEncoder().encode(value).length <= 72, {
+        message: "New password must be at most 72 characters long. Emoji and accents count more.",
+      }),
     confirmPassword: z.string().min(1, "Please confirm your new password."),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {
