@@ -12,7 +12,20 @@ AkShelf operates in single-owner private mode. Only you have access to your shel
 1. Open your AkShelf URL (e.g. `https://your-domain.vercel.app` or `http://localhost:3000`).
 2. If not authenticated, you will be directed to the **Sign In** screen.
 3. Enter your owner email and password, then click **Sign in**.
-4. You will arrive at your personal **Dashboard** (`/`).
+4. If two-factor sign-in is on, type the code from your authenticator app, or a recovery code.
+5. You will arrive at your personal **Dashboard** (`/`).
+
+A device stays signed in for up to 90 days, or until it was not used for 30 days.
+
+### Keeping your account safe
+
+In **Settings** you can:
+
+- **Turn on two-factor sign-in**: scan a QR code with an authenticator app, and save the ten recovery codes somewhere outside your phone.
+- **Open security**: see every device that is signed in, sign out one or all others, and read what happened to your account.
+- **Change your password**: this signs out every other device.
+
+If the activity log says "Right password, but no code" and it was not you, someone knows your password. Change it.
 
 ---
 
