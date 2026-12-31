@@ -9,7 +9,8 @@ vi.mock("@/components/layout/theme", () => ({
   useTheme: () => ({ theme: "dark", resolvedTheme: "dark", setTheme: vi.fn() }),
 }));
 
-const item = (id: string) => ({ id, title: id }) as SearchResultItem;
+const item = (title: string) => ({ id: title, title }) as SearchResultItem;
+const names = (items: SearchResultItem[]) => items.map((title) => title.title);
 
 describe("CommandPalette", () => {
   it("opens with every page and action listed and the first one selected", () => {
@@ -42,12 +43,22 @@ describe("CommandPalette", () => {
   });
 
   it("puts titles from the shelf before other results and keeps the list short", () => {
-    const merged = mergeTitleResults(
-      [item("mine")],
-      ["a", "b", "c", "d", "e", "f"].map((id) => item(id)),
-    );
+    const others = ["Dune 1", "Dune 2", "Dune 3", "Dune 4", "Dune 5", "Dune 6"].map(item);
 
-    expect(merged.map((title) => title.id)).toEqual(["mine", "a", "b", "c", "d", "e"]);
-    expect(mergeTitleResults(undefined, undefined)).toEqual([]);
+    expect(names(mergeTitleResults([item("Children of Dune")], others, "dune"))).toEqual([
+      "Children of Dune",
+      ...names(others).slice(0, 5),
+    ]);
+    expect(mergeTitleResults([], [], "dune")).toEqual([]);
+  });
+
+  it("never lets shelf titles that only mention the query push out the one that was typed", () => {
+    const mentions = ["Alien", "Heat", "Seven", "Fargo", "Ran", "Tron"].map(item);
+
+    expect(
+      names(mergeTitleResults([...mentions, item("Dark Matter"), item("Dark")], [], "dark")),
+    ).toEqual(["Dark", "Dark Matter", "Alien", "Heat", "Seven", "Fargo"]);
+    // Not on the shelf, so the answer to "Did I watch this?" is no, and it must be visible.
+    expect(names(mergeTitleResults(mentions, [item("Dark")], "dark"))[0]).toBe("Dark");
   });
 });

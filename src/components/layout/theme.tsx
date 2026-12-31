@@ -79,14 +79,19 @@ function subscribe(callback: () => void) {
     };
   }
 
-  window.addEventListener("storage", callback);
+  // The system theme or the choice in another tab changed: the page colours have to follow.
+  const onExternalChange = () => {
+    document.documentElement.setAttribute("data-theme", getResolvedThemeSnapshot());
+    callback();
+  };
+  window.addEventListener("storage", onExternalChange);
   const mql = window.matchMedia("(prefers-color-scheme: light)");
-  mql.addEventListener("change", callback);
+  mql.addEventListener("change", onExternalChange);
 
   return () => {
     listeners.delete(callback);
-    window.removeEventListener("storage", callback);
-    mql.removeEventListener("change", callback);
+    window.removeEventListener("storage", onExternalChange);
+    mql.removeEventListener("change", onExternalChange);
   };
 }
 
