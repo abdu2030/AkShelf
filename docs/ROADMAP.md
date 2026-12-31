@@ -64,7 +64,7 @@ npm run typecheck && npm run lint && npm run format:check && npm test && npm run
 | Day  | Do                                                                                                | Done when                                                      |
 | :--: | :------------------------------------------------------------------------------------------------ | :------------------------------------------------------------- |
 | 1 ✅ | Add `watches`, `tags`, `title_tags` and the note column. Copy existing watch dates into `watches` | Every watched title has exactly one first watch                |
-|  2   | Note editor on the title page with autosave and a clear saved state. `NOT-1`                      | A note survives a reload, and a script in a note shows as text |
+| 2 ✅ | Note editor on the title page with autosave and a clear saved state. `NOT-1`                      | A note survives a reload, and a script in a note shows as text |
 |  3   | Tags: add, colour and remove, with suggestions while typing. `NOT-2`                              | Tags work by keyboard alone                                    |
 |  4   | Filter the library by tag, also in the link. `NOT-2`                                              | A tag link opens the filtered library                          |
 |  5   | Log a rewatch with date and rating, and show a small viewing timeline on the title page. `NOT-3`  | The first watch date never changes                             |

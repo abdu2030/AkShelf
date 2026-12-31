@@ -11,10 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The database is ready for notes, tags and rewatches: a note for every title, tags, and a list of every time you watched something. It starts with the watch dates you have already. Nothing looks different yet.
+- **Your note**: a private note of up to 5,000 characters on the page of every title on your shelf. It saves itself while you type, also when you close the tab, and says so. If the server cannot be reached it keeps trying, and if the note was changed on another device it shows both texts and asks.
+- The database is ready for tags and rewatches as well: a list of every time you watched something, which starts with the watch dates you have already. Nothing looks different there yet.
 
 ### Changed
 
+- Removing a title from your shelf asks first if you wrote a note about it, because the note is deleted too.
 - Restoring a backup changes the titles on your shelf in place. It used to delete each one and add it again, which would have taken its note, tags and rewatches along.
 
 ## [1.2.0] - 2026-12-31

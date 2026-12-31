@@ -15,6 +15,7 @@ import { SeasonEpisodesSection } from "@/components/title/season-episodes-sectio
 import { StatusSelector } from "@/components/title/status-selector";
 import { RatingControl } from "@/components/title/rating-control";
 import { DateTracker } from "@/components/title/date-tracker";
+import { NoteEditor } from "@/components/title/note-editor";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
@@ -67,6 +68,9 @@ interface ResolvedTitleData {
   userRating?: number | null;
   startedAt?: string | null;
   watchedAt?: string | null;
+  userNote: string | null;
+  /** When the shelf was read, to tell whether this page is older than the last save of the note. */
+  readAt: number;
   seasons?: Array<{
     seasonNumber: number;
     name: string;
@@ -92,6 +96,7 @@ async function resolveTitleDetails(
   hintSeason?: number,
 ): Promise<ResolvedTitleData | null> {
   const decodedId = decodeURIComponent(id).trim();
+  const readAt = Date.now();
 
   // Helper to extract composite source, type, and external ID
   // e.g. "tmdb-tv:5920", "tmdb:tv:5920", "tmdb-movie:5920", "tmdb:5920", "anilist:16498"
@@ -178,6 +183,7 @@ async function resolveTitleDetails(
   const userRating = userTitle?.rating ?? null;
   const startedAt = userTitle?.startedAt ? userTitle.startedAt.toISOString() : null;
   const watchedAt = userTitle?.watchedAt ? userTitle.watchedAt.toISOString() : null;
+  const userNote = userTitle?.note ?? null;
 
   if (source && externalId) {
     try {
@@ -246,6 +252,8 @@ async function resolveTitleDetails(
           userRating,
           startedAt,
           watchedAt,
+          userNote,
+          readAt,
           seasons: await (async () => {
             let seasons = mediaResult.seasons;
             if (
@@ -327,6 +335,8 @@ async function resolveTitleDetails(
       userRating,
       startedAt,
       watchedAt,
+      userNote,
+      readAt,
       seasons: dbTitle.seasons.map((s) => ({
         seasonNumber: s.seasonNumber,
         name: s.name ?? `Season ${s.seasonNumber}`,
@@ -570,6 +580,19 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
               status={titleData.userStatus}
             />
           </div>
+
+          {titleData.userStatus && (
+            <div className="border-t border-divider pt-3">
+              <NoteEditor
+                key={`${titleData.externalSource}:${titleData.externalId}`}
+                source={titleData.externalSource}
+                id={titleData.externalId}
+                titleName={titleData.title}
+                note={titleData.userNote}
+                readAt={titleData.readAt}
+              />
+            </div>
+          )}
         </section>
 
         {/* 5. Watch Tracking Section: Seasons & Episodes (for TV/Series) or Dedicated Movie Watch Section (for Movies/Anime Movies) */}

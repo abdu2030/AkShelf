@@ -150,7 +150,7 @@ _Go from "nothing to watch" to pressing play in under 20 seconds._
 | NOT-3 |   Must   | Log a rewatch with its own date and optional rating. The first watch date is never overwritten. |
 | NOT-4 |  Should  | Quick find also searches notes and tags.                                                        |
 
-**Done when** a note containing HTML or a script is shown as plain text.
+**Done when** a note containing HTML or a script is shown as plain text, and no text is lost without a word: not when the page is closed, the server fails, the session ends, two tabs write at once, or the title is removed.
 
 ### 4.6 Import
 

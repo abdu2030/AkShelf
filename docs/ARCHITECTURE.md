@@ -83,6 +83,7 @@ AkShelf/
         ├── export/             # JSON backup generator, RFC 4180 CSV serializer, restore engine
         ├── history/            # Watch history feed generator and action sentence formatting
         ├── metadata/           # Provider normalization, TMDB/AniList translators, memory cache
+        ├── notes/              # Autosave of notes in the browser, and saving them in the database
         ├── progress/           # Series episode math and next-up continuation algorithms
         ├── security/           # Sanitization routines and credential redaction
         ├── tmdb/               # TMDB REST client with token bucket rate-limiting
@@ -141,6 +142,14 @@ Every mutation in AkShelf executes through type-safe Next.js Server Actions:
 [Success Confirmation] ──> Show 6-second floating Toast with Undo rollback
 ```
 
+### Notes
+
+A note saves itself while it is written, so it does not use an action: an action renders the page again after every pause in typing, and is cancelled when the page closes. `src/lib/notes/note-saver.ts` sends the text to `PUT /api/notes` one second after the last key, and at once when the field or the page is left (`keepalive`). It lives outside React, so it also continues when another page is opened. A text that has not arrived is tried again, and is kept in `sessionStorage` for the next page of the tab.
+
+Each request names the texts it may replace. If the note says something else, another tab or device changed it, and the owner chooses. Requests are also kept in an order in which an old one that arrives late cannot replace a newer one. `note-saver.test.ts` plays hundreds of random rounds of typing, slow answers and lost connections, in which "Saved" must always be true.
+
+Saving a note does not touch `user_titles.updated_at`, because the library sorts by it. Removing a title that has a note is refused until the request says that the note goes too (`discardNote`).
+
 ### Artwork
 
 Pictures do not pass through the server. `src/lib/images/loader.ts` points every `next/image` straight to TMDB or AniList, in the size that fits. The image optimizer of Next.js downloaded and converted each picture first, which took a small server several seconds per poster and started over after every deployment.
@@ -160,7 +169,7 @@ Pictures do not pass through the server. `src/lib/images/loader.ts` points every
 9. **No Invented Data**: The app never fills a gap with sample titles or a made-up account. If the database cannot be reached, sign-in is refused and pages that need the shelf show `src/app/error.tsx`, never an empty shelf.
 10. **Two-Factor Sign-in**: Optional. Settings connects an authenticator app and shows ten recovery codes, which have to be saved before it can be turned on (`src/lib/auth/two-factor.ts`). The secret is encrypted with AES-256-GCM under `ENCRYPTION_KEY`, which is only in the environment. Every code and every recovery code is accepted once, on all server instances together. Wrong codes are limited per owner, whatever the address: 5 in 15 minutes and 20 a day. Recovery codes have 75 random bits and are not part of that limit, so someone who knows the password cannot lock the owner out. Turning it on ends every other session, in one transaction that sign-ins wait for, so nobody stays in with the password alone. Connecting and removing an app and making new recovery codes need the current password again.
 11. **Security Log**: `/settings/security` lists the devices that are signed in and what happened to the account (`src/lib/auth/security-log.ts`). A change is written in the same transaction as the change itself (`recordChange`), so neither exists without the other. A refused attempt is written on its own (`recordRefusal`) and never changes the answer to the visitor. Anyone can cause refusals, so only the newest 100 of each type are kept, and a right password without a code counts once in 15 minutes per device. Everything else is kept for a year. A new kind of change needs a type there and a text in `activity-log.tsx`, which the compiler checks.
-12. **Limited Request Bodies**: `/api/auth` accepts 16 KB, pages and actions 1 MB, and a restore 20 MB from the signed-in owner only. A larger body is refused while it arrives, because Auth.js and Next.js otherwise keep all of it in memory.
+12. **Limited Request Bodies**: `/api/auth` accepts 16 KB, pages and actions 1 MB, and from the signed-in owner only a note 256 KB and a restore 20 MB. A larger body is refused while it arrives, because Auth.js and Next.js otherwise keep all of it in memory.
 
 ### Break-in attempts
 
@@ -182,6 +191,7 @@ Every attempt below has a test that fails if it works again. Those in `e2e/` nee
 | Call an action or the API without a session                      | Each one checks it again                 | `security-permissions.test.ts`, `devices.test.ts`, the route tests |
 | Send a huge request to fill the memory                           | Limited bodies                           | `e2e/break-in.spec.ts`, the `route.test.ts` of `/api/auth`         |
 | Lead the owner to another site after signing in                  | Only addresses of this app are accepted  | `e2e/security.spec.ts`                                             |
-| Restore a backup from another site                               | Only JSON, which other sites cannot send | the `route.test.ts` of `/api/restore`                              |
+| Restore a backup or change a note from another site              | Only JSON, which other sites cannot send | the `route.test.ts` of `/api/restore` and `/api/notes`             |
+| Hide a script in a note                                          | A note is only ever shown as text        | `e2e/notes.spec.ts`, `note-editor.test.tsx`                        |
 
 Known limits: strangers with 20 networks can block sign-in from networks that the owner has not used yet, for 15 minutes at a time. Someone who knows the password can block codes from the app for a day, but not recovery codes. The remedy for that is a new password.

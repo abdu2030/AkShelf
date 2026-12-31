@@ -3,6 +3,16 @@
 import React, { useState, useRef, useEffect } from "react";
 import { ChevronDown, BookmarkPlus, Check, Trash2, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { StatusBadge, WatchStatusType, statusConfig } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { updateTitleStatusAction } from "@/actions/tracking";
@@ -46,6 +56,7 @@ export function StatusSelector({
   const [prevPropStatus, setPrevPropStatus] = useState(currentStatus);
   const [status, setStatus] = useState<WatchStatusType | null | undefined>(currentStatus);
   const [isPending, setIsPending] = useState(false);
+  const [isConfirming, setIsConfirming] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const { showToast } = useToast();
 
@@ -80,12 +91,19 @@ export function StatusSelector({
     };
   }, [isOpen]);
 
-  const handleSelect = async (newStatus: WatchStatusType | null) => {
-    const previousStatus = status;
-    // Optimistic update
-    setStatus(newStatus);
+  const handleSelect = async (newStatus: WatchStatusType | null, discardNote = false) => {
+    const previousStatus = status ?? null;
+    const show = (value: WatchStatusType | null) => {
+      setStatus(value);
+      onStatusChange?.(value);
+    };
+    const isSaved = Boolean(titleExternalSource && titleExternalId);
+    // The answer to a removal may be a question, so it is not shown before it is done.
+    const waits = isSaved && newStatus === null && !discardNote;
+
+    if (!waits) show(newStatus);
     setIsOpen(false);
-    onStatusChange?.(newStatus);
+    setIsConfirming(false);
 
     if (titleExternalSource && titleExternalId) {
       setIsPending(true);
@@ -94,6 +112,7 @@ export function StatusSelector({
           titleExternalSource,
           titleExternalId,
           status: newStatus,
+          discardNote,
           titleName,
           mediaType,
           posterUrl,
@@ -102,13 +121,11 @@ export function StatusSelector({
           overview,
         });
 
-        if (!result.success) {
-          throw new Error(result.error);
-        }
+        if (result.hasNote) setIsConfirming(true);
+        else if (!result.success) throw new Error(result.error);
+        else if (waits) show(newStatus);
       } catch (err) {
-        // Revert optimistic update on failure
-        setStatus(previousStatus);
-        onStatusChange?.(previousStatus ?? null);
+        if (!waits) show(previousStatus);
         showToast({
           type: "error",
           message: (err instanceof Error && err.message) || "Could not save the status. Try again.",
@@ -246,6 +263,33 @@ export function StatusSelector({
           )}
         </div>
       )}
+
+      <Dialog
+        open={isConfirming}
+        onOpenChange={(open) => {
+          setIsConfirming(open);
+          // The menu item that opened it is gone.
+          if (!open) containerRef.current?.querySelector("button")?.focus();
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete your note as well?</DialogTitle>
+            <DialogDescription>
+              Removing {titleName ? <strong>{titleName}</strong> : "this title"} from your shelf
+              also deletes the note you wrote about it. This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose className={buttonVariants({ variant: "secondary" })}>
+              Keep both
+            </DialogClose>
+            <Button variant="danger" onClick={() => handleSelect(null, true)}>
+              Remove and delete note
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

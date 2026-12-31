@@ -92,6 +92,31 @@ describe("TitleDetailPage Component", () => {
     }
   });
 
+  it("shows the note of a title on the shelf, with or without the catalog", async () => {
+    vi.mocked(prisma.title.findUnique).mockResolvedValue({
+      ...catalogTitle("27205"),
+      id: "inception",
+      seasons: [],
+      userTitles: [{ status: "WATCHED", note: "The <b>spinning</b> top" }],
+    } as never);
+    const render = async () =>
+      renderToStaticMarkup(
+        await TitleDetailPage({ params: Promise.resolve({ id: "tmdb-27205" }) }),
+      );
+
+    expect(await render()).toContain("The &lt;b&gt;spinning&lt;/b&gt; top</textarea>");
+    vi.mocked(metadataService.getTitleDetails).mockResolvedValue(catalogTitle("27205"));
+    expect(await render()).toContain("The &lt;b&gt;spinning&lt;/b&gt; top</textarea>");
+  });
+
+  it("offers no note for a title that is not on the shelf", async () => {
+    vi.mocked(metadataService.getTitleDetails).mockResolvedValue(catalogTitle("27205"));
+    const html = renderToStaticMarkup(
+      await TitleDetailPage({ params: Promise.resolve({ id: "tmdb-27205" }) }),
+    );
+    expect(html).not.toContain("<textarea");
+  });
+
   it("reads only the signed-in owner's status and rating", async () => {
     await TitleDetailPage({ params: Promise.resolve({ id: "tmdb-27205" }) });
 

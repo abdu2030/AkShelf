@@ -63,7 +63,7 @@ On any Title Details page, use the **Status Selector** dropdown:
 | **`Plan to Watch`**     | Titles you want to see in the future | Appears in your dedicated _Watchlist_ queue.                           |
 | **`On Hold`**           | Started, but paused for now          | Retains your exact episode progress without cluttering active shelves. |
 | **`Dropped`**           | Decided not to finish                | Preserved in your history so you remember you didn't enjoy it.         |
-| **`Remove from shelf`** | Completely remove tracking           | Removes your tracking state while preserving external metadata cache.  |
+| **`Remove from shelf`** | Completely remove tracking           | Removes your tracking state. If you wrote a note, it asks first.       |
 
 ### Editing Watch Dates
 
@@ -71,6 +71,15 @@ Click the **Watch Dates** accordion under the status dropdown to manually edit:
 
 - **Started date**: The day you began watching.
 - **Completed date**: The day you finished the title.
+
+### Writing a Note
+
+Every title on your shelf has a field **Your note** on its page, for up to 5,000 characters. Only you can see it. There is no save button: a second after you stop typing it says **Saved**.
+
+- **Not saved yet. Trying again.** The connection or the server has a problem. Keep the tab open, and it is saved as soon as that works again.
+- **This note was changed in another tab or on another device.** You see both texts and choose which one to keep.
+- Removing the title from your shelf deletes its note. You are asked before that happens.
+- Notes are not part of the JSON and CSV files yet. Restoring a backup leaves them as they are.
 
 ---
 

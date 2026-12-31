@@ -54,6 +54,7 @@ vi.mock("@/lib/db", () => {
       findUnique: vi.fn(),
       updateMany: vi.fn(),
       deleteMany: vi.fn(),
+      count: vi.fn(),
     },
     watchHistory: {
       create: vi.fn(),
@@ -648,6 +649,7 @@ describe("Core MVP End-to-End Workflow Verification", () => {
         where: {
           userId: testUser.id,
           titleId: mockDbTitle.id,
+          note: null,
         },
       });
       expect(prisma.watchHistory.create).toHaveBeenCalledWith(
@@ -657,6 +659,33 @@ describe("Core MVP End-to-End Workflow Verification", () => {
           }),
         }),
       );
+    });
+
+    it("keeps a title that has a note until told to delete the note as well", async () => {
+      const entry = { userId: testUser.id, titleId: mockDbTitle.id };
+      const removal = {
+        titleExternalSource: movieMeta.externalSource,
+        titleExternalId: movieMeta.externalId,
+        posterUrl: "/poster.jpg",
+        status: null,
+      };
+      vi.mocked(prisma.title.upsert).mockResolvedValue(mockDbTitle as unknown as never);
+
+      vi.mocked(prisma.watchHistory.create).mockClear();
+      vi.mocked(prisma.userTitle.deleteMany).mockResolvedValueOnce({ count: 0 });
+      vi.mocked(prisma.userTitle.count).mockResolvedValueOnce(1);
+      expect(await updateTitleStatusAction(removal)).toMatchObject({
+        success: false,
+        hasNote: true,
+      });
+      expect(prisma.watchHistory.create).not.toHaveBeenCalled();
+
+      vi.mocked(prisma.userTitle.deleteMany).mockResolvedValueOnce({ count: 1 });
+      expect(await updateTitleStatusAction({ ...removal, discardNote: true })).toEqual({
+        success: true,
+        status: null,
+      });
+      expect(prisma.userTitle.deleteMany).toHaveBeenLastCalledWith({ where: entry });
     });
   });
 });
