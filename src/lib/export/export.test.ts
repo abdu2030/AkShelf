@@ -1,44 +1,15 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import {
-  escapeCsv,
-  generateJsonExport,
-  generateCsvExport,
-  verifySchemaConsistency,
-  restoreFromJson,
-} from "./export-service";
+import { escapeCsv, generateJsonExport, generateCsvExport } from "./export-service";
+import { readBackupFile } from "./backup-file";
 import { prisma } from "@/lib/db";
-import { ExportDataJson } from "./types";
 
 vi.mock("@/lib/db", () => ({
   prisma: {
-    user: {
-      findUnique: vi.fn(),
-    },
-    userTitle: {
-      findMany: vi.fn(),
-      upsert: vi.fn(),
-    },
-    userEpisode: {
-      findMany: vi.fn(),
-      upsert: vi.fn(),
-    },
-    watchHistory: {
-      findMany: vi.fn(),
-      create: vi.fn(),
-    },
-    title: {
-      upsert: vi.fn(),
-      findUnique: vi.fn(),
-    },
-    season: {
-      upsert: vi.fn(),
-      findUnique: vi.fn(),
-    },
-    episode: {
-      upsert: vi.fn(),
-      findUnique: vi.fn(),
-    },
-    $transaction: vi.fn((callback) => callback(prisma)),
+    user: { findUnique: vi.fn() },
+    userTitle: { findMany: vi.fn() },
+    userEpisode: { findMany: vi.fn() },
+    watchHistory: { findMany: vi.fn() },
+    title: { findMany: vi.fn() },
   },
 }));
 
@@ -74,68 +45,6 @@ describe("Day 48 - Data Safety & Export Service", () => {
 
     it("wraps multiline text in quotes", () => {
       expect(escapeCsv("Line 1\nLine 2")).toBe('"Line 1\nLine 2"');
-    });
-  });
-
-  describe("verifySchemaConsistency", () => {
-    const validPayload: ExportDataJson = {
-      app: "AkShelf",
-      version: "1.0.0",
-      schemaVersion: 1,
-      exportedAt: "2026-10-16T12:00:00.000Z",
-      user: {
-        email: "owner@akshelf.local",
-      },
-      stats: {
-        totalTitles: 1,
-        totalEpisodes: 1,
-        totalHistory: 1,
-      },
-      titles: [
-        {
-          title: "Inception",
-          type: "MOVIE",
-          year: 2010,
-          externalSource: "tmdb",
-          externalId: "27205",
-          status: "WATCHED",
-          rating: 9.5,
-          genres: ["Sci-Fi", "Action"],
-        },
-      ],
-      episodes: [
-        {
-          externalSource: "tmdb",
-          externalId: "1396",
-          titleName: "Breaking Bad",
-          seasonNumber: 1,
-          episodeNumber: 1,
-          watchedAt: "2026-10-16T10:00:00.000Z",
-        },
-      ],
-      history: [
-        {
-          externalSource: "tmdb",
-          externalId: "27205",
-          titleName: "Inception",
-          action: "STATUS_WATCHED",
-          occurredAt: "2026-10-16T10:00:00.000Z",
-        },
-      ],
-    };
-
-    it("passes validation for compliant schema payload", () => {
-      const result = verifySchemaConsistency(validPayload);
-      expect(result.valid).toBe(true);
-      expect(result.errors).toHaveLength(0);
-    });
-
-    it("detects schema mismatch or missing required root properties", () => {
-      const invalid = { ...validPayload, app: "OtherApp" };
-      const result = verifySchemaConsistency(invalid);
-      expect(result.valid).toBe(false);
-      expect(result.errors.length).toBeGreaterThan(0);
-      expect(result.errors[0]).toContain("app");
     });
   });
 
@@ -175,7 +84,18 @@ describe("Day 48 - Data Safety & Export Service", () => {
             genres: ["Fantasy"],
             externalSource: "anilist",
             externalId: "154587",
+            seasons: [{ seasonNumber: 1, name: "Season 1", episodeCount: 28 }],
           },
+        },
+      ] as unknown as never);
+      vi.mocked(prisma.title.findMany).mockResolvedValueOnce([
+        {
+          title: "Removed Show",
+          type: "TV",
+          genres: [],
+          externalSource: "tmdb",
+          externalId: "1",
+          seasons: [],
         },
       ] as unknown as never);
 
@@ -229,6 +149,12 @@ describe("Day 48 - Data Safety & Export Service", () => {
       expect(result.titles[0].rating).toBe(9.0);
       expect(result.episodes[0].episodeNumber).toBe(1);
       expect(result.history[0].action).toBe("EPISODE_WATCHED");
+      // Without the totals a restored show looks finished, and without its title history is lost.
+      expect(result.titles[0].seasons).toEqual([
+        { seasonNumber: 1, name: "Season 1", episodeCount: 28 },
+      ]);
+      expect(result.otherTitles[0].title).toBe("Removed Show");
+      expect(readBackupFile(JSON.stringify(result))).toEqual({ ok: true, data: result });
     });
   });
 
@@ -260,125 +186,6 @@ describe("Day 48 - Data Safety & Export Service", () => {
       expect(lines[1]).toContain('"Everything Everywhere, All at Once",MOVIE,WATCHED,8.5');
       expect(lines[1]).toContain("2026-10-10");
       expect(lines[1]).toContain("tmdb,545611");
-    });
-  });
-
-  describe("restoreFromJson", () => {
-    it("rejects invalid backup without triggering database transaction", async () => {
-      const result = await restoreFromJson("user-123", { invalid: "data" });
-
-      expect(result.success).toBe(false);
-      expect(result.errors.length).toBeGreaterThan(0);
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
-
-    it("restores titles, episodes, and history in a transaction", async () => {
-      const mockTitleRecord = { id: "t-1", title: "Inception" };
-      const mockSeason = { id: "s-1", seasonNumber: 1 };
-      const mockEpisode = { id: "e-1", episodeNumber: 1 };
-
-      vi.mocked(prisma.title.upsert).mockResolvedValueOnce(mockTitleRecord as never);
-      vi.mocked(prisma.userTitle.upsert).mockResolvedValueOnce({} as never);
-      vi.mocked(prisma.title.findUnique).mockResolvedValue(mockTitleRecord as never);
-      vi.mocked(prisma.season.upsert).mockResolvedValueOnce(mockSeason as never);
-      vi.mocked(prisma.episode.upsert).mockResolvedValueOnce(mockEpisode as never);
-      vi.mocked(prisma.userEpisode.upsert).mockResolvedValueOnce({} as never);
-      vi.mocked(prisma.season.findUnique).mockResolvedValueOnce(mockSeason as never);
-      vi.mocked(prisma.episode.findUnique).mockResolvedValueOnce(mockEpisode as never);
-      vi.mocked(prisma.watchHistory.create).mockResolvedValueOnce({} as never);
-
-      const payload: ExportDataJson = {
-        app: "AkShelf",
-        version: "1.0.0",
-        schemaVersion: 1,
-        exportedAt: "2026-10-16T12:00:00.000Z",
-        user: { email: "owner@akshelf.local" },
-        stats: { totalTitles: 1, totalEpisodes: 1, totalHistory: 1 },
-        titles: [
-          {
-            title: "Inception",
-            type: "MOVIE",
-            year: 2010,
-            externalSource: "tmdb",
-            externalId: "27205",
-            status: "WATCHED",
-            rating: 10,
-            genres: ["Action"],
-          },
-        ],
-        episodes: [
-          {
-            externalSource: "tmdb",
-            externalId: "27205",
-            titleName: "Inception",
-            seasonNumber: 1,
-            episodeNumber: 1,
-            watchedAt: "2026-10-16T12:00:00.000Z",
-          },
-        ],
-        history: [
-          {
-            externalSource: "tmdb",
-            externalId: "27205",
-            titleName: "Inception",
-            action: "STATUS_WATCHED",
-            seasonNumber: 1,
-            episodeNumber: 1,
-            occurredAt: "2026-10-16T12:00:00.000Z",
-          },
-        ],
-      };
-
-      const result = await restoreFromJson("user-123", payload);
-
-      expect(result.success).toBe(true);
-      expect(result.titlesRestored).toBe(1);
-      expect(result.episodesRestored).toBe(1);
-      expect(result.historyRestored).toBe(1);
-      expect(result.errors).toHaveLength(0);
-
-      // Prisma stops a transaction after 5 seconds by default, too soon for a full library.
-      const [, options] = vi.mocked(prisma.$transaction).mock.calls[0] as unknown as [
-        unknown,
-        { timeout: number },
-      ];
-      expect(options.timeout).toBeGreaterThanOrEqual(300_000);
-    });
-
-    it("reports nothing as restored when the transaction fails", async () => {
-      vi.mocked(prisma.title.upsert).mockResolvedValueOnce({ id: "t-1" } as never);
-      vi.mocked(prisma.userTitle.upsert).mockRejectedValueOnce(new Error("connection lost"));
-
-      const result = await restoreFromJson("user-123", {
-        app: "AkShelf",
-        version: "1.0.0",
-        schemaVersion: 1,
-        exportedAt: "2026-10-16T12:00:00.000Z",
-        user: { email: "owner@akshelf.local" },
-        stats: { totalTitles: 1, totalEpisodes: 0, totalHistory: 0 },
-        titles: [
-          {
-            title: "Inception",
-            type: "MOVIE",
-            year: 2010,
-            externalSource: "tmdb",
-            externalId: "27205",
-            status: "WATCHED",
-            rating: 10,
-            genres: [],
-          },
-        ],
-        episodes: [],
-        history: [],
-      });
-
-      expect(result).toEqual({
-        success: false,
-        titlesRestored: 0,
-        episodesRestored: 0,
-        historyRestored: 0,
-        errors: ["connection lost"],
-      });
     });
   });
 });

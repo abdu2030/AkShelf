@@ -1,7 +1,7 @@
 # AkShelf Backup & Disaster Recovery Procedures 🛡️
 
 **Application**: AkShelf (My Watch Tracker)  
-**Edition**: v1.0.0 / October 2026
+**Edition**: v1.1.0 / December 2026
 
 ---
 
@@ -42,12 +42,14 @@ The JSON backup represents a complete snapshot of your entire account:
       "year": 2023,
       "externalSource": "anilist",
       "externalId": "154587",
+      "seasons": [{ "seasonNumber": 1, "name": "Season 1", "episodeCount": 28 }],
       "status": "WATCHING",
       "rating": 9.5,
       "startedAt": "2026-09-01T00:00:00.000Z",
       "watchedAt": null
     }
   ],
+  "otherTitles": [],
   "episodes": [
     {
       "externalSource": "anilist",
@@ -69,6 +71,8 @@ The JSON backup represents a complete snapshot of your entire account:
   ]
 }
 ```
+
+`otherTitles` describes titles that you removed from your shelf but that still appear in your history. `seasons` and `otherTitles` are missing in files saved by version 1.1.0 and earlier. Those files can still be restored.
 
 ### 2.2 CSV Spreadsheet Export (`akshelf-library-YYYY-MM-DD.csv`)
 
@@ -119,21 +123,22 @@ pg_dump "$DIRECT_URL" --format=custom --file=akshelf-postgres.dump
 
 ### Scenario A: Restoring from a JSON Backup
 
-If migrating to a new database or recovering after data loss:
+Use this after losing data, after a mistake, or to move to a new database:
 
-1. Validate the backup payload schema using the built-in verifier:
-   ```typescript
-   import { verifySchemaConsistency } from "@/lib/export/export-service";
-   const check = verifySchemaConsistency(backupJson);
-   // check.valid === true
-   ```
-2. Trigger the transactional restore:
-   ```typescript
-   import { restoreFromJson } from "@/lib/export/export-service";
-   const result = await restoreFromJson(ownerUserId, backupJson);
-   console.log(`Restored ${result.titlesRestored} titles, ${result.episodesRestored} episodes.`);
-   ```
-3. All title metadata, user tracking states, seasons, episodes, and history logs will be restored in a single atomic database transaction (`prisma.$transaction`).
+1. Sign in and open **Settings** (`/settings`). In a new database, apply the migrations first (`npm run db:deploy`). Signing in creates your account.
+2. Under **Your Data & Backups**, choose **Restore from backup** and pick a file that you saved with **Export JSON**. The CSV file cannot be restored.
+3. Check the date and the number of titles, episodes and history entries. Nothing has changed yet.
+4. If your shelf is not empty, save a copy of it with the link in the same window.
+5. Choose **Restore**.
+
+What a restore does:
+
+- Titles in the backup get back the status, rating and dates they had, and their watched episodes and history return.
+- Nothing is deleted. Titles, episodes and history that you added after the backup stay.
+- Either everything is saved or nothing is. If it fails, or the connection is lost, try again: restoring the same file twice adds nothing twice.
+- Damaged files and files from other apps are refused before anything changes. Files can be up to 20 MB.
+
+A file saved by version 1.1.0 or earlier does not say how many episodes a season has. After restoring one into an empty database, Home shows "Episode information unavailable" for a show until you open it once. History of titles that were not on your shelf when the file was saved cannot be restored from such a file, and the result says how many records were left out.
 
 ### Scenario B: Resetting Database Clean State
 

@@ -77,6 +77,7 @@ Unified Search ───► Instant Status Badge ───► Track / Episode Ch
 ### 💾 100% Data Ownership & Export
 
 - One-click export of your complete library and history to both **JSON** and **CSV** formats directly from Settings.
+- Restore a JSON backup in Settings, after a look at what it contains. Nothing is deleted, and restoring twice adds nothing twice.
 - Zero vendor lock-in.
 
 ### 🎨 Dark Aesthetic & Responsive Design

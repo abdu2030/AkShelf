@@ -1,12 +1,22 @@
 import { prisma } from "@/lib/db";
-import {
-  ExportDataJson,
-  exportBackupSchema,
-  ExportTitleItem,
-  ExportEpisodeItem,
-  ExportHistoryItem,
-  RestoreResult,
-} from "./types";
+import { ExportDataJson, ExportTitleItem, ExportEpisodeItem, ExportHistoryItem } from "./types";
+
+/** What a backup needs to describe a title in an empty database. */
+const TITLE_DETAILS = {
+  title: true,
+  type: true,
+  year: true,
+  overview: true,
+  posterUrl: true,
+  backdropUrl: true,
+  genres: true,
+  externalSource: true,
+  externalId: true,
+  seasons: {
+    select: { seasonNumber: true, name: true, episodeCount: true },
+    orderBy: { seasonNumber: "asc" },
+  },
+} as const;
 
 /**
  * Escapes a cell value for RFC 4180 compliant CSV formatting.
@@ -41,20 +51,12 @@ export async function generateJsonExport(userId: string): Promise<ExportDataJson
   // 1. Fetch tracked titles
   const userTitles = await prisma.userTitle.findMany({
     where: { userId },
-    include: { title: true },
+    include: { title: { select: TITLE_DETAILS } },
     orderBy: { createdAt: "asc" },
   });
 
   const exportTitles: ExportTitleItem[] = userTitles.map((ut) => ({
-    title: ut.title.title,
-    type: ut.title.type,
-    year: ut.title.year,
-    overview: ut.title.overview,
-    posterUrl: ut.title.posterUrl,
-    backdropUrl: ut.title.backdropUrl,
-    genres: ut.title.genres,
-    externalSource: ut.title.externalSource,
-    externalId: ut.title.externalId,
+    ...ut.title,
     status: ut.status,
     rating: ut.rating,
     startedAt: ut.startedAt ? ut.startedAt.toISOString() : null,
@@ -114,6 +116,19 @@ export async function generateJsonExport(userId: string): Promise<ExportDataJson
     episodeNumber: h.episode?.episodeNumber ?? null,
   }));
 
+  // 4. Titles that were removed from the shelf but still have history or watched episodes
+  const otherTitles = await prisma.title.findMany({
+    where: {
+      userTitles: { none: { userId } },
+      OR: [
+        { watchHistory: { some: { userId } } },
+        { seasons: { some: { episodes: { some: { userEpisodes: { some: { userId } } } } } } },
+      ],
+    },
+    select: TITLE_DETAILS,
+    orderBy: { createdAt: "asc" },
+  });
+
   return {
     app: "AkShelf",
     version: "1.0.0",
@@ -129,6 +144,7 @@ export async function generateJsonExport(userId: string): Promise<ExportDataJson
       totalHistory: exportHistory.length,
     },
     titles: exportTitles,
+    otherTitles,
     episodes: exportEpisodes,
     history: exportHistory,
   };
@@ -172,241 +188,4 @@ export async function generateCsvExport(userId: string): Promise<string> {
   ]);
 
   return [headers.join(","), ...rows.map((row) => row.join(","))].join("\r\n");
-}
-
-/**
- * Validates a backup payload against the AkShelf export schema.
- */
-export function verifySchemaConsistency(rawData: unknown): {
-  valid: boolean;
-  errors: string[];
-} {
-  const result = exportBackupSchema.safeParse(rawData);
-  if (!result.success) {
-    const errors = result.error.issues.map(
-      (issue) => `${issue.path.join(".") || "root"}: ${issue.message}`,
-    );
-    return { valid: false, errors };
-  }
-  return { valid: true, errors: [] };
-}
-
-// Every record takes a few queries, so a full library needs far longer than Prisma's 5 seconds.
-const RESTORE_TRANSACTION = { maxWait: 10_000, timeout: 600_000 };
-
-/**
- * Restores a user's library, episode progress, and watch history from a validated JSON backup.
- */
-export async function restoreFromJson(userId: string, rawData: unknown): Promise<RestoreResult> {
-  const validation = verifySchemaConsistency(rawData);
-  if (!validation.valid) {
-    return {
-      success: false,
-      titlesRestored: 0,
-      episodesRestored: 0,
-      historyRestored: 0,
-      errors: validation.errors,
-    };
-  }
-
-  const data = rawData as ExportDataJson;
-
-  let titlesRestored = 0;
-  let episodesRestored = 0;
-  let historyRestored = 0;
-
-  try {
-    await prisma.$transaction(async (tx) => {
-      // 1. Restore titles and userTitles
-      for (const t of data.titles) {
-        // Upsert metadata Title
-        const titleRecord = await tx.title.upsert({
-          where: {
-            externalSource_externalId: {
-              externalSource: t.externalSource,
-              externalId: t.externalId,
-            },
-          },
-          create: {
-            title: t.title,
-            type: t.type,
-            year: t.year ?? null,
-            overview: t.overview ?? null,
-            posterUrl: t.posterUrl ?? null,
-            backdropUrl: t.backdropUrl ?? null,
-            genres: t.genres ?? [],
-            externalSource: t.externalSource,
-            externalId: t.externalId,
-          },
-          update: {
-            title: t.title,
-            type: t.type,
-            year: t.year ?? null,
-            posterUrl: t.posterUrl ?? null,
-            backdropUrl: t.backdropUrl ?? null,
-          },
-        });
-
-        // Upsert UserTitle tracking state
-        await tx.userTitle.upsert({
-          where: {
-            userId_titleId: {
-              userId,
-              titleId: titleRecord.id,
-            },
-          },
-          create: {
-            userId,
-            titleId: titleRecord.id,
-            status: t.status,
-            rating: t.rating ?? null,
-            startedAt: t.startedAt ? new Date(t.startedAt) : null,
-            watchedAt: t.watchedAt ? new Date(t.watchedAt) : null,
-            createdAt: t.createdAt ? new Date(t.createdAt) : undefined,
-          },
-          update: {
-            status: t.status,
-            rating: t.rating ?? null,
-            startedAt: t.startedAt ? new Date(t.startedAt) : null,
-            watchedAt: t.watchedAt ? new Date(t.watchedAt) : null,
-          },
-        });
-
-        titlesRestored++;
-      }
-
-      // 2. Restore user episodes
-      for (const ep of data.episodes) {
-        const titleRecord = await tx.title.findUnique({
-          where: {
-            externalSource_externalId: {
-              externalSource: ep.externalSource,
-              externalId: ep.externalId,
-            },
-          },
-        });
-
-        if (!titleRecord) continue;
-
-        // Ensure Season exists
-        const season = await tx.season.upsert({
-          where: {
-            titleId_seasonNumber: {
-              titleId: titleRecord.id,
-              seasonNumber: ep.seasonNumber,
-            },
-          },
-          create: {
-            titleId: titleRecord.id,
-            seasonNumber: ep.seasonNumber,
-            name: `Season ${ep.seasonNumber}`,
-          },
-          update: {},
-        });
-
-        // Ensure Episode exists
-        const episodeRecord = await tx.episode.upsert({
-          where: {
-            seasonId_episodeNumber: {
-              seasonId: season.id,
-              episodeNumber: ep.episodeNumber,
-            },
-          },
-          create: {
-            seasonId: season.id,
-            episodeNumber: ep.episodeNumber,
-            name: ep.episodeName ?? `Episode ${ep.episodeNumber}`,
-          },
-          update: {},
-        });
-
-        // Upsert UserEpisode progress
-        await tx.userEpisode.upsert({
-          where: {
-            userId_episodeId: {
-              userId,
-              episodeId: episodeRecord.id,
-            },
-          },
-          create: {
-            userId,
-            episodeId: episodeRecord.id,
-            watchedAt: new Date(ep.watchedAt),
-          },
-          update: {
-            watchedAt: new Date(ep.watchedAt),
-          },
-        });
-
-        episodesRestored++;
-      }
-
-      // 3. Restore watch history audit log
-      for (const h of data.history) {
-        const titleRecord = await tx.title.findUnique({
-          where: {
-            externalSource_externalId: {
-              externalSource: h.externalSource,
-              externalId: h.externalId,
-            },
-          },
-        });
-
-        if (!titleRecord) continue;
-
-        let episodeId: string | null = null;
-        if (h.seasonNumber !== null && h.seasonNumber !== undefined && h.episodeNumber) {
-          const season = await tx.season.findUnique({
-            where: {
-              titleId_seasonNumber: {
-                titleId: titleRecord.id,
-                seasonNumber: h.seasonNumber,
-              },
-            },
-          });
-          if (season) {
-            const ep = await tx.episode.findUnique({
-              where: {
-                seasonId_episodeNumber: {
-                  seasonId: season.id,
-                  episodeNumber: h.episodeNumber,
-                },
-              },
-            });
-            if (ep) episodeId = ep.id;
-          }
-        }
-
-        await tx.watchHistory.create({
-          data: {
-            userId,
-            titleId: titleRecord.id,
-            episodeId,
-            action: h.action,
-            occurredAt: new Date(h.occurredAt),
-          },
-        });
-
-        historyRestored++;
-      }
-    }, RESTORE_TRANSACTION);
-
-    return {
-      success: true,
-      titlesRestored,
-      episodesRestored,
-      historyRestored,
-      errors: [],
-    };
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to restore database backup";
-    // The transaction was rolled back, so nothing that was counted above is saved.
-    return {
-      success: false,
-      titlesRestored: 0,
-      episodesRestored: 0,
-      historyRestored: 0,
-      errors: [message],
-    };
-  }
 }

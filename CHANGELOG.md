@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Restore from backup** in Settings: choose a JSON backup, see its date and what it holds, then confirm. Nothing is deleted, and files from earlier versions still work.
+- JSON backups also hold the number of episodes per season, and the titles that are only in your history. Without them, a restored show looked finished and that history was lost.
+
+### Changed
+
+- A restore writes records in batches and leaves out what is there already. Restoring the same file twice used to double the watch history.
+
+### Fixed
+
+- Home no longer says "All Episodes Watched" for a show whose number of episodes is unknown.
+
 ## [1.1.0] - 2026-12-31
 
 This release closes the security gaps found in version 1.0.0 and gives the app a new look.

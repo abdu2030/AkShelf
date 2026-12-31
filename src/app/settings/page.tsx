@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { logoutAction } from "@/actions/auth";
 import { APP_VERSION } from "@/lib/version";
 import { ChangePasswordForm } from "@/components/settings/change-password-form";
+import { RestoreBackup } from "@/components/settings/restore-backup";
 import { User, Palette, Database, Info } from "lucide-react";
 
 export default function SettingsPage() {
@@ -142,6 +143,8 @@ export default function SettingsPage() {
             <strong>CSV</strong> contains your shelf titles, status, ratings, and dates for Excel or
             Google Sheets.
           </p>
+
+          <RestoreBackup />
         </section>
 
         {/* Panel 4: About & Attributions */}
