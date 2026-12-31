@@ -2,6 +2,7 @@ import React from "react";
 import { ArchiveImage } from "@/components/ui/archive-image";
 import Link from "next/link";
 import { CheckCircle, Film, Sparkles, Star, Tv } from "lucide-react";
+import { CARD_POSTER_SIZES } from "@/lib/images/sizes";
 import { cn } from "@/lib/utils/cn";
 import { RecentlyWatchedItem } from "@/lib/dashboard";
 import { formatRating } from "@/lib/utils/format";
@@ -56,7 +57,7 @@ export function RecentlyWatchedCard({ item, className }: RecentlyWatchedCardProp
               <ArchiveImage
                 src={posterUrl}
                 alt={title}
-                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 20vw"
+                sizes={CARD_POSTER_SIZES}
                 className="object-cover"
               />
             ) : (

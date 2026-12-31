@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
+import { BACKDROP_SIZES } from "@/lib/images/sizes";
 import type { ContinueWatchingItem, RecentlyWatchedItem } from "@/lib/dashboard";
 import { Backdrop } from "@/components/title/backdrop";
 import { ArchiveImage } from "@/components/ui/archive-image";
@@ -33,7 +34,7 @@ export function ArchiveSpotlight({
         <Backdrop
           backdropUrl={item.backdropUrl}
           posterUrl={item.posterUrl}
-          sizes="(max-width: 767px) 100vw, 75vw"
+          sizes={BACKDROP_SIZES}
           priority
         />
       </div>

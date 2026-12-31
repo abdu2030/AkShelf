@@ -1,6 +1,30 @@
 import { expect, test } from "playwright/test";
 
 test.describe("Interface details", () => {
+  test("pictures come straight from the picture services, in a small size", async ({ page }) => {
+    const converted: string[] = [];
+    const direct: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/_next/image")) converted.push(request.url());
+    });
+    // Answered here, so that the test does not depend on the internet connection
+    await page.route(/^https:\/\/(image\.tmdb\.org|s4\.anilist\.co)\//, (route) => {
+      direct.push(route.request().url());
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: "<svg xmlns='http://www.w3.org/2000/svg'/>",
+      });
+    });
+
+    for (const path of ["/library", "/history", "/"]) {
+      direct.length = 0;
+      await page.goto(path);
+      await expect.poll(() => direct.length, { message: path }).toBeGreaterThan(0);
+      expect(direct.filter((url) => /\/(original|large)\//.test(url))).toEqual([]);
+    }
+    expect(converted).toEqual([]);
+  });
+
   test("sorting the library does not hide the cards", async ({ page }) => {
     await page.goto("/library");
     const grid = page.getByTestId("media-grid");

@@ -6,34 +6,6 @@ import nextConfig from "../../../next.config";
 
 describe("Performance & Core Web Vitals Pass (Day 47)", () => {
   describe("Next.js Configuration & Headers", () => {
-    it("configures modern compressed image formats (AVIF and WebP)", () => {
-      expect(nextConfig.images?.formats).toBeDefined();
-      expect(nextConfig.images?.formats).toContain("image/avif");
-      expect(nextConfig.images?.formats).toContain("image/webp");
-    });
-
-    it("configures high cache TTL for remote image assets", () => {
-      expect(nextConfig.images?.minimumCacheTTL).toBeDefined();
-      expect(nextConfig.images?.minimumCacheTTL).toBeGreaterThanOrEqual(86400); // >= 1 day
-    });
-
-    it("configures responsive deviceSizes and imageSizes for optimal srcset selection", () => {
-      expect(nextConfig.images?.deviceSizes).toBeDefined();
-      expect(Array.isArray(nextConfig.images?.deviceSizes)).toBe(true);
-      expect((nextConfig.images?.deviceSizes as number[]).length).toBeGreaterThanOrEqual(4);
-
-      expect(nextConfig.images?.imageSizes).toBeDefined();
-      expect(Array.isArray(nextConfig.images?.imageSizes)).toBe(true);
-      expect((nextConfig.images?.imageSizes as number[]).length).toBeGreaterThanOrEqual(4);
-    });
-
-    it("configures remote patterns for TMDB and AniList CDN hosts", () => {
-      const patterns = nextConfig.images?.remotePatterns ?? [];
-      const hostnames = patterns.map((p: { hostname: string }) => p.hostname);
-      expect(hostnames).toContain("image.tmdb.org");
-      expect(hostnames).toContain("s4.anilist.co");
-    });
-
     it("configures package import optimizations for lucide-react tree-shaking", () => {
       const optimizePackages = nextConfig.experimental?.optimizePackageImports ?? [];
       expect(optimizePackages).toContain("lucide-react");
@@ -56,7 +28,7 @@ describe("Performance & Core Web Vitals Pass (Day 47)", () => {
         expect(headerMap["X-DNS-Prefetch-Control"]).toBe("on");
         expect(headerMap["X-Content-Type-Options"]).toBe("nosniff");
         expect(headerMap["X-Frame-Options"]).toBe("DENY");
-        expect(headerMap["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
+        expect(headerMap["Referrer-Policy"]).toBe("same-origin");
         expect(headerMap["Permissions-Policy"]).toContain("camera=()");
       }
     });

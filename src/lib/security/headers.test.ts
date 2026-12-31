@@ -38,7 +38,7 @@ describe("Production Security Headers (next.config.ts)", () => {
     // 3. Framing & MIME Protections
     expect(headersMap.get("X-Frame-Options")).toBe("DENY");
     expect(headersMap.get("X-Content-Type-Options")).toBe("nosniff");
-    expect(headersMap.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+    expect(headersMap.get("Referrer-Policy")).toBe("same-origin");
 
     // 4. Permissions Policy
     const permPolicy = headersMap.get("Permissions-Policy");

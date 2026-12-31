@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, ViewTransition } from "react";
+import { preconnect } from "react-dom";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -59,6 +60,10 @@ function NavIndicator() {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  // Artwork comes from here. The connection is ready by the time the page knows what to show.
+  preconnect("https://image.tmdb.org");
+  preconnect("https://s4.anilist.co");
+
   const pathname = usePathname();
   const { theme, resolvedTheme, setTheme, mounted } = useTheme();
   const [paletteOpen, setPaletteOpen] = useState(false);

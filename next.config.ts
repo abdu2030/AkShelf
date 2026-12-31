@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import withBundleAnalyzerFactory from "@next/bundle-analyzer";
+import { TMDB_WIDTHS } from "./src/lib/images/loader";
 import { buildContentPolicy } from "./src/lib/security/content-policy";
 
 const withBundleAnalyzer = withBundleAnalyzerFactory({
@@ -16,32 +17,11 @@ const nextConfig: NextConfig = {
     },
   },
   images: {
-    formats: ["image/avif", "image/webp"],
-    minimumCacheTTL: 2592000, // 30 days cache for remote poster assets
-    deviceSizes: [640, 750, 828, 1080, 1200, 1920],
-    imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "image.tmdb.org",
-        pathname: "/**",
-      },
-      {
-        protocol: "https",
-        hostname: "s4.anilist.co",
-        pathname: "/**",
-      },
-      {
-        protocol: "https",
-        hostname: "media.kitsu.io",
-        pathname: "/**",
-      },
-      {
-        protocol: "https",
-        hostname: "images.unsplash.com",
-        pathname: "/**",
-      },
-    ],
+    // Pictures come straight from TMDB and AniList; which hosts may is decided by the content policy.
+    loader: "custom",
+    loaderFile: "./src/lib/images/loader.ts",
+    imageSizes: TMDB_WIDTHS.filter((width) => width <= 500),
+    deviceSizes: TMDB_WIDTHS.filter((width) => width > 500),
   },
   experimental: {
     optimizePackageImports: ["lucide-react"],
@@ -78,7 +58,8 @@ const nextConfig: NextConfig = {
           },
           {
             key: "Referrer-Policy",
-            value: "strict-origin-when-cross-origin",
+            // The picture services do not need to know the address of this app.
+            value: "same-origin",
           },
           {
             key: "Permissions-Policy",
