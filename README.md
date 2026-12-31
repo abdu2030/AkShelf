@@ -99,7 +99,7 @@ Unified Search ───► Instant Status Badge ───► Track / Episode Ch
 | **Validation**     | [Zod 3](https://zod.dev/)                                                     | Strict runtime input validation for all actions          |
 | **Metadata APIs**  | [TMDB API](https://www.themoviedb.org/) + [AniList API](https://anilist.co/)  | Movie, TV, and Anime external metadata                   |
 | **Icons**          | [Lucide React](https://lucide.dev/)                                           | Clean, accessible SVG icons                              |
-| **Testing**        | [Vitest](https://vitest.dev/) + [Playwright](https://playwright.dev/)         | 590+ unit/integration tests and end-to-end browser tests |
+| **Testing**        | [Vitest](https://vitest.dev/) + [Playwright](https://playwright.dev/)         | 700+ unit/integration tests and end-to-end browser tests |
 
 ---
 
@@ -107,7 +107,7 @@ Unified Search ───► Instant Status Badge ───► Track / Episode Ch
 
 ### 1. Prerequisites
 
-- **Node.js**: v20.19, v22.12, or v24 and newer (v24 LTS recommended)
+- **Node.js**: v24 LTS recommended (v22.12 and newer 22.x, or v26, also work)
 - **npm** or **pnpm**
 - A **PostgreSQL** database (local or cloud like [Supabase](https://supabase.com), [Neon](https://neon.tech), or [Railway](https://railway.com))
 - A free **TMDB API Key** (from [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api))
@@ -242,7 +242,7 @@ npm start             # Start production server locally
 npm run typecheck     # Typecheck entire codebase with TypeScript (tsc --noEmit)
 npm run lint          # Run ESLint across all components and actions
 npm run format        # Format codebase with Prettier
-npm test              # Run 680+ unit and integration tests via Vitest
+npm test              # Run 700+ unit and integration tests via Vitest
 npm run test:e2e      # Run browser end-to-end test suite via Playwright
 npm run test:smoke    # Run responsive viewport smoke tests
 
