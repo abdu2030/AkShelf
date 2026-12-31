@@ -30,17 +30,32 @@ type Lookup = { reuseUntil: number; owner: Promise<string | null> };
 const shared = globalThis as unknown as { sessionLookups?: Map<string, Lookup> };
 const lookups = (shared.sessionLookups ??= new Map<string, Lookup>());
 
-/** Records a sign-in and returns its id for the session cookie. */
-export async function startSession(userId: string, userAgent: string | null): Promise<string> {
-  // Their cookies have expired, and an unknown session counts as ended.
-  const expired = new Date(Date.now() - SESSION_MAX_AGE_SECONDS * 1000 - DAY_MS);
-  await prisma.authSession.deleteMany({ where: { userId, lastSeenAt: { lt: expired } } });
+/**
+ * Records a sign-in and returns its id for the session cookie. Returns null if the password is no
+ * longer the one that was checked: replacePassword() has already ended the other sessions then,
+ * and this one would be left over.
+ */
+export async function startSession(
+  userId: string,
+  storedHash: string | null,
+  userAgent: string | null,
+): Promise<string | null> {
+  return prisma.$transaction(async (tx) => {
+    // The lock makes this wait for a password change in progress, and the other way round.
+    const [user] = await tx.$queryRaw<{ passwordHash: string | null }[]>`
+      SELECT password_hash AS "passwordHash" FROM users WHERE id = ${userId} FOR SHARE`;
+    if (!user || user.passwordHash !== storedHash) return null;
 
-  const { id } = await prisma.authSession.create({
-    data: { userId, device: describeDevice(userAgent) },
-    select: { id: true },
+    // Their cookies have expired, and an unknown session counts as ended.
+    const expired = new Date(Date.now() - SESSION_MAX_AGE_SECONDS * 1000 - DAY_MS);
+    await tx.authSession.deleteMany({ where: { userId, lastSeenAt: { lt: expired } } });
+
+    const { id } = await tx.authSession.create({
+      data: { userId, device: describeDevice(userAgent) },
+      select: { id: true },
+    });
+    return id;
   });
-  return id;
 }
 
 /** The user a session belongs to, or null when it is unknown or was ended. */
@@ -101,4 +116,34 @@ export async function endSession(id: unknown): Promise<void> {
   );
   // After the write: a lookup that started before it may still say "active".
   lookups.delete(id);
+}
+
+/**
+ * Saves a new password and ends every session of the user except the given one, both or neither.
+ * Returns false if the password is no longer the one that was checked.
+ */
+export async function replacePassword(change: {
+  userId: string;
+  storedHash: string | null;
+  newHash: string;
+  keepSessionId: string | undefined;
+}): Promise<boolean> {
+  const { userId, storedHash, newHash, keepSessionId } = change;
+  const isReplaced = await prisma.$transaction(async (tx) => {
+    // First, because it locks the user: see startSession().
+    const { count } = await tx.user.updateMany({
+      where: { id: userId, passwordHash: storedHash },
+      data: { passwordHash: newHash },
+    });
+    if (count === 0) return false;
+
+    await tx.authSession.updateMany({
+      where: { userId, revokedAt: null, id: { not: keepSessionId } },
+      data: { revokedAt: new Date() },
+    });
+    return true;
+  });
+  // After the write, as in endSession().
+  if (isReplaced) lookups.clear();
+  return isReplaced;
 }

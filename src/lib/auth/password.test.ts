@@ -45,12 +45,12 @@ describe("Password verification", () => {
     // No password stored yet, so OWNER_PASSWORD_HASH decides.
     const options = { prismaClient: { user: { findUnique: vi.fn(async () => null) } } };
 
-    it("returns true for valid owner email and password", async () => {
+    it("accepts the valid owner email and password", async () => {
       process.env.OWNER_EMAIL = "owner@test.com";
       process.env.OWNER_PASSWORD_HASH = testHash;
 
       const result = await verifyOwnerCredentials("owner@test.com", testPassword, options);
-      expect(result).toBe(true);
+      expect(result).toEqual({ storedHash: null });
     });
 
     it("is case-insensitive for email", async () => {
@@ -58,15 +58,15 @@ describe("Password verification", () => {
       process.env.OWNER_PASSWORD_HASH = testHash;
 
       const result = await verifyOwnerCredentials("OWNER@TEST.COM", testPassword, options);
-      expect(result).toBe(true);
+      expect(result).toEqual({ storedHash: null });
     });
 
-    it("returns false for wrong email", async () => {
+    it("refuses a wrong email", async () => {
       process.env.OWNER_EMAIL = "owner@test.com";
       process.env.OWNER_PASSWORD_HASH = testHash;
 
       const result = await verifyOwnerCredentials("stranger@test.com", testPassword, options);
-      expect(result).toBe(false);
+      expect(result).toBeNull();
     });
 
     it("fails fast if OWNER_PASSWORD_HASH is unset", async () => {
@@ -97,12 +97,12 @@ describe("Password verification", () => {
       const valid = await verifyOwnerCredentials("owner@test.com", dbPassword, {
         prismaClient: mockPrisma as unknown as VerifyOwnerCredentialsOptions["prismaClient"],
       });
-      expect(valid).toBe(true);
+      expect(valid).not.toBeNull();
 
       const invalid = await verifyOwnerCredentials("owner@test.com", "wrongDbPassword", {
         prismaClient: mockPrisma as unknown as VerifyOwnerCredentialsOptions["prismaClient"],
       });
-      expect(invalid).toBe(false);
+      expect(invalid).toBeNull();
     });
 
     it("honors a changed password when OWNER_EMAIL contains capital letters", async () => {
@@ -122,12 +122,12 @@ describe("Password verification", () => {
 
       expect(
         await verifyOwnerCredentials("owner@test.com", testPassword, { prismaClient: mockPrisma }),
-      ).toBe(false);
+      ).toBeNull();
       expect(
         await verifyOwnerCredentials("owner@test.com", "changedPassword123", {
           prismaClient: mockPrisma,
         }),
-      ).toBe(true);
+      ).toEqual({ storedHash: dbHash });
     });
 
     it("accepts no password at all when the stored one cannot be read", async () => {
@@ -163,7 +163,7 @@ describe("Password verification", () => {
         await verifyOwnerCredentials("owner@test.com", testPassword, {
           prismaClient: { user: { findUnique } },
         }),
-      ).toBe(false);
+      ).toBeNull();
       expect(findUnique).toHaveBeenCalledTimes(2);
     });
 
@@ -183,7 +183,7 @@ describe("Password verification", () => {
       const valid = await verifyOwnerCredentials("owner@test.com", testPassword, {
         prismaClient: mockPrisma as unknown as VerifyOwnerCredentialsOptions["prismaClient"],
       });
-      expect(valid).toBe(true);
+      expect(valid).not.toBeNull();
     });
   });
 });

@@ -6,6 +6,8 @@ import { prisma } from "@/lib/db";
 import bcrypt from "bcryptjs";
 import { loginSchema, validateCallbackUrl, changePasswordSchema } from "@/lib/validation/auth";
 import { verifyPasswordHash } from "@/lib/auth/password";
+import { replacePassword } from "@/lib/auth/session-store";
+import { safeLogger } from "@/lib/security/sanitizer";
 import {
   LOGIN_THROTTLED_CODE,
   LOGIN_UNAVAILABLE_CODE,
@@ -75,79 +77,47 @@ export async function changePasswordAction(
   _prevState: ChangePasswordState | undefined,
   formData: FormData,
 ): Promise<ChangePasswordState> {
-  const session = await auth();
-  if (!session?.user?.id && !session?.user?.email) {
-    return {
-      error: "You must be signed in to change your password.",
-      success: false,
-    };
-  }
+  const refuse = (error: string): ChangePasswordState => ({ error, success: false });
 
-  const rawCurrentPassword = formData.get("currentPassword");
-  const rawNewPassword = formData.get("newPassword");
-  const rawConfirmPassword = formData.get("confirmPassword");
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) return refuse("You must be signed in to change your password.");
 
   const parsed = changePasswordSchema.safeParse({
-    currentPassword: rawCurrentPassword,
-    newPassword: rawNewPassword,
-    confirmPassword: rawConfirmPassword,
+    currentPassword: formData.get("currentPassword"),
+    newPassword: formData.get("newPassword"),
+    confirmPassword: formData.get("confirmPassword"),
   });
-
   if (!parsed.success) {
-    const firstError = parsed.error.issues[0]?.message || "Invalid password details.";
-    return {
-      error: firstError,
-      success: false,
-    };
+    return refuse(parsed.error.issues[0]?.message || "Invalid password details.");
   }
-
   const { currentPassword, newPassword } = parsed.data;
-  const ownerEmail = process.env.OWNER_EMAIL || "owner@akshelf.local";
-  const userEmail = session.user.email || ownerEmail;
-
-  // Retrieve user record to find existing database password_hash
-  const user = await prisma.user.findUnique({
-    where: { email: userEmail },
-  });
-
-  const activeHash = user?.passwordHash || process.env.OWNER_PASSWORD_HASH;
 
   try {
-    const isCurrentValid = await verifyPasswordHash(currentPassword, activeHash);
-    if (!isCurrentValid) {
-      return {
-        error: "Current password is not correct.",
-        success: false,
-      };
-    }
-  } catch {
-    return {
-      error: "Current password is not correct.",
-      success: false,
-    };
-  }
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    const storedHash = user?.passwordHash ?? null;
+    const isCurrent = await verifyPasswordHash(
+      currentPassword,
+      storedHash?.trim() || process.env.OWNER_PASSWORD_HASH,
+    );
 
-  const newHash = await bcrypt.hash(newPassword, 10);
-
-  if (user) {
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { passwordHash: newHash },
-    });
-  } else {
-    await prisma.user.upsert({
-      where: { email: userEmail },
-      update: { passwordHash: newHash },
-      create: {
-        email: userEmail,
-        name: "AkShelf Owner",
-        passwordHash: newHash,
-      },
-    });
+    // The second check fails if another device changed the password in the meantime.
+    const isReplaced =
+      isCurrent &&
+      (await replacePassword({
+        userId,
+        storedHash,
+        newHash: await bcrypt.hash(newPassword, 10),
+        keepSessionId: session.sessionId,
+      }));
+    if (!isReplaced) return refuse("Current password is not correct.");
+  } catch (error) {
+    safeLogger.error("[Auth] The password could not be changed:", error);
+    return refuse(`Your password was not changed. ${SHELF_UNAVAILABLE_MESSAGE}`);
   }
 
   return {
     success: true,
-    message: "Password updated successfully.",
+    message: "Password updated. Every other device has been signed out.",
   };
 }

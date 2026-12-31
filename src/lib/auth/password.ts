@@ -38,8 +38,14 @@ export async function verifyPasswordHash(
   return bcrypt.compare(password, normalizedHash);
 }
 
+export interface VerifiedPassword {
+  /** What the database held at that moment. startSession() refuses if it has changed since. */
+  storedHash: string | null;
+}
+
 /**
- * Validates provided credentials against the single-owner configuration.
+ * Validates provided credentials against the single-owner configuration. Returns null if they are
+ * wrong.
  * The password stored in the database wins; OWNER_PASSWORD_HASH counts only when none is stored.
  *
  * Throws PasswordLookupError when the database cannot answer. Using OWNER_PASSWORD_HASH then would
@@ -49,13 +55,13 @@ export async function verifyOwnerCredentials(
   email: string,
   password: string,
   options?: VerifyOwnerCredentialsOptions,
-): Promise<boolean> {
+): Promise<VerifiedPassword | null> {
   const ownerEmail = process.env.OWNER_EMAIL || "owner@akshelf.local";
   const client = options?.prismaClient ?? defaultPrisma;
 
   // Read before looking at the email, so that neither the response time nor an outage reveals
   // whether an email is the owner's.
-  let storedHash: string | null | undefined;
+  let storedHash: string | null;
   try {
     const user = await withDbRetry(
       () =>
@@ -66,15 +72,19 @@ export async function verifyOwnerCredentials(
         }),
       { label: "authorize:password" },
     );
-    storedHash = user?.passwordHash;
+    storedHash = user?.passwordHash ?? null;
   } catch (error) {
     throw new PasswordLookupError("The stored password could not be read", { cause: error });
   }
 
   if (email.toLowerCase().trim() !== ownerEmail.toLowerCase().trim()) {
     await bcrypt.compare(password, TIMING_DECOY_HASH);
-    return false;
+    return null;
   }
 
-  return verifyPasswordHash(password, storedHash?.trim() || process.env.OWNER_PASSWORD_HASH);
+  const isValid = await verifyPasswordHash(
+    password,
+    storedHash?.trim() || process.env.OWNER_PASSWORD_HASH,
+  );
+  return isValid ? { storedHash } : null;
 }

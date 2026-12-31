@@ -4,7 +4,7 @@ import Credentials from "next-auth/providers/credentials";
 import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
 import { loginSchema } from "@/lib/validation/auth";
-import { verifyOwnerCredentials } from "@/lib/auth/password";
+import { verifyOwnerCredentials, type VerifiedPassword } from "@/lib/auth/password";
 import {
   LOGIN_THROTTLED_CODE,
   LOGIN_UNAVAILABLE_CODE,
@@ -28,6 +28,8 @@ declare module "next-auth" {
   interface Session {
     /** The cookie is genuine, but the database did not say whether the session was ended. */
     unverified?: boolean;
+    /** Not a secret: it says which session this is, but only the encrypted cookie opens it. */
+    sessionId?: string;
   }
 }
 
@@ -65,9 +67,9 @@ const nextAuth = NextAuth({
         loginThrottle.recordAttempt(client);
 
         // Verify single-owner credentials via bcrypt hash (fails fast if hash not configured)
-        let isValid: boolean;
+        let verified: VerifiedPassword | null;
         try {
-          isValid = await verifyOwnerCredentials(email, password);
+          verified = await verifyOwnerCredentials(email, password);
         } catch (error) {
           if (!(error instanceof PasswordLookupError)) throw error;
           // Nobody guessed anything, so an outage must not use up the owner's attempts.
@@ -75,7 +77,7 @@ const nextAuth = NextAuth({
           safeLogger.error("[Auth] Database unavailable during sign in:", error.cause);
           throw new LoginUnavailableError();
         }
-        if (!isValid) {
+        if (!verified) {
           return null;
         }
         loginThrottle.recordSuccess(client);
@@ -98,8 +100,9 @@ const nextAuth = NextAuth({
               }),
             { label: "authorize:owner" },
           );
-          const sessionId = await startSession(owner.id, request.headers.get("user-agent"));
-          return { ...owner, sessionId };
+          const userAgent = request.headers.get("user-agent");
+          const sessionId = await startSession(owner.id, verified.storedHash, userAgent);
+          return sessionId ? { ...owner, sessionId } : null;
         } catch (dbError) {
           safeLogger.error("[Auth] Database unavailable during sign in:", dbError);
           throw new LoginUnavailableError();
@@ -126,6 +129,7 @@ const nextAuth = NextAuth({
       if (token?.id && session.user) {
         session.user.id = token.id as string;
       }
+      session.sessionId = token.sessionId as string;
       if (token.unverified) session.unverified = true;
       return session;
     },
