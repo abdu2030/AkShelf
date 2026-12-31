@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import type { ExportDataJson, ExportTitleItem, RestorePreview, RestoreSummary } from "./types";
 
@@ -118,12 +120,22 @@ export async function restoreBackup(userId: string, data: ExportDataJson): Promi
         current.updatedAt.getTime() === entry.updatedAt.getTime();
       return isSame ? [] : [entry];
     });
-    // Replaced rather than updated, because updates would need a query each.
+    // Changed in place, because the note, tags and rewatches of a title go when its entry is
+    // deleted. In SQL, because Prisma would need a query for each entry.
     for (const batch of batches(changedEntries)) {
-      await tx.userTitle.deleteMany({
-        where: { userId, titleId: { in: batch.map((entry) => entry.titleId) } },
-      });
-      await tx.userTitle.createMany({ data: batch });
+      const rows = batch.map(
+        (entry) => Prisma.sql`(${randomUUID()}, ${userId}, ${entry.titleId}, ${entry.status},
+          ${entry.rating}, ${entry.startedAt}, ${entry.watchedAt}, ${entry.createdAt},
+          ${entry.updatedAt})`,
+      );
+      await tx.$executeRaw`
+        INSERT INTO "user_titles" ("id", "user_id", "title_id", "status", "rating", "started_at",
+          "watched_at", "created_at", "updated_at")
+        VALUES ${Prisma.join(rows)}
+        ON CONFLICT ("user_id", "title_id") DO UPDATE SET
+          "status" = EXCLUDED."status", "rating" = EXCLUDED."rating",
+          "started_at" = EXCLUDED."started_at", "watched_at" = EXCLUDED."watched_at",
+          "created_at" = EXCLUDED."created_at", "updated_at" = EXCLUDED."updated_at"`;
     }
 
     // 3. Seasons and episodes that the progress and the history refer to

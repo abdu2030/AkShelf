@@ -38,6 +38,7 @@ model User {
   authSessions   AuthSession[]
   securityEvents SecurityEvent[]
   twoFactor      TwoFactor?
+  tags           Tag[]
 
   @@map("users")
 }
@@ -166,17 +167,65 @@ model UserTitle {
   rating    Float?
   watchedAt DateTime?   @map("watched_at")
   startedAt DateTime?   @map("started_at")
+  note      String?
   createdAt DateTime    @default(now()) @map("created_at")
   updatedAt DateTime    @updatedAt @map("updated_at")
 
-  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  user    User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title   Title      @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  watches Watch[]
+  tags    TitleTag[]
 
   @@unique([userId, titleId])
   @@index([userId, status])
   @@index([userId])
   @@index([titleId])
   @@map("user_titles")
+}
+
+// One time a title was watched. Every watched title has exactly one first watch, which the database
+// keeps equal to user_titles.watched_at (trigger sync_first_watch). The app only writes rewatches
+model Watch {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  titleId   String    @map("title_id")
+  watchedAt DateTime? @map("watched_at")
+  rating    Float?
+  isRewatch Boolean   @map("is_rewatch")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  userTitle UserTitle @relation(fields: [userId, titleId], references: [userId, titleId], onDelete: Cascade)
+
+  @@index([userId, titleId])
+  @@map("watches")
+}
+
+// A personal label. Names are unique per user, also when only the case differs (index tags_user_id_name_key)
+model Tag {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  name      String
+  color     String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  titles TitleTag[]
+
+  @@map("tags")
+}
+
+// A tag on a shelf entry
+model TitleTag {
+  userId  String @map("user_id")
+  titleId String @map("title_id")
+  tagId   String @map("tag_id")
+
+  userTitle UserTitle @relation(fields: [userId, titleId], references: [userId, titleId], onDelete: Cascade)
+  tag       Tag       @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([userId, titleId, tagId])
+  @@index([tagId])
+  @@map("title_tags")
 }
 
 // Episode-level progress tracking
