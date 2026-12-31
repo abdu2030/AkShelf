@@ -5,12 +5,7 @@ import { LibraryView } from "@/components/library";
 export const dynamic = "force-dynamic";
 
 export default async function LibraryPage() {
-  let session = null;
-  try {
-    session = await auth();
-  } catch {
-    session = null;
-  }
+  const session = await auth();
   const userId = session?.user?.id;
   const initialItems = await getLibraryItems({ userId });
 

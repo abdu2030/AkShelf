@@ -67,6 +67,37 @@ test.describe("Security Boundaries & Permission Controls (Day 45)", () => {
     });
   });
 
+  test.describe("Ended sessions", () => {
+    // A sign-in of its own, because this test ends it.
+    test.use({ storageState: { cookies: [], origins: [] } });
+
+    test("signing out also ends copies of the session cookie", async ({ page, browser }) => {
+      await page.goto("/login");
+      await page.fill('input[name="email"]', OWNER_EMAIL);
+      await page.fill('input[name="password"]', OWNER_PASSWORD);
+      await page.getByRole("button", { name: /sign in/i }).click();
+      await page.waitForURL((url) => url.pathname === "/");
+
+      const copy = await browser.newContext({ storageState: await page.context().storageState() });
+      const copiedPage = await copy.newPage();
+      await copiedPage.goto("/library");
+      await expect(copiedPage).toHaveURL(/\/library$/);
+
+      await page.goto("/settings");
+      await page
+        .getByRole("main")
+        .getByRole("button", { name: /log out/i })
+        .click();
+      await page.waitForURL((url) => url.pathname === "/login");
+
+      // The copy is refused by the API, which the proxy does not cover, and by every page.
+      expect((await copy.request.get("/api/search?q=test")).status()).toBe(401);
+      await copiedPage.goto("/library");
+      await expect(copiedPage).toHaveURL(/\/login\?callbackUrl=%2Flibrary$/);
+      await copy.close();
+    });
+  });
+
   test.describe("Authenticated Session Boundary", () => {
     // Uses the authenticated storage state from auth.setup.ts
     test("redirects authenticated owner away from /login back to dashboard", async ({ page }) => {

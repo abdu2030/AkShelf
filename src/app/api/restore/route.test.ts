@@ -40,6 +40,12 @@ describe("POST /api/restore", () => {
     expect(restoreBackup).not.toHaveBeenCalled();
   });
 
+  it("restores nothing while the session cannot be checked", async () => {
+    vi.mocked(auth).mockRejectedValue(new Error("The session could not be checked"));
+    expect((await send(backup)).status).toBe(503);
+    expect(restoreBackup).not.toHaveBeenCalled();
+  });
+
   it("refuses types that another site could send without permission", async () => {
     for (const type of ["text/plain", "multipart/form-data", "application/x-www-form-urlencoded"]) {
       expect((await send(backup, { type })).status).toBe(415);

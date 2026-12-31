@@ -1,4 +1,5 @@
-import NextAuth, { CredentialsSignin } from "next-auth";
+import { cache } from "react";
+import NextAuth, { CredentialsSignin, type Session } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
@@ -8,9 +9,27 @@ import {
   LOGIN_THROTTLED_CODE,
   LOGIN_UNAVAILABLE_CODE,
   PasswordLookupError,
+  SessionLookupError,
 } from "@/lib/auth/errors";
+import {
+  checkSession,
+  endSession,
+  SESSION_MAX_AGE_SECONDS,
+  startSession,
+} from "@/lib/auth/session-store";
 import { getClientAddress, loginThrottle } from "@/lib/security/login-throttle";
 import { safeLogger } from "@/lib/security/sanitizer";
+
+declare module "next-auth" {
+  interface User {
+    /** Set at sign in: the row in auth_sessions that keeps the cookie valid. */
+    sessionId?: string;
+  }
+  interface Session {
+    /** The cookie is genuine, but the database did not say whether the session was ended. */
+    unverified?: boolean;
+  }
+}
 
 class LoginThrottledError extends CredentialsSignin {
   code = LOGIN_THROTTLED_CODE;
@@ -20,7 +39,7 @@ class LoginUnavailableError extends CredentialsSignin {
   code = LOGIN_UNAVAILABLE_CODE;
 }
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const nextAuth = NextAuth({
   trustHost: true,
   providers: [
     Credentials({
@@ -66,7 +85,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // Get or create the owner. A session needs the real record: one made up during an outage
         // would stay signed in afterwards with an empty shelf and fail to save anything.
         try {
-          return await withDbRetry(
+          const owner = await withDbRetry(
             () =>
               prisma.user.upsert({
                 where: { email: ownerEmail },
@@ -75,9 +94,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                   email: ownerEmail,
                   name: "AkShelf Owner",
                 },
+                select: { id: true, email: true, name: true },
               }),
             { label: "authorize:owner" },
           );
+          const sessionId = await startSession(owner.id, request.headers.get("user-agent"));
+          return { ...owner, sessionId };
         } catch (dbError) {
           safeLogger.error("[Auth] Database unavailable during sign in:", dbError);
           throw new LoginUnavailableError();
@@ -87,16 +109,30 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ],
   callbacks: {
     jwt: async ({ token, user }) => {
-      if (user?.id) {
+      if (user) {
         token.id = user.id;
+        token.sessionId = user.sessionId;
+        return token;
       }
+
+      // Runs for every request. Returning null signs the visitor out. An outage must not do that,
+      // so the cookie is kept, and auth() below refuses to go on.
+      const status = await checkSession(token.sessionId, token.id);
+      if (status === "ended") return null;
+      token.unverified = status === "unverified";
       return token;
     },
     session: async ({ session, token }) => {
       if (token?.id && session.user) {
         session.user.id = token.id as string;
       }
+      if (token.unverified) session.unverified = true;
       return session;
+    },
+  },
+  events: {
+    signOut: async (message) => {
+      if ("token" in message) await endSession(message.token?.sessionId);
     },
   },
   pages: {
@@ -104,5 +140,22 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
   session: {
     strategy: "jwt",
+    maxAge: SESSION_MAX_AGE_SECONDS,
   },
+});
+
+export const { handlers, signIn, signOut } = nextAuth;
+
+/** For src/proxy.ts only. It has to look at `req.auth.unverified` itself. */
+export const authProxy = nextAuth.auth;
+
+/**
+ * The current session, or null for a visitor who is not signed in. Throws when the database cannot
+ * tell whether the session was ended, so that nothing is shown or saved on a guess.
+ * Within one page it is looked up once.
+ */
+export const auth = cache(async (): Promise<Session | null> => {
+  const session = await nextAuth.auth();
+  if (session?.unverified) throw new SessionLookupError("The session could not be checked");
+  return session;
 });

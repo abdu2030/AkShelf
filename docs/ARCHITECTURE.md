@@ -30,7 +30,7 @@ AkShelf is designed from first principles as a **private, single-user personal e
                  ├───────────────────┬───────────────────┤
                  ▼                   ▼                   ▼
         [Server Actions]      [Auth.js v5]      [Metadata Services]
-      (Tracking, Progress)    (Session JWT)     (TMDB v4, AniList)
+      (Tracking, Progress)  (Checked session)   (TMDB v4, AniList)
                  │                                       │
                  └───────────────────┬───────────────────┘
                                      ▼
@@ -95,15 +95,19 @@ AkShelf/
 
 The PostgreSQL database is managed via Prisma ORM (`prisma/schema.prisma`):
 
-| Model              | Table Name      | Purpose & Cardinality                                                                                                                                                               |
-| :----------------- | :-------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`User`**         | `users`         | Single owner identity record with email, hashed credentials, and timestamps.                                                                                                        |
-| **`Title`**        | `titles`        | Normalized external media metadata (movies, TV, anime) keyed by unique `[externalSource, externalId]`.                                                                              |
-| **`Season`**       | `seasons`       | TV and anime season groupings keyed by `[titleId, seasonNumber]`.                                                                                                                   |
-| **`Episode`**      | `episodes`      | Granular episode metadata keyed by `[seasonId, episodeNumber]`.                                                                                                                     |
-| **`UserTitle`**    | `user_titles`   | Core tracking state: user status (`WATCHED`, `WATCHING`, `PLAN_TO_WATCH`, `ON_HOLD`, `DROPPED`), decimal float rating (`1.0–10.0`), and watch dates. Unique on `[userId, titleId]`. |
-| **`UserEpisode`**  | `user_episodes` | Episode-level completion progress and watch timestamps. Unique on `[userId, episodeId]`.                                                                                            |
-| **`WatchHistory`** | `watch_history` | Append-only chronological audit trail of all status transitions, ratings, and episode completions.                                                                                  |
+| Model               | Table Name        | Purpose & Cardinality                                                                                                                                                               |
+| :------------------ | :---------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`User`**          | `users`           | Single owner identity record with email, hashed credentials, and timestamps.                                                                                                        |
+| **`Title`**         | `titles`          | Normalized external media metadata (movies, TV, anime) keyed by unique `[externalSource, externalId]`.                                                                              |
+| **`Season`**        | `seasons`         | TV and anime season groupings keyed by `[titleId, seasonNumber]`.                                                                                                                   |
+| **`Episode`**       | `episodes`        | Granular episode metadata keyed by `[seasonId, episodeNumber]`.                                                                                                                     |
+| **`UserTitle`**     | `user_titles`     | Core tracking state: user status (`WATCHED`, `WATCHING`, `PLAN_TO_WATCH`, `ON_HOLD`, `DROPPED`), decimal float rating (`1.0–10.0`), and watch dates. Unique on `[userId, titleId]`. |
+| **`UserEpisode`**   | `user_episodes`   | Episode-level completion progress and watch timestamps. Unique on `[userId, episodeId]`.                                                                                            |
+| **`WatchHistory`**  | `watch_history`   | Append-only chronological audit trail of all status transitions, ratings, and episode completions.                                                                                  |
+| **`AuthSession`**   | `auth_sessions`   | One row per sign-in, with the device and when it was last seen. A cookie works only while its row exists and is not revoked.                                                        |
+| **`LoginAttempt`**  | `login_attempts`  | Failed sign-ins per hashed client address. Not used yet.                                                                                                                            |
+| **`SecurityEvent`** | `security_events` | Log of sign-ins and changes to the account's protection. Not used yet.                                                                                                              |
+| **`TwoFactor`**     | `two_factor`      | Encrypted authenticator secret and hashed recovery codes, one per user. Not used yet.                                                                                               |
 
 ---
 
@@ -143,4 +147,5 @@ Pictures do not pass through the server. `src/lib/images/loader.ts` points every
 5. **Closed Data API**: Row level security is on for every table and the Supabase `anon` and `authenticated` roles hold no privileges. Prisma connects as the table owner, so the app is unaffected. `src/lib/db/rls-coverage.test.ts` fails when a new model lacks this, and `npm run deploy:check` verifies the live database.
 6. **Sign-in Throttling**: 5 failed attempts per client (100 overall) in 15 minutes lock sign-in, on both the form and `/api/auth/callback/credentials`. The counter lives in memory, so each server instance counts separately.
 7. **Private by Default**: Search, exports and backup verification require a session, so the deployment cannot be used as an open proxy to the metadata providers. `src/proxy.ts` sends signed-out visitors to `/login` from every other address, including pages added later, and answers a change sent without a session with 401 and a message the page shows. Each server action checks the session again.
-8. **No Invented Data**: The app never fills a gap with sample titles or a made-up account. If the database cannot be reached, sign-in is refused and pages that need the shelf show `src/app/error.tsx`, never an empty shelf.
+8. **Sessions That Can Be Ended**: Signing in adds a row to `auth_sessions`, and the encrypted cookie holds its id. The `jwt` callback in `src/lib/auth/index.ts` looks the row up on every request (`src/lib/auth/session-store.ts`). A cookie whose row is missing, revoked or someone else's is signed out. The answer is reused for 5 seconds, so a click costs one query. If the database cannot answer, the cookie is kept, but `auth()` throws: nothing is shown or saved on a guess.
+9. **No Invented Data**: The app never fills a gap with sample titles or a made-up account. If the database cannot be reached, sign-in is refused and pages that need the shelf show `src/app/error.tsx`, never an empty shelf.

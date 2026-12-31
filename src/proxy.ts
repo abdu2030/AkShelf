@@ -1,10 +1,10 @@
-import { auth } from "@/lib/auth";
-import { SIGNED_OUT_MESSAGE } from "@/lib/auth/errors";
+import { authProxy } from "@/lib/auth";
+import { SHELF_UNAVAILABLE_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/auth/errors";
 import { buildContentPolicy } from "@/lib/security/content-policy";
 import { NextResponse } from "next/server";
 
 export function handleProxy(req: {
-  auth?: unknown;
+  auth?: { user?: unknown; unverified?: boolean } | null;
   method: string;
   headers: Headers;
   nextUrl: { pathname: string; search: string; origin: string };
@@ -13,15 +13,21 @@ export function handleProxy(req: {
   const { pathname, search } = req.nextUrl;
   const isLoginPage = pathname === "/login" || pathname.startsWith("/login/");
 
+  const isChange = req.method !== "GET" && req.method !== "HEAD";
+
+  // Next.js shows these texts to the visitor only if the type is exactly "text/plain".
+  const refuseChange = (status: number, message: string) =>
+    new NextResponse(message, { status, headers: { "Content-Type": "text/plain" } });
+
+  // Pages say themselves that the shelf cannot be reached, but a change needs an answer.
+  if (isLoggedIn && req.auth?.unverified && isChange) {
+    return refuseChange(503, SHELF_UNAVAILABLE_MESSAGE);
+  }
+
   if (!isLoginPage && !isLoggedIn) {
     // A change sent by a page that was open when the session ended. A redirect would send the
-    // change on to /login. Next.js shows this text only if the type is exactly "text/plain".
-    if (req.method !== "GET" && req.method !== "HEAD") {
-      return new NextResponse(SIGNED_OUT_MESSAGE, {
-        status: 401,
-        headers: { "Content-Type": "text/plain" },
-      });
-    }
+    // change on to /login.
+    if (isChange) return refuseChange(401, SIGNED_OUT_MESSAGE);
 
     const loginUrl = new URL("/login", req.nextUrl.origin);
     loginUrl.searchParams.set("callbackUrl", `${pathname}${search}`);
@@ -45,7 +51,7 @@ export function handleProxy(req: {
   return response;
 }
 
-export default auth((req) => handleProxy(req));
+export default authProxy((req) => handleProxy(req));
 
 // Every address except the API, which checks the session itself, and images in the site root.
 // Do not exclude prefetch requests: anyone can send that header and would skip the sign-in check.
