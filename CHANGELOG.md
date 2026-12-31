@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Every sign-in is recorded and checked on each request, so it can be ended. Logging out now also ends copies of the session cookie, which used to work for up to 30 days. Only a short name such as "Chrome on Windows" is stored with it.
 - Changing the password signs out every other device at once. Before, a device that was signed in stayed so for up to 30 days, also with the old password.
+- The limit of 5 wrong passwords in 15 minutes is kept in the database. It used to start over whenever the server restarted, and each server counted for itself. Addresses are stored only as a keyed hash.
+- Settings accepts at most 5 wrong guesses of the current password in 15 minutes. Before, someone at a device that was signed in could guess without a limit.
 - New tables for shared sign-in throttling, a security log and two-factor sign-in, which the next steps use. They are closed to the Supabase Data API like the others.
 
 ### Added
