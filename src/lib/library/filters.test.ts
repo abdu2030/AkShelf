@@ -4,6 +4,7 @@ import {
   defaultLibraryFilters,
   libraryHref,
   parseLibraryFilters,
+  tagHref,
   type LibraryFilterState,
 } from "./filters";
 
@@ -39,11 +40,25 @@ describe("library filters in the URL", () => {
         const filters: LibraryFilterState = {
           type: "TV",
           status: "ON_HOLD",
+          tag: "Rainy day",
           sortField: field,
           sortDirection,
         };
         expect(parse(libraryHref(filters).split("?")[1])).toEqual(filters);
       }
     }
+  });
+
+  it("round-trips every name that a tag can have", () => {
+    expect(tagHref("Rainy day")).toBe("/library?tag=Rainy+day");
+    for (const tag of ["C++", "a&b=c?#", "50% off", "ምርጥ", "映画 👍", "<script>", "null"]) {
+      expect(parse(tagHref(tag).split("?")[1])).toEqual({ ...defaultLibraryFilters, tag });
+    }
+  });
+
+  it("ignores names that no tag can have", () => {
+    expect(parse("tag=")).toEqual(defaultLibraryFilters);
+    expect(parse("tag=%20%00%E2%80%8B")).toEqual(defaultLibraryFilters);
+    expect(parse(`tag=${"a".repeat(41)}`)).toEqual(defaultLibraryFilters);
   });
 });

@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useId, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { Check, Plus, TagIcon, X } from "lucide-react";
 import { changeTagsAction } from "@/actions/tags";
 import { useToast } from "@/components/ui/toast";
+import { tagHref } from "@/lib/library/filters";
 import {
   applyTagChange,
   suggestTags,
@@ -213,9 +215,14 @@ export function TagEditor({ source, id, titleName, tags: tagsOfPage }: TagEditor
                   >
                     <span className="tag-dot h-3 w-3" />
                   </button>
-                  <span dir="auto" title={tag.name} className="min-w-0 truncate">
+                  <Link
+                    href={tagHref(tag.name)}
+                    dir="auto"
+                    title={`Show everything tagged ${tag.name}`}
+                    className="min-w-0 truncate rounded-sm underline-offset-4 hover:underline focus-visible:outline-offset-2"
+                  >
                     {tag.name}
-                  </span>
+                  </Link>
                   <button
                     type="button"
                     data-remove

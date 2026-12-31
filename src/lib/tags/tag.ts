@@ -22,6 +22,12 @@ export interface ShelfTag {
   isOnTitle: boolean;
 }
 
+/** A tag that is in use, as the library needs it. */
+export interface LibraryTag extends Pick<ShelfTag, "name" | "color"> {
+  /** Ids of the cards in the library that have it. */
+  itemIds: string[];
+}
+
 export type TagChange =
   | { type: "add"; name: string }
   | { type: "remove"; name: string }
@@ -47,7 +53,7 @@ export function toTagName(text: string): string {
 export const tagKey = (name: string) => name.toLowerCase();
 
 const collator = new Intl.Collator("en", { numeric: true });
-export const sortTags = (tags: ShelfTag[]) =>
+export const sortTags = <T extends { name: string }>(tags: T[]) =>
   tags.toSorted((a, b) => collator.compare(a.name, b.name));
 
 /** What a change makes of the tags, to show it before the server has answered. */

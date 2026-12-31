@@ -368,6 +368,22 @@ body {
       border-color 300ms ease,
       transform 180ms ease;
   }
+  .tag-filter {
+    border-color: var(--divider);
+    background: color-mix(in srgb, #fff 4%, transparent);
+    font-synthesis: none;
+  }
+  .tag-filter:hover {
+    border-color: color-mix(in srgb, var(--tag) 55%, var(--divider));
+  }
+  .tag-filter[aria-pressed="true"] {
+    border-color: var(--tag);
+    background: color-mix(in srgb, var(--tag) 20%, var(--surface-1));
+    color: var(--text-primary);
+  }
+  .tag-check {
+    color: var(--tag);
+  }
   .tag-button:hover > .tag-dot {
     transform: scale(1.18);
   }

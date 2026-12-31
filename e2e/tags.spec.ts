@@ -40,8 +40,10 @@ test("tags are added, coloured and removed by keyboard alone", async ({ page }) 
   await expect(field(page)).toBeFocused();
   await expect(field(page)).toHaveValue("");
 
-  // Colour: back to the dot of the tag, open, two steps to the right
+  // Colour: back past the cross and the name to the dot, open, two steps to the right
   await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.getByRole("link", { name: cosy })).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   const dot = page.getByRole("button", { name: `Colour of ${cosy}` });
   await expect(dot).toBeFocused();
@@ -93,6 +95,43 @@ test("tags of other titles are suggested while typing", async ({ page }) => {
   await expect(page.getByText("is already on this title")).toBeVisible();
   await field(page).press("Enter");
   await expect(chip(page, String(run))).toHaveCount(1);
+});
+
+test("a tag opens the library with only its titles", async ({ page }) => {
+  const name = `C++ & co ${Date.now()}`;
+  const [tagged, other] = [await addFilm(page), await addFilm(page)];
+  await page.goto(tagged.url);
+  await field(page).fill(name);
+  await save(page, () => field(page).press("Enter"));
+
+  await page.getByRole("link", { name }).click();
+  const cards = page.getByTestId("media-card");
+  const filter = page.getByRole("group", { name: "Filter by tag" }).getByRole("button", { name });
+  const expectFiltered = async () => {
+    await expect(filter).toHaveAttribute("aria-pressed", "true");
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toContainText(tagged.title);
+  };
+  await expectFiltered();
+  expect(new URL(page.url()).searchParams.get("tag")).toBe(name);
+
+  // The link alone is enough, such as a bookmark
+  await page.goto(page.url());
+  await expectFiltered();
+
+  await filter.click();
+  await expect(page).toHaveURL(/\/library$/);
+  await expect(cards.filter({ hasText: other.title })).toBeVisible();
+
+  // Back from the title page to the same view
+  await page.goto(`/library?tag=${encodeURIComponent(name)}`);
+  await cards.getByRole("link", { name: tagged.title }).first().click();
+  await expect(field(page)).toBeEditable();
+  await save(page, () => page.getByRole("button", { name: `Remove tag ${name}` }).click());
+  await page.goBack();
+  await expect(page.getByText(`No title is tagged “${name}”`)).toBeVisible();
+  await page.getByTestId("empty-reset-all-button").click();
+  await expect(cards.filter({ hasText: tagged.title })).toBeVisible();
 });
 
 test("a tag that cannot be saved is taken back", async ({ page, context }) => {

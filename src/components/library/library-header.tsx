@@ -8,6 +8,7 @@ import {
   StatusFilter,
   LibraryFilterCounts,
 } from "./library-filters";
+import type { LibraryTag } from "@/lib/tags/tag";
 import { SortField, SortDirection } from "@/lib/utils/sort";
 
 export interface LibraryHeaderProps {
@@ -18,6 +19,9 @@ export interface LibraryHeaderProps {
   onTypeChange: (type: MediaTypeFilter) => void;
   selectedStatus: StatusFilter;
   onStatusChange: (status: StatusFilter) => void;
+  tags?: LibraryTag[];
+  selectedTag?: string | null;
+  onTagChange?: (tag: string | null) => void;
   counts?: LibraryFilterCounts;
   onResetFilters?: () => void;
   sortField?: SortField;
@@ -40,6 +44,9 @@ export function LibraryHeader({
   onTypeChange,
   selectedStatus,
   onStatusChange,
+  tags,
+  selectedTag,
+  onTagChange,
   counts,
   onResetFilters,
   sortField,
@@ -92,6 +99,9 @@ export function LibraryHeader({
         onTypeChange={onTypeChange}
         selectedStatus={selectedStatus}
         onStatusChange={onStatusChange}
+        tags={tags}
+        selectedTag={selectedTag}
+        onTagChange={onTagChange}
         counts={counts}
         onResetFilters={onResetFilters}
         sortField={sortField}
