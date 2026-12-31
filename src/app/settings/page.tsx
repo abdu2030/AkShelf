@@ -6,6 +6,7 @@ import { useTheme } from "@/components/layout/theme";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { logoutAction } from "@/actions/auth";
+import { APP_VERSION } from "@/lib/version";
 import { ChangePasswordForm } from "@/components/settings/change-password-form";
 import { User, Palette, Database, Info } from "lucide-react";
 
@@ -150,7 +151,7 @@ export default function SettingsPage() {
             <h2 className="text-lg font-bold font-display text-ink">About & Data Sources</h2>
           </div>
           <div className="text-xs text-ink-muted font-medium space-y-2 leading-relaxed">
-            <p>AkShelf Version 1.0.0 (Production Release)</p>
+            <p>AkShelf version {APP_VERSION}</p>
             <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
             <p>Anime data provided by the AniList GraphQL API.</p>
           </div>

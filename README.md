@@ -4,7 +4,7 @@
 > A private, distraction-free tracker for Movies, TV Shows, and Anime built to answer one question with zero friction: _"Did I watch this?"_
 
 [![CI](https://github.com/abdu2030/AkShelf/actions/workflows/ci.yml/badge.svg)](https://github.com/abdu2030/AkShelf/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/Version-v1.0.0-emerald.svg)](https://github.com/abdu2030/AkShelf/releases)
+[![Version](https://img.shields.io/badge/Version-v1.1.0-emerald.svg)](https://github.com/abdu2030/AkShelf/releases)
 [![Next.js](https://img.shields.io/badge/Next.js-16.4-black.svg?logo=next.js)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue.svg?logo=typescript)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-3.4-38B2AC.svg?logo=tailwind-css)](https://tailwindcss.com/)
@@ -107,7 +107,7 @@ Unified Search ───► Instant Status Badge ───► Track / Episode Ch
 
 ### 1. Prerequisites
 
-- **Node.js**: v24 LTS recommended (v22.12 and newer 22.x, or v26, also work)
+- **Node.js**: v24 LTS recommended (v22.22.1 and newer 22.x, or v26, also work)
 - **npm** or **pnpm**
 - A **PostgreSQL** database (local or cloud like [Supabase](https://supabase.com), [Neon](https://neon.tech), or [Railway](https://railway.com))
 - A free **TMDB API Key** (from [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api))
@@ -187,28 +187,31 @@ Open [http://localhost:3000](http://localhost:3000) in your browser. Log in with
 
 ## 🚢 Deployment
 
-### Deploying to Railway (Recommended)
+### Deploying to Render (Recommended)
 
-1. Fork or clone this repository to your GitHub account.
-2. Log into [Railway](https://railway.com/) and click **New Project** > **Deploy from GitHub repo**.
-3. Add a **PostgreSQL** database service to your project on Railway (or connect your Supabase database).
-4. In your web service settings, add your Environment Variables:
-   - `DATABASE_URL`
-   - `DIRECT_URL`
-   - `AUTH_SECRET`
-   - `OWNER_EMAIL`
-   - `OWNER_PASSWORD_HASH`
-   - `TMDB_API_KEY`
-5. Railway will build and deploy the Next.js application automatically.
-6. Generate a public domain under **Networking** > **Generate Domain**.
+You need a [Supabase](https://supabase.com) database (any other PostgreSQL works too) and a [Render](https://render.com) account.
 
-### Deploying to Vercel
+1. **Prepare the database.** Put its two addresses in `.env.local` and run `npm run db:deploy`.
+2. In Render, click **New** > **Web Service** and choose your GitHub repository.
+3. Fill in the form:
 
-1. Push your code to GitHub.
-2. Import the project into [Vercel](https://vercel.com/).
-3. Add your environment variables in the Vercel dashboard under **Project Settings > Environment Variables**.
-4. Set the build command to `prisma generate && next build`.
-5. Deploy!
+   | Field         | Value                                        |
+   | :------------ | :------------------------------------------- |
+   | Region        | The one closest to your database             |
+   | Branch        | `main`                                       |
+   | Language      | `Node`                                       |
+   | Build Command | `npm install --include=dev && npm run build` |
+   | Start Command | `npm start`                                  |
+
+4. Under **Advanced**, set the health check path to `/api/health` and add the [environment variables](#-environment-variables-reference).
+5. Click **Deploy web service**. Your address ends in `.onrender.com` and uses HTTPS.
+6. In the service's **Settings**, set **Auto-Deploy** to **After CI Checks Pass**, so a version that fails its checks never goes live.
+
+The [Deployment Guide](docs/DEPLOYMENT_GUIDE.md) explains each step, how to update and go back, and what to do when something fails.
+
+### Other hosts
+
+AkShelf is a normal Next.js app, so it also runs on [Railway](https://railway.com/) and [Vercel](https://vercel.com/). Import the repository, add the same environment variables and use `npm run build` as the build command.
 
 ---
 

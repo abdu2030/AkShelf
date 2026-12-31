@@ -7,10 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-31
+
+This release closes the security gaps found in version 1.0.0 and gives the app a new look.
+
+**Before you update:** apply the new database migration (`npm run db:deploy`, or see `docs/DEPLOYMENT_GUIDE.md`). On Supabase, tables are publicly readable without it. Then change your password and replace `AUTH_SECRET`.
+
 ### Security
 
 - **Supabase Data API closed** (`prisma/migrations/20261230120000_secure_public_schema`): row level security on every table, no grants for `anon` and `authenticated`, and explicit deny policies. Existing databases must apply this migration; see `docs/DEPLOYMENT_GUIDE.md`. A test fails when a new model lacks row level security, and `npm run deploy:check` verifies the live database.
-- Sign-in is limited to 5 failed attempts per client in 15 minutes, on the form and on the Auth.js endpoint.
+- Sign-in is limited to 5 failed attempts per client in 15 minutes, on the form and on the Auth.js endpoint. On Render, visitors are told apart by the address Cloudflare reports, so a stranger's failed attempts do not lock you out.
+- An old password no longer works for a moment when the database fails to answer during sign-in. The app tries again, then says that your shelf cannot be reached.
 - `/api/search` and backup verification require a session. `/api/health` no longer returns database error details.
 - A changed password now also replaces the environment password when `OWNER_EMAIL` contains capital letters. Unknown emails take as long to reject as wrong passwords.
 - CSV exports neutralise cells that spreadsheets would run as formulas.
@@ -26,16 +33,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Quick find** (`Ctrl K` / `⌘ K`): search titles, open pages, switch theme or download a backup from any page.
 - **Motion system** (`src/app/motion.css`): posters travel into the title page, cards glide when filtering and sorting, 3D poster tilt, a circular theme reveal, rolling numbers and an ambient backdrop. All of it respects reduced motion and reduced transparency.
 - Collection DNA shows a format chart and a rating gauge.
+- Change your password in Settings.
+- Clear the watch history, after a confirmation.
+- The Watchlist page shows the titles you plan to watch, with filters by type.
+- All seasons of a show can be tracked, and marked as watched together.
+- Instructions for deploying to Render (`docs/DEPLOYMENT_GUIDE.md`).
 - `npm run db:deploy` and `npm run db:baseline`.
 - Requirements for version 2.0 (`docs/SRS.md`) and an eight-week plan, day by day (`docs/ROADMAP.md`).
 
 ### Changed
 
+- Cinematic archive design with a new logo and icon.
 - Floating navigation rail and mobile dock, new sign-in screen, and settings grouped in panels.
 - Library filters and sorting live in the URL, so they can be bookmarked and survive the back button.
 - Route protection moved from `src/middleware.ts` to `src/proxy.ts`, the name Next.js 16 expects, and now runs on Node.js.
 - Prisma 7 (`prisma.config.ts`). Existing databases, migrations and connection addresses keep working without changes. Prisma now talks to PostgreSQL through the `pg` driver.
-- Vitest 5 runs the unit tests, which needs Node.js 22.12, 24 or 26.
+- Vitest 5 runs the unit tests. Development needs Node.js 22.22.1, 24 or 26.
 - Pages render on demand, because a nonce cannot be added to pages built in advance.
 - When the database cannot be reached, pages say so and offer to try again (`src/app/error.tsx`), instead of showing an empty shelf or sample titles.
 
@@ -48,10 +61,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A status or movie change that could not be saved now says why, instead of silently switching back.
 - Restoring a backup had 5 seconds to finish, which was too short for most libraries. It now has 10 minutes, and a failed restore no longer reports titles as restored.
 - Database code is no longer part of what the title page sends to the browser.
+- A finished show moves to Watched in the library and in the episode list at the same time.
+- Brief connection problems with the database are retried, also when its host has several addresses.
 - Links from Home such as "Watched" or "View highest rated" opened the library unfiltered.
 - The `users.password_hash` column was missing from the migration history.
 - Pages were briefly rendered twice while loading, because reading the saved theme discarded content that was still arriving.
 - Dialogs opened from code return focus to where it was, instead of losing it.
+- With the theme on System, an open page follows when the system switches between light and dark.
+- The history filter no longer shows a type that is not listed after loading fails.
 
 ---
 

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { GET as getHealth } from "./route";
 import * as dbHealth from "@/lib/db/health";
+import { APP_VERSION } from "@/lib/version";
 
 vi.mock("@/lib/db/health", () => ({
   checkDatabaseConnection: vi.fn(),
@@ -23,7 +24,7 @@ describe("Health Check API (/api/health)", () => {
     const body = await response.json();
     expect(body.status).toBe("ok");
     expect(body.app).toBe("AkShelf");
-    expect(body.version).toBe("1.0.0");
+    expect(body.version).toBe(APP_VERSION);
     expect(body.services.database.status).toBe("connected");
   });
 

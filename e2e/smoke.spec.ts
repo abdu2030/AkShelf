@@ -1,4 +1,5 @@
 import { test, expect } from "playwright/test";
+import { APP_VERSION } from "../src/lib/version";
 
 test.describe("Production Smoke Test Suite across Viewports & Devices (Day 52)", () => {
   test("health check endpoint returns 200 OK and connected database", async ({ request }) => {
@@ -8,7 +9,7 @@ test.describe("Production Smoke Test Suite across Viewports & Devices (Day 52)",
     const data = await response.json();
     expect(data.status).toBe("ok");
     expect(data.app).toBe("AkShelf");
-    expect(data.version).toBe("1.0.0");
+    expect(data.version).toBe(APP_VERSION);
     expect(data.services.database.status).toBe("connected");
   });
 

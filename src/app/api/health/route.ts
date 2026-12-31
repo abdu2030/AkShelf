@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkDatabaseConnection } from "@/lib/db/health";
 import { safeLogger } from "@/lib/security/sanitizer";
+import { APP_VERSION } from "@/lib/version";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export async function GET() {
   const payload = {
     status: isHealthy ? "ok" : "degraded",
     app: "AkShelf",
-    version: "1.0.0",
+    version: APP_VERSION,
     timestamp: new Date().toISOString(),
     uptimeSeconds: Math.floor(process.uptime()),
     services: {

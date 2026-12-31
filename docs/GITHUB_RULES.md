@@ -4,7 +4,7 @@ How to build a clean, professional repository for AkShelf from Day 1 to the v1.0
 
 - **Project**: AkShelf - personal movie, TV show & anime tracker
 - **Stack**: Next.js, TypeScript, Tailwind, Prisma, PostgreSQL (Supabase)
-- **Data**: TMDB + AniList, deployed on Vercel
+- **Data**: TMDB + AniList, deployed on Render
 - **Companion to**: 8-week implementation roadmap (Day 1 - Day 56)
 - **Edition**: October 2026
 
