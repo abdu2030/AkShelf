@@ -6,7 +6,11 @@ import { prisma } from "@/lib/db";
 import bcrypt from "bcryptjs";
 import { loginSchema, validateCallbackUrl, changePasswordSchema } from "@/lib/validation/auth";
 import { verifyPasswordHash } from "@/lib/auth/password";
-import { LOGIN_THROTTLED_CODE, LOGIN_UNAVAILABLE_CODE } from "@/lib/auth/errors";
+import {
+  LOGIN_THROTTLED_CODE,
+  LOGIN_UNAVAILABLE_CODE,
+  SHELF_UNAVAILABLE_MESSAGE,
+} from "@/lib/auth/errors";
 
 export type LoginState = {
   error?: string;
@@ -48,7 +52,7 @@ export async function loginAction(
         return { error: "Too many sign in attempts. Wait 15 minutes and try again." };
       }
       if ("code" in error && error.code === LOGIN_UNAVAILABLE_CODE) {
-        return { error: "Your shelf cannot be reached right now. Try again in a moment." };
+        return { error: SHELF_UNAVAILABLE_MESSAGE };
       }
       return { error: "That email or password is not right." };
     }

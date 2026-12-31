@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { SHELF_UNAVAILABLE_MESSAGE } from "@/lib/auth/errors";
 import { readBackupFile } from "@/lib/export/backup-file";
 import { BACKUP_TOO_LARGE, MAX_BACKUP_BYTES } from "@/lib/export/limits";
 import { previewBackup, restoreBackup } from "@/lib/export/restore-service";
@@ -33,7 +34,12 @@ async function readLimited(request: Request): Promise<string | null> {
  * cover /api, so the session is checked here.
  */
 export async function POST(request: Request) {
-  const session = await auth();
+  let session;
+  try {
+    session = await auth();
+  } catch {
+    return refuse(503, SHELF_UNAVAILABLE_MESSAGE);
+  }
   const userId = session?.user?.id;
   if (!userId) {
     return refuse(401, "You are signed out. Sign in to restore a backup.");
@@ -59,7 +65,7 @@ export async function POST(request: Request) {
     return refuse(
       500,
       isPreview
-        ? "Your shelf cannot be reached right now. Try again in a moment."
+        ? SHELF_UNAVAILABLE_MESSAGE
         : "The backup could not be restored. It is safe to try again.",
     );
   }

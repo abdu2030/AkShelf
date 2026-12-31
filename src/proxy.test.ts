@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import path from "node:path";
 import { unstable_doesMiddlewareMatch as doesProxyRun } from "next/experimental/testing/server";
 import { describe, expect, it } from "vitest";
+import { SHELF_UNAVAILABLE_MESSAGE } from "@/lib/auth/errors";
 import { config, handleProxy } from "./proxy";
 
 const origin = "http://localhost:3000";
@@ -9,7 +10,12 @@ const owner = { user: { id: "user-1", email: "owner@akshelf.local" } };
 
 function visit(
   pathname: string,
-  { auth = null as unknown, method = "GET", search = "", headers = {} } = {},
+  {
+    auth = null as Parameters<typeof handleProxy>[0]["auth"],
+    method = "GET",
+    search = "",
+    headers = {},
+  } = {},
 ) {
   return handleProxy({
     auth,
@@ -67,6 +73,17 @@ describe("Route protection in the proxy", () => {
 
     expect(visit("/login", { method: "POST" }).status).toBe(200);
     expect(visit("/title/tmdb-550", { method: "POST", auth: owner }).status).toBe(200);
+  });
+
+  it("refuses a change, but not a page, while a session cannot be checked", async () => {
+    const auth = { ...owner, unverified: true };
+    const change = visit("/title/tmdb-550", { method: "POST", auth });
+
+    expect(change.status).toBe(503);
+    expect(change.headers.get("content-type")).toBe("text/plain");
+    expect(await change.text()).toBe(SHELF_UNAVAILABLE_MESSAGE);
+    // The page says so itself. Sending the owner to /login would look like being signed out.
+    expect(visit("/library", { auth }).status).toBe(200);
   });
 
   it("protects addresses that have no page yet", () => {

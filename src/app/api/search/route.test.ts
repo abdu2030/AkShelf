@@ -18,6 +18,7 @@ vi.mock("@/lib/db", () => ({
 
 const mockAuth = auth as unknown as {
   mockResolvedValue: (value: unknown) => void;
+  mockRejectedValue: (error: Error) => void;
   mockResolvedValueOnce: (value: unknown) => void;
 };
 
@@ -38,6 +39,14 @@ describe("GET /api/search", () => {
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: "Unauthorized" });
     expect(search).not.toHaveBeenCalled();
+  });
+
+  it("does not call a visitor signed out because the session cannot be checked", async () => {
+    mockAuth.mockRejectedValue(new Error("The session could not be checked"));
+
+    const response = await GET(new NextRequest("http://localhost:3000/api/search?q=Inception"));
+
+    expect(response.status).toBe(503);
   });
 
   it("returns empty arrays when query length is less than 2", async () => {

@@ -18,6 +18,16 @@ describe("Export API Routes (/api/export/json & /api/export/csv)", () => {
     vi.clearAllMocks();
   });
 
+  it("exports nothing while the session cannot be checked", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(auth).mockRejectedValue(new Error("The session could not be checked"));
+
+    expect((await getJsonExport()).status).toBe(500);
+    expect((await getCsvExport()).status).toBe(500);
+    expect(exportService.generateJsonExport).not.toHaveBeenCalled();
+    expect(exportService.generateCsvExport).not.toHaveBeenCalled();
+  });
+
   describe("GET /api/export/json", () => {
     it("returns 401 Unauthorized when session is unauthenticated", async () => {
       vi.mocked(auth).mockResolvedValueOnce(null as never);

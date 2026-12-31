@@ -32,11 +32,11 @@ export interface SearchResultItem {
 const MAX_QUERY_LENGTH = 200;
 
 export async function GET(request: NextRequest) {
-  let session = null;
+  let session;
   try {
     session = await auth();
   } catch {
-    session = null;
+    return NextResponse.json({ error: "Search is unavailable" }, { status: 503 });
   }
   const userId = session?.user?.id;
 

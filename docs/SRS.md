@@ -46,13 +46,13 @@ One owner on a phone, tablet or desktop. There is no registration, no second rol
 
 ### 2.2 Operating environment
 
-| Part     | Choice                                                                        |
-| :------- | :---------------------------------------------------------------------------- |
-| App      | Next.js 16 (App Router, Server Actions), React 19, TypeScript, Tailwind CSS 4 |
-| Database | PostgreSQL on Supabase through Prisma 7                                       |
-| Sign-in  | Auth.js 5, email and password, signed session cookie                          |
-| Hosting  | Render web service. Vercel and Railway also work                              |
-| Browsers | Current Chrome, Edge, Safari and Firefox, from 360px wide                     |
+| Part     | Choice                                                                          |
+| :------- | :------------------------------------------------------------------------------ |
+| App      | Next.js 16 (App Router, Server Actions), React 19, TypeScript, Tailwind CSS 4   |
+| Database | PostgreSQL on Supabase through Prisma 7                                         |
+| Sign-in  | Auth.js 5, email and password, encrypted cookie checked against `auth_sessions` |
+| Hosting  | Render web service. Vercel and Railway also work                                |
+| Browsers | Current Chrome, Edge, Safari and Firefox, from 360px wide                       |
 
 ### 2.3 Constraints
 
@@ -206,22 +206,23 @@ Supabase serves every table in the `public` schema over its Data API. Prisma cre
 
 ### 5.2 Everything else
 
-| Id     | Requirement                                                                                             | State      |
-| :----- | :------------------------------------------------------------------------------------------------------ | :--------- |
-| SEC-03 | At most 5 failed sign-ins per client in 15 minutes, on every sign-in endpoint.                          | Done       |
-| SEC-04 | Search, export, restore and backup checks require a session.                                            | Done       |
-| SEC-05 | Public responses never contain database errors, paths or secrets.                                       | Done       |
-| SEC-06 | CSV exports cannot run formulas in a spreadsheet.                                                       | Done       |
-| SEC-07 | The production content policy allows no `eval` and no third-party connections.                          | Done       |
-| SEC-08 | Sign-in throttling is shared by all server instances. Today each instance counts for itself.            | Week 2     |
-| SEC-09 | Changing the password signs out every other device. Today an old session stays valid for up to 30 days. | Week 2     |
-| SEC-10 | Optional two-factor sign-in with an authenticator app, plus ten single-use recovery codes.              | Week 2     |
-| SEC-11 | Settings lists active sessions, with sign-out for each, and a log of security events.                   | Week 2     |
-| SEC-12 | Scripts run only with a per-request nonce, which removes `unsafe-inline`.                               | Done       |
-| SEC-13 | Tracking actions reject requests without a session, and the app never shows demo data as the owner's.   | Done       |
-| SEC-14 | No known high or critical advisory in installed packages. CI fails when one appears.                    | Done       |
-| SEC-15 | Two-factor secrets and backups are encrypted with a key that is not in the database.                    | Weeks 2, 7 |
-| SEC-16 | Scheduled job endpoints require a secret and compare it in constant time.                               | Week 4     |
+| Id     | Requirement                                                                                           | State      |
+| :----- | :---------------------------------------------------------------------------------------------------- | :--------- |
+| SEC-03 | At most 5 failed sign-ins per client in 15 minutes, on every sign-in endpoint.                        | Done       |
+| SEC-04 | Search, export, restore and backup checks require a session.                                          | Done       |
+| SEC-05 | Public responses never contain database errors, paths or secrets.                                     | Done       |
+| SEC-06 | CSV exports cannot run formulas in a spreadsheet.                                                     | Done       |
+| SEC-07 | The production content policy allows no `eval` and no third-party connections.                        | Done       |
+| SEC-08 | Sign-in throttling is shared by all server instances. Today each instance counts for itself.          | Week 2     |
+| SEC-09 | Changing the password signs out every other device. Today only logging out ends a session.            | Week 2     |
+| SEC-10 | Optional two-factor sign-in with an authenticator app, plus ten single-use recovery codes.            | Week 2     |
+| SEC-11 | Settings lists active sessions, with sign-out for each, and a log of security events.                 | Week 2     |
+| SEC-12 | Scripts run only with a per-request nonce, which removes `unsafe-inline`.                             | Done       |
+| SEC-13 | Tracking actions reject requests without a session, and the app never shows demo data as the owner's. | Done       |
+| SEC-14 | No known high or critical advisory in installed packages. CI fails when one appears.                  | Done       |
+| SEC-15 | Two-factor secrets and backups are encrypted with a key that is not in the database.                  | Weeks 2, 7 |
+| SEC-16 | Scheduled job endpoints require a secret and compare it in constant time.                             | Week 4     |
+| SEC-17 | A session that is unknown or was ended is signed out, on pages, changes and the API.                  | Done       |
 
 ---
 
@@ -229,18 +230,18 @@ Supabase serves every table in the `public` schema over its Data API. Prisma cre
 
 All new tables carry `user_id` with cascade delete, and RLS.
 
-| Table                 | Purpose        | Main columns                                                                                  |
-| :-------------------- | :------------- | :-------------------------------------------------------------------------------------------- |
-| `auth_sessions`       | SEC-09, SEC-11 | `id`, `created_at`, `last_seen_at`, `device`, `revoked_at`                                    |
-| `login_attempts`      | SEC-08         | `client_hash`, `failed_count`, `window_started_at` (no `user_id`: attempts are anonymous)     |
-| `security_events`     | SEC-11         | `type`, `client_hash`, `occurred_at`                                                          |
-| `two_factor`          | SEC-10         | `secret_encrypted`, `enabled_at`, `last_used_step`, `recovery_code_hashes`                    |
-| `releases`            | CAL-1 to CAL-4 | `title_id`, `season`, `episode`, `airs_on`, `airs_at` (nullable), `fetched_at` (no `user_id`) |
-| `watches`             | NOT-3          | `title_id`, `watched_at`, `rating`, `is_rewatch`                                              |
-| `tags`, `title_tags`  | NOT-2          | `name`, `color`; `tag_id`, `user_title_id`                                                    |
-| `lists`, `list_items` | LST-1 to LST-4 | `name`, `position`, `filter` (JSON, automatic lists); `title_id`, `position`                  |
-| `import_batches`      | IMP-4          | `source`, `created_at`, `undone_at`, `changes` (JSON)                                         |
-| `push_subscriptions`  | PWA-4          | `endpoint`, `keys`, `created_at`                                                              |
+| Table                 | Purpose                | Main columns                                                                                  |
+| :-------------------- | :--------------------- | :-------------------------------------------------------------------------------------------- |
+| `auth_sessions`       | SEC-09, SEC-11, SEC-17 | `id`, `created_at`, `last_seen_at`, `device`, `revoked_at`                                    |
+| `login_attempts`      | SEC-08                 | `client_hash`, `failed_count`, `window_started_at` (no `user_id`: attempts are anonymous)     |
+| `security_events`     | SEC-11                 | `type`, `device`, `client_hash`, `occurred_at`                                                |
+| `two_factor`          | SEC-10                 | `secret_encrypted`, `enabled_at`, `last_used_step`, `recovery_code_hashes`                    |
+| `releases`            | CAL-1 to CAL-4         | `title_id`, `season`, `episode`, `airs_on`, `airs_at` (nullable), `fetched_at` (no `user_id`) |
+| `watches`             | NOT-3                  | `title_id`, `watched_at`, `rating`, `is_rewatch`                                              |
+| `tags`, `title_tags`  | NOT-2                  | `name`, `color`; `tag_id`, `user_title_id`                                                    |
+| `lists`, `list_items` | LST-1 to LST-4         | `name`, `position`, `filter` (JSON, automatic lists); `title_id`, `position`                  |
+| `import_batches`      | IMP-4                  | `source`, `created_at`, `undone_at`, `changes` (JSON)                                         |
+| `push_subscriptions`  | PWA-4                  | `endpoint`, `keys`, `created_at`                                                              |
 
 New columns: `user_titles.note`, `titles.runtime`, `titles.collection_id`, `users.time_zone`, `users.region`, `users.streaming_services`.
 
@@ -304,7 +305,7 @@ Registration and multiple users, public profiles and social features, streaming 
 | Requirements                                   | Roadmap |
 | :--------------------------------------------- | :------ |
 | SEC-01, SEC-12 to SEC-14                       | Week 1  |
-| SEC-08 to SEC-11, SEC-15                       | Week 2  |
+| SEC-08 to SEC-11, SEC-15, SEC-17               | Week 2  |
 | NOT-1 to NOT-4                                 | Week 3  |
 | CAL-1 to CAL-6, SEC-16                         | Week 4  |
 | INS-1 to INS-6                                 | Week 5  |

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Before you update:** apply the new database migration `20261231150000_sign_in_security` (`npm run db:deploy`, or paste it into the Supabase SQL Editor, see `docs/DEPLOYMENT_GUIDE.md`). Without it nobody can sign in, and pages say that the shelf cannot be reached. Everyone has to sign in once more after the update.
+
+### Security
+
+- Every sign-in is recorded and checked on each request, so it can be ended. Logging out now also ends copies of the session cookie, which used to work for up to 30 days. Only a short name such as "Chrome on Windows" is stored with it.
+- New tables for shared sign-in throttling, a security log and two-factor sign-in, which the next steps use. They are closed to the Supabase Data API like the others.
+
 ### Added
 
 - **Restore from backup** in Settings: choose a JSON backup, see its date and what it holds, then confirm. Nothing is deleted, and files from earlier versions still work.
@@ -19,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Search says that it is unavailable while the database cannot be reached, instead of answering as if you were signed out.
 - Pictures load much faster. The browser gets them straight from TMDB and AniList in a small size. Before, the server converted each one first, which took minutes for a page on a small server, happened again after every update, and left some posters missing.
 - Home no longer says "All Episodes Watched" for a show whose number of episodes is unknown.
 

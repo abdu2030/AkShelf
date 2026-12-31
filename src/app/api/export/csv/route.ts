@@ -5,14 +5,14 @@ import { generateCsvExport } from "@/lib/export/export-service";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const session = await auth();
-  const userId = session?.user?.id;
-
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   try {
+    const session = await auth();
+    const userId = session?.user?.id;
+
+    if (!userId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const csvContent = await generateCsvExport(userId);
     const dateStr = new Date().toISOString().split("T")[0];
     const filename = `akshelf-library-${dateStr}.csv`;

@@ -1,13 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/db";
 import { verifyOwnerCredentials } from "@/lib/auth/password";
-import { LOGIN_UNAVAILABLE_CODE, PasswordLookupError } from "@/lib/auth/errors";
+import { LOGIN_UNAVAILABLE_CODE, PasswordLookupError, SessionLookupError } from "@/lib/auth/errors";
+import { checkSession, endSession, startSession } from "@/lib/auth/session-store";
 
 type Authorize = (credentials: unknown, request: Request) => Promise<unknown>;
-const captured = vi.hoisted(() => ({ authorize: undefined as unknown }));
+type Callback = (message: Record<string, unknown>) => Promise<unknown>;
+const captured = vi.hoisted(() => ({
+  authorize: undefined as unknown,
+  config: undefined as unknown,
+  readCookie: vi.fn(),
+}));
 
 vi.mock("next-auth", () => ({
-  default: () => ({ handlers: {}, auth: vi.fn(), signIn: vi.fn(), signOut: vi.fn() }),
+  default: (config: unknown) => {
+    captured.config = config;
+    return { handlers: {}, auth: captured.readCookie, signIn: vi.fn(), signOut: vi.fn() };
+  },
   CredentialsSignin: class CredentialsSignin extends Error {},
 }));
 vi.mock("next-auth/providers/credentials", () => ({
@@ -18,13 +27,21 @@ vi.mock("next-auth/providers/credentials", () => ({
 }));
 vi.mock("@/lib/db", () => ({ prisma: { user: { upsert: vi.fn() } } }));
 vi.mock("@/lib/auth/password", () => ({ verifyOwnerCredentials: vi.fn() }));
+vi.mock("@/lib/auth/session-store", () => ({
+  checkSession: vi.fn(),
+  endSession: vi.fn(),
+  startSession: vi.fn(),
+  SESSION_MAX_AGE_SECONDS: 60,
+}));
 
-import "./index";
+import { auth } from "./index";
+
+const { callbacks, events } = captured.config as Record<string, Record<string, Callback>>;
 
 const signInAs = (email: string) =>
   (captured.authorize as Authorize)(
     { email, password: "a-test-password" },
-    new Request("http://localhost:3000/login"),
+    new Request("http://localhost:3000/login", { headers: { "user-agent": "Firefox/146.0" } }),
   );
 
 describe("owner sign in", () => {
@@ -33,11 +50,29 @@ describe("owner sign in", () => {
     vi.mocked(verifyOwnerCredentials).mockResolvedValue(true);
   });
 
-  it("signs in as the stored owner", async () => {
+  it("signs in as the stored owner and records the session", async () => {
     const owner = { id: "owner-1", email: "owner@akshelf.local" };
     vi.mocked(prisma.user.upsert).mockResolvedValue(owner as never);
+    vi.mocked(startSession).mockResolvedValue("session-1");
 
-    expect(await signInAs(owner.email)).toBe(owner);
+    const user = await signInAs(owner.email);
+    expect(user).toEqual({ ...owner, sessionId: "session-1" });
+    expect(startSession).toHaveBeenCalledWith("owner-1", "Firefox/146.0");
+
+    expect(await callbacks.jwt({ token: {}, user })).toEqual({
+      id: "owner-1",
+      sessionId: "session-1",
+    });
+  });
+
+  it("refuses to sign in when the session cannot be recorded", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(prisma.user.upsert).mockResolvedValue({ id: "owner-1" } as never);
+    vi.mocked(startSession).mockRejectedValue(new Error("Query failed"));
+
+    await expect(signInAs("owner@akshelf.local")).rejects.toMatchObject({
+      code: LOGIN_UNAVAILABLE_CODE,
+    });
   });
 
   it("refuses to sign in when the owner cannot be read, instead of inventing one", async () => {
@@ -66,5 +101,41 @@ describe("owner sign in", () => {
 
     expect(await signInAs("owner@akshelf.local")).toBeNull();
     expect(prisma.user.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe("a session on every request", () => {
+  const token = { id: "owner-1", sessionId: "session-1" };
+  const read = async () => {
+    const checked = await callbacks.jwt({ token: { ...token } });
+    return checked && callbacks.session({ session: { user: {} }, token: checked });
+  };
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it("continues while it is active", async () => {
+    vi.mocked(checkSession).mockResolvedValue("active");
+
+    expect(await read()).toEqual({ user: { id: "owner-1" } });
+    expect(checkSession).toHaveBeenCalledWith("session-1", "owner-1");
+  });
+
+  it("is signed out once it has ended", async () => {
+    vi.mocked(checkSession).mockResolvedValue("ended");
+    expect(await read()).toBeNull();
+  });
+
+  it("is not used while the database cannot be asked, and works again afterwards", async () => {
+    vi.mocked(checkSession).mockResolvedValue("unverified");
+    captured.readCookie.mockImplementation(read);
+    await expect(auth()).rejects.toBeInstanceOf(SessionLookupError);
+
+    vi.mocked(checkSession).mockResolvedValue("active");
+    expect(await auth()).toEqual({ user: { id: "owner-1" } });
+  });
+
+  it("ends in the database when the owner signs out", async () => {
+    await events.signOut({ token });
+    expect(endSession).toHaveBeenCalledWith("session-1");
   });
 });

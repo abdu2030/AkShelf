@@ -9,5 +9,14 @@ export class PasswordLookupError extends Error {
   name = "PasswordLookupError";
 }
 
+/** Shown when a change is refused because the database cannot tell whether the session is valid. */
+export const SHELF_UNAVAILABLE_MESSAGE =
+  "Your shelf cannot be reached right now. Try again in a moment.";
+
+/** Raised when the database cannot tell whether a session is still valid. */
+export class SessionLookupError extends Error {
+  name = "SessionLookupError";
+}
+
 /** `code` on the Auth.js error raised when the database cannot be reached during sign in. */
 export const LOGIN_UNAVAILABLE_CODE = "login_unavailable";
