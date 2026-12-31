@@ -20,10 +20,10 @@ type Confirmation = { storedHash: string | null; error?: undefined } | { error: 
  * Throws when the database cannot answer. Such an attempt is not counted.
  */
 export async function confirmPassword(
-  session: { userId: string; sessionId: string | undefined; client: Client },
+  session: { userId: string; sessionId: string; client: Client },
   password: string,
 ): Promise<Confirmation> {
-  const counters = passwordGuessCounters(session.sessionId ?? session.userId);
+  const counters = passwordGuessCounters(session.sessionId);
   if (!(await claimAttempt(counters))) {
     return { error: "Too many wrong passwords. Wait 15 minutes and try again." };
   }

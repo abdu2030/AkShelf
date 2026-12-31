@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/db";
-import { describeClient, readSecurityLog, recordRefusal, toLogEntries } from "./security-log";
+import {
+  describeClient,
+  isKnownNetwork,
+  readSecurityLog,
+  recordRefusal,
+  toLogEntries,
+} from "./security-log";
 
 vi.mock("@/lib/db", () => ({
   prisma: {
@@ -48,6 +54,23 @@ describe("describeClient", () => {
 
   it("does not take two unknown addresses for the same one", () => {
     expect(describeClient(new Headers())).toEqual({ device: null, clientHash: null });
+  });
+});
+
+describe("isKnownNetwork", () => {
+  it("is one from which the owner got in, not one that was only refused", async () => {
+    db.findFirst.mockResolvedValue(null);
+    expect(await isKnownNetwork("owner@example.com", client)).toBe(false);
+    expect(db.findFirst.mock.calls[0][0]?.where).toEqual({
+      user: { email: "owner@example.com" },
+      clientHash: client.clientHash,
+      type: { startsWith: "signed_in" },
+    });
+
+    db.findFirst.mockResolvedValue({ id: "sign-in" } as never);
+    expect(await isKnownNetwork("owner@example.com", client)).toBe(true);
+    // Without an address, everyone would be the same visitor.
+    expect(await isKnownNetwork("owner@example.com", { ...client, clientHash: null })).toBe(false);
   });
 });
 

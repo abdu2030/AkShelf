@@ -4,11 +4,13 @@ import { signOutDeviceAction, signOutOtherDevicesAction } from "./devices";
 import { auth } from "@/lib/auth";
 import { SHELF_UNAVAILABLE_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/auth/errors";
 import { currentClient } from "@/lib/auth/security-log";
+import { moveSessionCookie } from "@/lib/auth/session-cookie";
 import { endDevice, endOtherDevices } from "@/lib/auth/session-store";
 
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ auth: vi.fn() }));
 vi.mock("@/lib/auth/security-log", () => ({ currentClient: vi.fn() }));
+vi.mock("@/lib/auth/session-cookie", () => ({ moveSessionCookie: vi.fn() }));
 vi.mock("@/lib/auth/session-store", () => ({ endDevice: vi.fn(), endOtherDevices: vi.fn() }));
 
 const client = { device: "Firefox on Windows", clientHash: "here" };
@@ -43,8 +45,10 @@ describe("device actions", () => {
   });
 
   it("signs out all others and keeps this one", async () => {
+    vi.mocked(endOtherDevices).mockResolvedValue("new-id");
     expect(await signOutOtherDevicesAction()).toEqual({});
     expect(endOtherDevices).toHaveBeenCalledWith("u1", "this-one", client);
+    expect(moveSessionCookie).toHaveBeenCalledWith("new-id");
   });
 
   it("does nothing for a visitor who is not signed in", async () => {

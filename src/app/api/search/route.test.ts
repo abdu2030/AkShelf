@@ -55,6 +55,8 @@ describe("GET /api/search", () => {
     const data = await response.json();
 
     expect(data).toEqual({ onShelf: [], results: [] });
+    // Neither the browser nor a cache may keep what is on the shelf.
+    expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
   it("shows only catalog results, none marked as tracked, when the shelf is empty", async () => {

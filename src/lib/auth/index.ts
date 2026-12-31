@@ -14,7 +14,13 @@ import {
   SessionLookupError,
   type SecondStepProblem,
 } from "@/lib/auth/errors";
-import { currentClient, describeClient, recordRefusal } from "@/lib/auth/security-log";
+import {
+  currentClient,
+  describeClient,
+  isKnownNetwork,
+  recordRefusal,
+} from "@/lib/auth/security-log";
+import { readSessionCookie } from "@/lib/auth/session-cookie";
 import {
   checkSession,
   endSession,
@@ -82,9 +88,11 @@ const nextAuth = NextAuth({
 
         // Throttled here rather than in the login form action, because the credentials endpoint
         // under /api/auth can be called directly.
-        const counters = signInCounters(getClientAddress(request.headers));
+        let counters: ReturnType<typeof signInCounters>;
         let claim: Claim | null;
         try {
+          const isKnown = await isKnownNetwork(ownerEmail, client);
+          counters = signInCounters(getClientAddress(request.headers), { isKnown });
           claim = await claimAttempt(counters);
         } catch (error) {
           safeLogger.error("[Auth] Database unavailable during sign in:", error);
@@ -205,7 +213,16 @@ export const authProxy = nextAuth.auth;
  * Within one page it is looked up once.
  */
 export const auth = cache(async (): Promise<Session | null> => {
-  const session = await nextAuth.auth();
-  if (session?.unverified) throw new SessionLookupError("The session could not be checked");
-  return session;
+  const token = await readSessionCookie();
+  if (!token) return null;
+
+  const { id, sessionId, name, email, exp = 0 } = token;
+  const status = await checkSession(sessionId, id);
+  if (status === "unverified") throw new SessionLookupError("The session could not be checked");
+  if (status === "ended") return null;
+  return {
+    user: { id: id as string, name, email },
+    sessionId: sessionId as string,
+    expires: new Date(exp * 1000).toISOString(),
+  };
 });

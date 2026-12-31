@@ -46,7 +46,7 @@ describe("loginAction", () => {
   it.each([
     [SECOND_STEP_CODES.wrongCode, "type the newest one"],
     [SECOND_STEP_CODES.wrongRecoveryCode, "typing mistakes"],
-    [SECOND_STEP_CODES.throttled, "or use a recovery code"],
+    [SECOND_STEP_CODES.throttled, "Use a recovery code"],
     [SECOND_STEP_CODES.unreadable, "Use a recovery code"],
   ])("stays at the second step after %s", async (code, text) => {
     refuse(code);

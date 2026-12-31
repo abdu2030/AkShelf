@@ -86,6 +86,16 @@ export async function forgetOldEvents(tx: Prisma.TransactionClient, userId: stri
   await tx.securityEvent.deleteMany({ where: { userId, occurredAt: { lt: oldest } } });
 }
 
+/** Tells whether the owner has signed in from this network before. */
+export async function isKnownNetwork(email: string, { clientHash }: Client): Promise<boolean> {
+  if (!clientHash) return false;
+  const signIn = await prisma.securityEvent.findFirst({
+    where: { user: { email }, clientHash, type: { startsWith: "signed_in" } },
+    select: { id: true },
+  });
+  return signIn !== null;
+}
+
 /** Never throws, because the visitor is refused whether or not it can be written down. */
 export async function recordRefusal(
   owner: { id: string } | { email: string },

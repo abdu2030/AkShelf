@@ -4,11 +4,13 @@ import { changePasswordAction } from "./auth";
 import { auth } from "@/lib/auth";
 import { SHELF_UNAVAILABLE_MESSAGE } from "@/lib/auth/errors";
 import { currentClient, recordRefusal } from "@/lib/auth/security-log";
+import { moveSessionCookie } from "@/lib/auth/session-cookie";
 import { replacePassword } from "@/lib/auth/session-store";
 import { prisma } from "@/lib/db";
 import { claimAttempt, clearAttempts, releaseAttempt } from "@/lib/security/login-throttle";
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(), signIn: vi.fn(), signOut: vi.fn() }));
+vi.mock("@/lib/auth/session-cookie", () => ({ moveSessionCookie: vi.fn() }));
 vi.mock("@/lib/auth/session-store", () => ({ replacePassword: vi.fn() }));
 vi.mock("@/lib/auth/security-log", () => ({ currentClient: vi.fn(), recordRefusal: vi.fn() }));
 vi.mock("@/lib/security/login-throttle", async (original) => ({
@@ -39,7 +41,7 @@ describe("changePasswordAction", () => {
     process.env.OWNER_PASSWORD_HASH = envHash;
     vi.mocked(auth).mockResolvedValue({ user: { id: "u1" }, sessionId: "session-1" } as never);
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: "u1", passwordHash: null } as never);
-    vi.mocked(replacePassword).mockResolvedValue(true);
+    vi.mocked(replacePassword).mockResolvedValue("session-2");
     vi.mocked(claimAttempt).mockResolvedValue({ isLast: false });
     vi.mocked(currentClient).mockResolvedValue(client);
   });
@@ -54,9 +56,10 @@ describe("changePasswordAction", () => {
     expect(saved).toMatchObject({
       userId: "u1",
       storedHash: null,
-      keepSessionId: "session-1",
+      sessionId: "session-1",
       client,
     });
+    expect(moveSessionCookie).toHaveBeenCalledWith("session-2");
     expect(recordRefusal).not.toHaveBeenCalled();
     expect(bcrypt.compareSync(NEW, saved.newHash)).toBe(true);
     expect(clearAttempts).toHaveBeenCalledTimes(1);
@@ -82,6 +85,14 @@ describe("changePasswordAction", () => {
       "New passwords do not match.",
     );
     expect(replacePassword).not.toHaveBeenCalled();
+  });
+
+  it("refuses a new password of which bcrypt would ignore the end", async () => {
+    expect((await change({ next: "a".repeat(73) })).error).toContain("at most 72");
+    // Fewer characters, but more bytes.
+    expect((await change({ next: "é".repeat(37) })).error).toContain("at most 72");
+    expect(replacePassword).not.toHaveBeenCalled();
+    expect((await change({ next: "a".repeat(72) })).success).toBe(true);
   });
 
   it("refuses a wrong current password", async () => {
@@ -111,9 +122,10 @@ describe("changePasswordAction", () => {
   });
 
   it("does not report success when another device changed the password first", async () => {
-    vi.mocked(replacePassword).mockResolvedValue(false);
+    vi.mocked(replacePassword).mockResolvedValue(null);
     const result = await change();
     expect(result).toEqual({ error: "Current password is not correct.", success: false });
+    expect(moveSessionCookie).not.toHaveBeenCalled();
   });
 
   it("says that nothing changed when the database cannot be reached", async () => {

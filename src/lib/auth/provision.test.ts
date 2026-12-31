@@ -42,6 +42,11 @@ describe("Provisioning utilities", () => {
       expect(result.error).toContain("at least 8 characters");
     });
 
+    it("rejects passwords of which bcrypt would ignore the end", () => {
+      expect(validatePasswordStrength("a".repeat(72))).toEqual({ valid: true });
+      expect(validatePasswordStrength("a".repeat(73)).error).toContain("at most 72 characters");
+    });
+
     it("rejects empty or non-string passwords", () => {
       expect(validatePasswordStrength("").valid).toBe(false);
       // @ts-expect-error testing invalid type

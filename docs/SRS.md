@@ -214,7 +214,7 @@ Supabase serves every table in the `public` schema over its Data API. Prisma cre
 | SEC-06 | CSV exports cannot run formulas in a spreadsheet.                                                     | Done               |
 | SEC-07 | The production content policy allows no `eval` and no third-party connections.                        | Done               |
 | SEC-08 | Sign-in throttling is shared by all server instances, and covers the current password in Settings.    | Done               |
-| SEC-09 | Changing the password signs out every other device.                                                   | Done               |
+| SEC-09 | Changing the password signs out every other device, and copies of this browser's cookie.              | Done               |
 | SEC-10 | Optional two-factor sign-in with an authenticator app, plus ten single-use recovery codes.            | Done               |
 | SEC-11 | Settings lists active sessions, with sign-out for each, and a log of security events.                 | Done               |
 | SEC-12 | Scripts run only with a per-request nonce, which removes `unsafe-inline`.                             | Done               |
@@ -223,6 +223,8 @@ Supabase serves every table in the `public` schema over its Data API. Prisma cre
 | SEC-15 | Two-factor secrets and backups are encrypted with a key that is not in the database.                  | Week 7 for backups |
 | SEC-16 | Scheduled job endpoints require a secret and compare it in constant time.                             | Week 4             |
 | SEC-17 | A session that is unknown or was ended is signed out, on pages, changes and the API.                  | Done               |
+| SEC-18 | A visitor who is not signed in cannot make the server run out of memory with one request.             | Done               |
+| SEC-19 | Every known way to break in has a test (Architecture, "Break-in attempts").                           | Done               |
 
 ---
 
@@ -305,7 +307,7 @@ Registration and multiple users, public profiles and social features, streaming 
 | Requirements                                   | Roadmap |
 | :--------------------------------------------- | :------ |
 | SEC-01, SEC-12 to SEC-14                       | Week 1  |
-| SEC-08 to SEC-11, SEC-15, SEC-17               | Week 2  |
+| SEC-08 to SEC-11, SEC-15, SEC-17 to SEC-19     | Week 2  |
 | NOT-1 to NOT-4                                 | Week 3  |
 | CAL-1 to CAL-6, SEC-16                         | Week 4  |
 | INS-1 to INS-6                                 | Week 5  |

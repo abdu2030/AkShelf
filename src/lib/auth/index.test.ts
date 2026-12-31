@@ -8,7 +8,8 @@ import {
   SECOND_STEP_CODES,
   SessionLookupError,
 } from "@/lib/auth/errors";
-import { recordRefusal } from "@/lib/auth/security-log";
+import { isKnownNetwork, recordRefusal } from "@/lib/auth/security-log";
+import { readSessionCookie } from "@/lib/auth/session-cookie";
 import { checkSession, endSession, startSession } from "@/lib/auth/session-store";
 import { checkSecondStep } from "@/lib/auth/two-factor";
 import { claimAttempt, clearAttempts, releaseAttempt } from "@/lib/security/login-throttle";
@@ -18,13 +19,12 @@ type Callback = (message: Record<string, unknown>) => Promise<unknown>;
 const captured = vi.hoisted(() => ({
   authorize: undefined as unknown,
   config: undefined as unknown,
-  readCookie: vi.fn(),
 }));
 
 vi.mock("next-auth", () => ({
   default: (config: unknown) => {
     captured.config = config;
-    return { handlers: {}, auth: captured.readCookie, signIn: vi.fn(), signOut: vi.fn() };
+    return { handlers: {}, auth: vi.fn(), signIn: vi.fn(), signOut: vi.fn() };
   },
   CredentialsSignin: class CredentialsSignin extends Error {},
 }));
@@ -47,8 +47,10 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("@/lib/auth/security-log", async (original) => ({
   ...(await original<typeof import("@/lib/auth/security-log")>()),
+  isKnownNetwork: vi.fn(),
   recordRefusal: vi.fn(),
 }));
+vi.mock("@/lib/auth/session-cookie", () => ({ readSessionCookie: vi.fn() }));
 vi.mock("@/lib/auth/two-factor", () => ({ checkSecondStep: vi.fn() }));
 vi.mock("@/lib/auth/session-store", () => ({
   checkSession: vi.fn(),
@@ -158,6 +160,16 @@ describe("owner sign in", () => {
     expect(verifyOwnerCredentials).not.toHaveBeenCalled();
   });
 
+  it("does not count a network the owner has used before towards everyone's limit", async () => {
+    vi.mocked(verifyOwnerCredentials).mockResolvedValue(null);
+    for (const isKnown of [false, true]) {
+      vi.mocked(isKnownNetwork).mockResolvedValue(isKnown);
+      await signInAs("owner@akshelf.local");
+      const [counters] = vi.mocked(claimAttempt).mock.lastCall!;
+      expect(counters).toHaveLength(isKnown ? 1 : 2);
+    }
+  });
+
   it("compares no password when attempts cannot be counted", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(claimAttempt).mockRejectedValue(new Error("Query failed"));
@@ -256,15 +268,28 @@ describe("a session on every request", () => {
   it("is signed out once it has ended", async () => {
     vi.mocked(checkSession).mockResolvedValue("ended");
     expect(await read()).toBeNull();
+    vi.mocked(readSessionCookie).mockResolvedValue(token);
+    expect(await auth()).toBeNull();
   });
 
   it("is not used while the database cannot be asked, and works again afterwards", async () => {
     vi.mocked(checkSession).mockResolvedValue("unverified");
-    captured.readCookie.mockImplementation(read);
+    vi.mocked(readSessionCookie).mockResolvedValue({ ...token, email: "a@b.example", exp: 60 });
     await expect(auth()).rejects.toBeInstanceOf(SessionLookupError);
 
     vi.mocked(checkSession).mockResolvedValue("active");
-    expect(await auth()).toEqual({ user: { id: "owner-1" }, sessionId: "session-1" });
+    expect(await auth()).toEqual({
+      user: { id: "owner-1", email: "a@b.example" },
+      sessionId: "session-1",
+      expires: "1970-01-01T00:01:00.000Z",
+    });
+    expect(checkSession).toHaveBeenLastCalledWith("session-1", "owner-1");
+  });
+
+  it("does not exist without a cookie", async () => {
+    vi.mocked(readSessionCookie).mockResolvedValue(null);
+    expect(await auth()).toBeNull();
+    expect(checkSession).not.toHaveBeenCalled();
   });
 
   it("ends in the database when the owner signs out", async () => {
