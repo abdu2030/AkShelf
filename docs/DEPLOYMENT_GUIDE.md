@@ -148,16 +148,17 @@ node -e "const b=require('bcryptjs'); console.log(b.hashSync('YourStrongPassword
 3. Under **Advanced**, set the health check path to `/api/health`. Render then switches to a new version only when that version can reach your database. Until then the old one stays live. The downside: while the database is down, Render restarts the app and shows its own error page. Use `/login` instead if you prefer AkShelf's own message, but then a wrong `DATABASE_URL` can go live.
 4. Add the environment variables:
 
-   | Variable                     | Value                                                                                    |
-   | :--------------------------- | :--------------------------------------------------------------------------------------- |
-   | `DATABASE_URL`               | Supabase pooled address (port 6543, with `?pgbouncer=true&connection_limit=5`)           |
-   | `DIRECT_URL`                 | Supabase direct address (port 5432). Only Prisma commands use it                         |
-   | `AUTH_SECRET`                | The secret from step 3                                                                   |
-   | `NEXTAUTH_URL`               | Your address, for example `https://your-app.onrender.com`. Change it if you add a domain |
-   | `OWNER_EMAIL`                | The email you sign in with                                                               |
-   | `OWNER_PASSWORD_HASH`        | The password hash from step 3. A password changed in the app replaces it                 |
-   | `TMDB_API_READ_ACCESS_TOKEN` | TMDB read access token                                                                   |
-   | `TMDB_API_KEY`               | TMDB API key, if you do not use the token                                                |
+   | Variable                     | Value                                                                                                                          |
+   | :--------------------------- | :----------------------------------------------------------------------------------------------------------------------------- |
+   | `DATABASE_URL`               | Supabase pooled address (port 6543, with `?pgbouncer=true&connection_limit=5`)                                                 |
+   | `DIRECT_URL`                 | Supabase direct address (port 5432). Only Prisma commands use it                                                               |
+   | `AUTH_SECRET`                | The secret from step 3                                                                                                         |
+   | `ENCRYPTION_KEY`             | Another random value: click **Generate**. Locks the two-factor secret, so that a copy of the database is not enough to read it |
+   | `NEXTAUTH_URL`               | Your address, for example `https://your-app.onrender.com`. Change it if you add a domain                                       |
+   | `OWNER_EMAIL`                | The email you sign in with                                                                                                     |
+   | `OWNER_PASSWORD_HASH`        | The password hash from step 3. A password changed in the app replaces it                                                       |
+   | `TMDB_API_READ_ACCESS_TOKEN` | TMDB read access token                                                                                                         |
+   | `TMDB_API_KEY`               | TMDB API key, if you do not use the token                                                                                      |
 
 5. Click **Deploy web service** and follow the log on the **Deploys** page.
 
@@ -177,15 +178,17 @@ A free service goes to sleep after 15 minutes without visitors, and the next vis
 
 #### When something fails
 
-| What you see                                                | Likely cause                                                                                                    |
-| :---------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------- |
-| `husky` or `prisma` not found during the build              | `NODE_ENV=production` is set for the build, which skips the tools. Remove it, or use the build command above    |
-| The build works, but the deploy never goes live             | The health check fails. Open `/api/health` on your address, and check `DATABASE_URL` and the log                |
-| `The server does not support SSL connections`               | Your database is not on Supabase and cannot encrypt. Add `sslmode=disable` only if it is on a private network   |
-| Sign-in works, but the shelf says it cannot load            | The tables are missing. Run `npm run db:deploy`                                                                 |
-| Signed out everywhere after a deploy                        | `AUTH_SECRET` changed, or you updated from 1.1 or older. Sign in again                                          |
-| "Too many sign in attempts", and you cannot wait 15 minutes | Run `DELETE FROM login_attempts;` in the Supabase **SQL Editor**. Restarting the app does not clear it          |
-| Sign-in and every page say that the shelf cannot be reached | The database is down, or the migration `20261231150000_sign_in_security` is missing. Apply it, see **Updating** |
+| What you see                                                | Likely cause                                                                                                                                     |
+| :---------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `husky` or `prisma` not found during the build              | `NODE_ENV=production` is set for the build, which skips the tools. Remove it, or use the build command above                                     |
+| The build works, but the deploy never goes live             | The health check fails. Open `/api/health` on your address, and check `DATABASE_URL` and the log                                                 |
+| `The server does not support SSL connections`               | Your database is not on Supabase and cannot encrypt. Add `sslmode=disable` only if it is on a private network                                    |
+| Sign-in works, but the shelf says it cannot load            | The tables are missing. Run `npm run db:deploy`                                                                                                  |
+| Signed out everywhere after a deploy                        | `AUTH_SECRET` changed, or you updated from 1.1 or older. Sign in again                                                                           |
+| "Too many sign in attempts", and you cannot wait 15 minutes | Run `DELETE FROM login_attempts;` in the Supabase **SQL Editor**. Restarting the app does not clear it                                           |
+| Settings asks for `ENCRYPTION_KEY`                          | Render: **Environment** > **Edit** > **Add variable**, type `ENCRYPTION_KEY`, click **Generate**, and save. Keep a copy in your password manager |
+| Codes of the authenticator app stopped working              | The clock of the phone is wrong, or `ENCRYPTION_KEY` changed. In that case remove the app in Settings and connect it again                       |
+| Sign-in and every page say that the shelf cannot be reached | The database is down, or the migration `20261231150000_sign_in_security` is missing. Apply it, see **Updating**                                  |
 
 #### Other hosts
 

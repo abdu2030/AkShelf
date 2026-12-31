@@ -43,14 +43,15 @@ Escaped Hash: \$2b\$10\$jCJr/XFkJh8qCKfqN6PVwOOuOOGv0Wj7.OJErh4udH/kyeumvrcly  (
 
 Add the following keys to the environment variables of your host, for example **Environment** in Render:
 
-| Variable              | Description                                 | Example                                                                                |
-| :-------------------- | :------------------------------------------ | :------------------------------------------------------------------------------------- |
-| `OWNER_EMAIL`         | Owner login email address                   | `owner@akshelf.local` or `admin@yourdomain.com`                                        |
-| `OWNER_NAME`          | Owner display name                          | `AkShelf Owner`                                                                        |
-| `OWNER_PASSWORD_HASH` | Escaped bcrypt hash (Cost 10+)              | `\$2b\$10\$jCJr/XFkJh8...`                                                             |
-| `AUTH_SECRET`         | 32+ byte random string for JWT signing      | Generated via `openssl rand -base64 32`                                                |
-| `DATABASE_URL`        | Supabase Transaction Pooler URL (Port 6543) | `postgresql://...@pooler.supabase.com:6543/postgres?pgbouncer=true&connection_limit=1` |
-| `DIRECT_URL`          | Supabase Direct Session URL (Port 5432)     | `postgresql://...@pooler.supabase.com:5432/postgres`                                   |
+| Variable              | Description                                                                          | Example                                                                                |
+| :-------------------- | :----------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------- |
+| `OWNER_EMAIL`         | Owner login email address                                                            | `owner@akshelf.local` or `admin@yourdomain.com`                                        |
+| `OWNER_NAME`          | Owner display name                                                                   | `AkShelf Owner`                                                                        |
+| `OWNER_PASSWORD_HASH` | Escaped bcrypt hash (Cost 10+)                                                       | `\$2b\$10\$jCJr/XFkJh8...`                                                             |
+| `AUTH_SECRET`         | 32+ byte random string for JWT signing                                               | Generated via `openssl rand -base64 32`                                                |
+| `ENCRYPTION_KEY`      | Locks the two-factor secret, so that a copy of the database is not enough to read it | Another value from `openssl rand -base64 32`                                           |
+| `DATABASE_URL`        | Supabase Transaction Pooler URL (Port 6543)                                          | `postgresql://...@pooler.supabase.com:6543/postgres?pgbouncer=true&connection_limit=1` |
+| `DIRECT_URL`          | Supabase Direct Session URL (Port 5432)                                              | `postgresql://...@pooler.supabase.com:5432/postgres`                                   |
 
 ---
 

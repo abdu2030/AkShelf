@@ -2,17 +2,10 @@
 
 import { auth, signIn, signOut } from "@/lib/auth";
 import { AuthError } from "next-auth";
-import { prisma } from "@/lib/db";
 import bcrypt from "bcryptjs";
 import { loginSchema, validateCallbackUrl, changePasswordSchema } from "@/lib/validation/auth";
-import { verifyPasswordHash } from "@/lib/auth/password";
+import { confirmPassword, WRONG_PASSWORD_MESSAGE } from "@/lib/auth/confirm-password";
 import { replacePassword } from "@/lib/auth/session-store";
-import {
-  claimAttempt,
-  clearAttempts,
-  passwordChangeCounters,
-  releaseAttempt,
-} from "@/lib/security/login-throttle";
 import { safeLogger } from "@/lib/security/sanitizer";
 import {
   LOGIN_THROTTLED_CODE,
@@ -84,10 +77,6 @@ export async function changePasswordAction(
   formData: FormData,
 ): Promise<ChangePasswordState> {
   const refuse = (error: string): ChangePasswordState => ({ error, success: false });
-  const refuseUnavailable = (error: unknown) => {
-    safeLogger.error("[Auth] The password could not be changed:", error);
-    return refuse(`Your password was not changed. ${SHELF_UNAVAILABLE_MESSAGE}`);
-  };
 
   const session = await auth();
   const userId = session?.user?.id;
@@ -103,39 +92,24 @@ export async function changePasswordAction(
   }
   const { currentPassword, newPassword } = parsed.data;
 
-  const counters = passwordChangeCounters(session.sessionId ?? userId);
   try {
-    if (!(await claimAttempt(counters))) {
-      return refuse("Too many wrong passwords. Wait 15 minutes and try again.");
-    }
+    const { sessionId } = session;
+    const confirmed = await confirmPassword({ userId, sessionId }, currentPassword);
+    if (confirmed.error !== undefined) return refuse(confirmed.error);
+
+    // Fails if another device changed the password in the meantime.
+    const isReplaced = await replacePassword({
+      userId,
+      storedHash: confirmed.storedHash,
+      newHash: await bcrypt.hash(newPassword, 10),
+      keepSessionId: sessionId,
+    });
+    if (!isReplaced) return refuse(WRONG_PASSWORD_MESSAGE);
   } catch (error) {
-    return refuseUnavailable(error);
+    safeLogger.error("[Auth] The password could not be changed:", error);
+    return refuse(`Your password was not changed. ${SHELF_UNAVAILABLE_MESSAGE}`);
   }
 
-  try {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
-    const storedHash = user?.passwordHash ?? null;
-    const isCurrent = await verifyPasswordHash(
-      currentPassword,
-      storedHash?.trim() || process.env.OWNER_PASSWORD_HASH,
-    );
-
-    // The second check fails if another device changed the password in the meantime.
-    const isReplaced =
-      isCurrent &&
-      (await replacePassword({
-        userId,
-        storedHash,
-        newHash: await bcrypt.hash(newPassword, 10),
-        keepSessionId: session.sessionId,
-      }));
-    if (!isReplaced) return refuse("Current password is not correct.");
-  } catch (error) {
-    await releaseAttempt(counters);
-    return refuseUnavailable(error);
-  }
-
-  await clearAttempts(counters);
   return {
     success: true,
     message: "Password updated. Every other device has been signed out.",

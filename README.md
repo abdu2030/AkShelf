@@ -218,15 +218,16 @@ AkShelf is a normal Next.js app, so it also runs on [Railway](https://railway.co
 
 ## 🔑 Environment Variables Reference
 
-| Variable                     | Required | Description                                                    | How to obtain                                                                  |
-| :--------------------------- | :------: | :------------------------------------------------------------- | :----------------------------------------------------------------------------- |
-| `DATABASE_URL`               | **Yes**  | PostgreSQL connection URL (pooler / transaction connection)    | Supabase, Railway, Neon, or local PostgreSQL                                   |
-| `DIRECT_URL`                 | **Yes**  | Direct PostgreSQL connection URL (session mode for migrations) | Database provider settings                                                     |
-| `AUTH_SECRET`                | **Yes**  | Secret used to encrypt Auth.js session cookies                 | Run `npx auth secret`                                                          |
-| `OWNER_EMAIL`                | **Yes**  | Email address allowed to sign into your personal shelf         | Choose your personal email                                                     |
-| `OWNER_PASSWORD_HASH`        | **Yes**  | Bcrypt hash of your login password                             | `node -e "console.log(require('bcryptjs').hashSync('pwd', 10))"`               |
-| `TMDB_API_KEY`               | **Yes**  | The Movie Database API Key or Read Access Token                | Free at [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) |
-| `TMDB_API_READ_ACCESS_TOKEN` | Optional | TMDB v4 Bearer access token                                    | Alternative to `TMDB_API_KEY`                                                  |
+| Variable                     | Required | Description                                                                                                         | How to obtain                                                                  |
+| :--------------------------- | :------: | :------------------------------------------------------------------------------------------------------------------ | :----------------------------------------------------------------------------- |
+| `DATABASE_URL`               | **Yes**  | PostgreSQL connection URL (pooler / transaction connection)                                                         | Supabase, Railway, Neon, or local PostgreSQL                                   |
+| `DIRECT_URL`                 | **Yes**  | Direct PostgreSQL connection URL (session mode for migrations)                                                      | Database provider settings                                                     |
+| `AUTH_SECRET`                | **Yes**  | Secret used to encrypt Auth.js session cookies                                                                      | Run `npx auth secret`                                                          |
+| `ENCRYPTION_KEY`             | Optional | Locks the two-factor secret, so that a copy of the database is not enough to read it. Needed for two-factor sign-in | Run `openssl rand -base64 32`                                                  |
+| `OWNER_EMAIL`                | **Yes**  | Email address allowed to sign into your personal shelf                                                              | Choose your personal email                                                     |
+| `OWNER_PASSWORD_HASH`        | **Yes**  | Bcrypt hash of your login password                                                                                  | `node -e "console.log(require('bcryptjs').hashSync('pwd', 10))"`               |
+| `TMDB_API_KEY`               | **Yes**  | The Movie Database API Key or Read Access Token                                                                     | Free at [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) |
+| `TMDB_API_READ_ACCESS_TOKEN` | Optional | TMDB v4 Bearer access token                                                                                         | Alternative to `TMDB_API_KEY`                                                  |
 
 > 🔐 **Encryption**: The app encrypts its connection to every database that is not on the same computer. If your database cannot encrypt, for example inside a private container network, add `sslmode=disable` to `DATABASE_URL`. To also check the server's certificate, see the [Deployment Guide](docs/DEPLOYMENT_GUIDE.md#encryption).
 
