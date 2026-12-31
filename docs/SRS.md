@@ -219,7 +219,7 @@ Supabase serves every table in the `public` schema over its Data API. Prisma cre
 | SEC-11 | Settings lists active sessions, with sign-out for each, and a log of security events.                   | Week 2     |
 | SEC-12 | Scripts run only with a per-request nonce, which removes `unsafe-inline`.                               | Done       |
 | SEC-13 | Tracking actions reject requests without a session, and the app never shows demo data as the owner's.   | Done       |
-| SEC-14 | No known high or critical advisory in installed packages. Three remain, all in Vitest tooling.          | Week 1     |
+| SEC-14 | No known high or critical advisory in installed packages. CI fails when one appears.                    | Done       |
 | SEC-15 | Two-factor secrets and backups are encrypted with a key that is not in the database.                    | Weeks 2, 7 |
 | SEC-16 | Scheduled job endpoints require a secret and compare it in constant time.                               | Week 4     |
 
