@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getClientAddress, LoginThrottle } from "./login-throttle";
 
 function createThrottle(options = {}) {
@@ -50,6 +50,15 @@ describe("LoginThrottle", () => {
     expect(throttle.check("owner").allowed).toBe(true);
   });
 
+  it("takes back only the latest attempt when it is cancelled", () => {
+    const { throttle } = createThrottle();
+    for (let i = 0; i < 3; i++) throttle.recordAttempt("a");
+    throttle.cancelAttempt("a");
+    expect(throttle.check("a").allowed).toBe(true);
+    throttle.recordAttempt("a");
+    expect(throttle.check("a").allowed).toBe(false);
+  });
+
   it("limits guessing spread over many addresses", () => {
     const { throttle } = createThrottle();
     for (let i = 0; i < 5; i++) throttle.recordAttempt(`client-${i}`);
@@ -66,6 +75,30 @@ describe("LoginThrottle", () => {
 });
 
 describe("getClientAddress", () => {
+  beforeEach(() => vi.stubEnv("RENDER", undefined));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("tells visitors apart on Render, where the last hop is shared by everyone", () => {
+    vi.stubEnv("RENDER", "true");
+    const from = (visitor: string) =>
+      getClientAddress(
+        new Headers({
+          "cf-connecting-ip": visitor,
+          "x-forwarded-for": `${visitor}, 172.68.10.1, 10.210.5.4`,
+        }),
+      );
+    expect(from("198.51.100.9")).toBe("198.51.100.9");
+    expect(from("203.0.113.7")).toBe("203.0.113.7");
+  });
+
+  it("ignores the Cloudflare header on other hosts, where a visitor can forge it", () => {
+    const headers = new Headers({
+      "cf-connecting-ip": "6.6.6.6",
+      "x-forwarded-for": "203.0.113.9",
+    });
+    expect(getClientAddress(headers)).toBe("203.0.113.9");
+  });
+
   it("uses the hop added by the closest proxy, not a client-supplied one", () => {
     const headers = new Headers({ "x-forwarded-for": "6.6.6.6, 203.0.113.9" });
     expect(getClientAddress(headers)).toBe("203.0.113.9");

@@ -18,12 +18,20 @@ export interface DbRetryOptions {
   isRetryable?: (error: unknown) => boolean;
 }
 
-const TRANSIENT_PRISMA_ERROR_CODES = new Set([
+const TRANSIENT_ERROR_CODES = new Set([
   "P1001", // Can't reach database server
   "P1002", // The database server was reached but timed out
   "P1008", // Operations timed out
   "P1017", // Server has closed the connection
   "P2024", // Timed out fetching a new connection from the connection pool
+  // Node.js network errors. A host with several addresses fails with an empty message, so the code
+  // is the only clue.
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "EAI_AGAIN",
+  "ENETUNREACH",
+  "EHOSTUNREACH",
 ]);
 
 const TRANSIENT_ERROR_PATTERNS = [
@@ -52,7 +60,7 @@ export function isTransientDbError(error: unknown): boolean {
 
   const errObj = error as { code?: string; message?: string; name?: string };
 
-  if (typeof errObj.code === "string" && TRANSIENT_PRISMA_ERROR_CODES.has(errObj.code)) {
+  if (typeof errObj.code === "string" && TRANSIENT_ERROR_CODES.has(errObj.code)) {
     return true;
   }
 

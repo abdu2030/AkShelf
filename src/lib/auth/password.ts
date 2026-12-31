@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { prisma as defaultPrisma } from "@/lib/db";
-import { safeLogger } from "@/lib/security/sanitizer";
+import { withDbRetry } from "@/lib/db/retry";
+import { PasswordLookupError } from "@/lib/auth/errors";
 
 /**
  * Hash of a discarded random value. Compared against when the email is wrong, so that response
@@ -39,8 +40,10 @@ export async function verifyPasswordHash(
 
 /**
  * Validates provided credentials against the single-owner configuration.
- * Checks the database password_hash first if present; falls back to OWNER_PASSWORD_HASH.
- * Fails fast if neither is configured.
+ * The password stored in the database wins; OWNER_PASSWORD_HASH counts only when none is stored.
+ *
+ * Throws PasswordLookupError when the database cannot answer. Using OWNER_PASSWORD_HASH then would
+ * accept a password that has since been changed, and refuse the current one.
  */
 export async function verifyOwnerCredentials(
   email: string,
@@ -48,37 +51,30 @@ export async function verifyOwnerCredentials(
   options?: VerifyOwnerCredentialsOptions,
 ): Promise<boolean> {
   const ownerEmail = process.env.OWNER_EMAIL || "owner@akshelf.local";
+  const client = options?.prismaClient ?? defaultPrisma;
+
+  // Read before looking at the email, so that neither the response time nor an outage reveals
+  // whether an email is the owner's.
+  let storedHash: string | null | undefined;
+  try {
+    const user = await withDbRetry(
+      () =>
+        client.user.findUnique({
+          // The record is created with OWNER_EMAIL exactly as configured. Looking it up in another
+          // letter case would miss a changed password and keep the old OWNER_PASSWORD_HASH valid.
+          where: { email: ownerEmail },
+        }),
+      { label: "authorize:password" },
+    );
+    storedHash = user?.passwordHash;
+  } catch (error) {
+    throw new PasswordLookupError("The stored password could not be read", { cause: error });
+  }
 
   if (email.toLowerCase().trim() !== ownerEmail.toLowerCase().trim()) {
     await bcrypt.compare(password, TIMING_DECOY_HASH);
     return false;
   }
 
-  const client = options?.prismaClient ?? defaultPrisma;
-
-  let dbUserPasswordHash: string | null = null;
-  try {
-    const user = await client.user.findUnique({
-      // The record is created with OWNER_EMAIL exactly as configured. Looking it up in another
-      // letter case would miss a changed password and keep the old OWNER_PASSWORD_HASH valid.
-      where: { email: ownerEmail },
-    });
-    if (
-      user &&
-      "passwordHash" in user &&
-      typeof user.passwordHash === "string" &&
-      user.passwordHash.trim() !== ""
-    ) {
-      dbUserPasswordHash = user.passwordHash;
-    }
-  } catch (error) {
-    // If DB is temporarily unavailable during initial connect, fall back to env hash
-    safeLogger.warn(
-      "[Auth] Failed to check database password_hash, falling back to env hash:",
-      error,
-    );
-  }
-
-  const activeHash = dbUserPasswordHash || process.env.OWNER_PASSWORD_HASH;
-  return verifyPasswordHash(password, activeHash);
+  return verifyPasswordHash(password, storedHash?.trim() || process.env.OWNER_PASSWORD_HASH);
 }

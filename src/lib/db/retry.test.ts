@@ -82,6 +82,11 @@ describe("isTransientDbError", () => {
     }
   });
 
+  it("detects a host whose addresses all failed, which Node reports without a message", () => {
+    const error = Object.assign(new AggregateError([], ""), { code: "ECONNREFUSED" });
+    expect(isTransientDbError(error)).toBe(true);
+  });
+
   it("returns false for non-transient errors", () => {
     expect(isTransientDbError({ code: "P2002" })).toBe(false);
     expect(isTransientDbError({ code: "P1011", message: "self-signed certificate" })).toBe(false);

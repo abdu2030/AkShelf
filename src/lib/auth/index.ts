@@ -4,7 +4,11 @@ import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
 import { loginSchema } from "@/lib/validation/auth";
 import { verifyOwnerCredentials } from "@/lib/auth/password";
-import { LOGIN_THROTTLED_CODE, LOGIN_UNAVAILABLE_CODE } from "@/lib/auth/errors";
+import {
+  LOGIN_THROTTLED_CODE,
+  LOGIN_UNAVAILABLE_CODE,
+  PasswordLookupError,
+} from "@/lib/auth/errors";
 import { getClientAddress, loginThrottle } from "@/lib/security/login-throttle";
 import { safeLogger } from "@/lib/security/sanitizer";
 
@@ -42,7 +46,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         loginThrottle.recordAttempt(client);
 
         // Verify single-owner credentials via bcrypt hash (fails fast if hash not configured)
-        const isValid = await verifyOwnerCredentials(email, password);
+        let isValid: boolean;
+        try {
+          isValid = await verifyOwnerCredentials(email, password);
+        } catch (error) {
+          if (!(error instanceof PasswordLookupError)) throw error;
+          // Nobody guessed anything, so an outage must not use up the owner's attempts.
+          loginThrottle.cancelAttempt(client);
+          safeLogger.error("[Auth] Database unavailable during sign in:", error.cause);
+          throw new LoginUnavailableError();
+        }
         if (!isValid) {
           return null;
         }
