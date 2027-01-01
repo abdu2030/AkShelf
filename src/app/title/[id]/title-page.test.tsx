@@ -262,6 +262,59 @@ describe("TitleDetailPage Component", () => {
       vi.mocked(prisma.title.findUnique).mockResolvedValue(null);
     }
   });
+  it("loads the names of a season that was ticked before it was opened", async () => {
+    const seasons = [1, 2].map((seasonNumber) => ({
+      seasonNumber,
+      name: `Season ${seasonNumber}`,
+      episodeCount: 2,
+    }));
+    vi.mocked(prisma.title.findUnique).mockResolvedValue({
+      id: "series",
+      externalSource: "tmdb",
+      externalId: "1411",
+      title: "Person of Interest",
+      type: "TV",
+      year: 2011,
+      posterUrl: "/poster.jpg",
+      backdropUrl: "/backdrop.jpg",
+      overview: "A series",
+      genres: [],
+      seasons: seasons.map((season) => ({
+        ...season,
+        episodes: [1, 2].map((n) => ({
+          id: `${season.seasonNumber}:${n}`,
+          episodeNumber: n,
+          name: `Episode ${n}`,
+          airDate: null,
+          runtime: null,
+        })),
+      })),
+      userTitles: [{ id: "entry", status: "WATCHING", rating: null }],
+    } as never);
+    // Only the last episode is not watched, so the page opens on season 2.
+    vi.mocked(prisma.userEpisode.findMany).mockResolvedValue(
+      ["1:1", "1:2", "2:1"].map((episodeId) => ({ episodeId })) as never,
+    );
+    vi.mocked(metadataService.getTvSeason).mockImplementation(async (_id, seasonNumber) => ({
+      ...seasons[seasonNumber - 1],
+      // The catalogue does not list the second episode.
+      episodes: [
+        { seasonNumber, episodeNumber: 1, name: "Real name", airDate: "2012-09-27", runtime: 44 },
+      ],
+    }));
+
+    const open = async () =>
+      renderToStaticMarkup(await TitleDetailPage({ params: Promise.resolve({ id: "db-series" }) }));
+    const html = await open();
+    expect(metadataService.getTvSeason).toHaveBeenCalledExactlyOnceWith("1411", 2);
+    expect(html).toContain("Real name");
+    expect(html).toContain("Episode 2");
+    expect(html).toContain("3 / 4");
+
+    vi.mocked(metadataService.getTvSeason).mockRejectedValue(new Error("offline"));
+    expect(await open()).toContain("Episode 1");
+  });
+
   it("renders movie detail view with synopsis, cast preview, and metadata panel", async () => {
     vi.mocked(metadataService.getTitleDetails).mockResolvedValue(catalogTitle("27205"));
     vi.mocked(prisma.title.findUnique).mockResolvedValue({
