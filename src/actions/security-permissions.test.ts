@@ -88,6 +88,16 @@ describe("Security Validation & Permission Boundaries Suite (Day 45)", () => {
           watched: true,
           seasons: [{ seasonNumber: 1, episodeCount: 2 }],
         }),
+      undoProgressAction: () =>
+        tracking.undoProgressAction({
+          ...show,
+          change: {
+            changedAt: new Date(),
+            unticked: [],
+            before: null,
+            after: { status: "WATCHING", startedAt: null, watchedAt: null },
+          },
+        }),
       updateTitleStatusAction: () => updateTitleStatusAction({ ...show, status: "WATCHED" }),
       updateTitleRatingAction: () => updateTitleRatingAction({ ...show, rating: 9 }),
       updateTitleDatesAction: () => updateTitleDatesAction({ ...show, startedAt: "2026-01-01" }),

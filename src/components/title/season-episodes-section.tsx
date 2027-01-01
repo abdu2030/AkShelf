@@ -1,20 +1,24 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Check, CheckCheck, RotateCcw, Sparkles, Tv } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { SeasonSelector } from "./season-selector";
 import { EpisodeRow } from "./episode-row";
 import { Button } from "@/components/ui/button";
-import { Toast } from "@/components/ui/toast";
+import { useToast } from "@/components/ui/toast";
 import { computeSeriesProgress } from "@/lib/progress/compute";
 import {
   batchSeasonProgressAction,
   batchSeriesProgressAction,
   fetchSeasonEpisodesAction,
   toggleEpisodeProgressAction,
+  undoProgressAction,
+  type TrackingActionResult,
 } from "@/actions/tracking";
+import { describeActionError } from "@/lib/utils/action-error";
+import type { ProgressChange } from "@/lib/validation/tracking";
 
 export interface EpisodeItem {
   episodeNumber: number;
@@ -43,10 +47,30 @@ export interface SeasonEpisodesSectionProps {
   titleExternalId?: string;
   titleName?: string;
   mediaType?: "MOVIE" | "TV" | "ANIME";
-  onEpisodeToggle?: (seasonNumber: number, episodeNumber: number, watched: boolean) => void;
   onMarkSeriesWatched?: () => void;
   className?: string;
 }
+
+/** Whether an episode is watched, by "season:episode". */
+type Ticks = Record<string, boolean>;
+
+interface SavedTitle {
+  titleExternalSource: "tmdb" | "anilist";
+  titleExternalId: string;
+  titleName?: string;
+  mediaType?: "MOVIE" | "TV" | "ANIME";
+}
+
+const episodeNumbersOf = ({ episodes, episodeCount }: SeasonItem) =>
+  episodes?.length
+    ? episodes.map((episode) => episode.episodeNumber)
+    : Array.from({ length: episodeCount || 1 }, (_, i) => i + 1);
+
+/** The result of an action that threw. */
+const failed = (thrown: unknown): TrackingActionResult => ({
+  success: false,
+  error: describeActionError(thrown, ""),
+});
 
 /**
  * SeasonEpisodesSection implements UI spec section 9.14 & page 38:
@@ -65,21 +89,21 @@ export function SeasonEpisodesSection({
   titleExternalId,
   titleName,
   mediaType,
-  onEpisodeToggle,
   onMarkSeriesWatched,
   className,
 }: SeasonEpisodesSectionProps) {
+  const title: SavedTitle | null =
+    titleExternalSource && titleExternalId
+      ? { titleExternalSource, titleExternalId, titleName, mediaType }
+      : null;
+
   // Local state holding dynamically fetched episodes per seasonNumber (allows lazy-loaded episodes to populate seamlessly)
   const [dynamicEpisodesBySeason, setDynamicEpisodesBySeason] = useState<
     Record<number, EpisodeItem[]>
   >({});
   const [isLoadingEpisodes, setIsLoadingEpisodes] = useState<boolean>(false);
-  const [activeToast, setActiveToast] = useState<{
-    type: "success" | "error" | "info" | "warning";
-    message: string;
-    actionLabel?: string;
-    onAction?: () => void;
-  } | null>(null);
+  const { showToast, dismissToast } = useToast();
+  const toastId = useRef("");
 
   // Merge base seasons with dynamically loaded episodes
   const seasonsState = useMemo(() => {
@@ -246,568 +270,149 @@ export function SeasonEpisodesSection({
     }
   };
 
-  // Toggle single episode watched (Day 33 & Day 34)
-  const handleToggle = (epNumber: number, targetSeasonNum?: number) => {
-    const seasonNum = targetSeasonNum ?? activeSeason?.seasonNumber ?? 1;
-    const targetSeasonObj = seasonsState.find((s) => s.seasonNumber === seasonNum) || activeSeason;
-    const key = `${seasonNum}:${epNumber}`;
-    const nextWatchedState = !watchedMap[key];
-    const prevWatchedState = watchedMap[key] ?? false;
+  const showTicks = (ticks: Ticks) => setWatchedMap((prev) => ({ ...prev, ...ticks }));
 
-    // Optimistic UI state update
-    setWatchedMap((prev) => ({
-      ...prev,
-      [key]: nextWatchedState,
-    }));
+  const showError = (message: string, reason: string | undefined, retry: () => void) => {
+    toastId.current = showToast({
+      type: "error",
+      message: reason ? `${message}: ${reason}` : `${message}. Check your connection.`,
+      actionLabel: "Try again",
+      onAction: retry,
+    });
+  };
 
-    onEpisodeToggle?.(seasonNum, epNumber, nextWatchedState);
+  /** Takes a saved change back. The server knows the dates and the status that it replaced. */
+  const undoTicks = async (before: Ticks, after: Ticks, change: ProgressChange) => {
+    if (!title) return;
+    showTicks(before);
+    const result = await undoProgressAction({ ...title, change }).catch(failed);
+    if (result.success) return;
+    showTicks(after);
+    showError("Could not undo", result.error, () => undoTicks(before, after, change));
+  };
 
-    // Call server action if external title props are available
-    if (titleExternalSource && titleExternalId) {
-      const epItem = targetSeasonObj?.episodes?.find((e) => e.episodeNumber === epNumber);
-      toggleEpisodeProgressAction({
-        titleExternalSource,
-        titleExternalId,
-        seasonNumber: seasonNum,
-        episodeNumber: epNumber,
-        watched: nextWatchedState,
-        titleName,
-        mediaType,
-        episodeName: epItem?.name,
-      })
-        .then((res) => {
-          if (!res.success) {
-            // Revert optimistic state on failure
-            setWatchedMap((prev) => ({
-              ...prev,
-              [key]: prevWatchedState,
-            }));
-            setActiveToast({
-              type: "error",
-              message: res.error
-                ? `Could not save: ${res.error}`
-                : "Could not save. Your change was not recorded.",
-              actionLabel: "Try again",
-              onAction: () => handleToggle(epNumber),
-            });
-            return;
-          }
+  /** Shows a change at once, saves it, and offers to take it back. */
+  const changeTicks = async (
+    after: Ticks,
+    save: (title: SavedTitle) => Promise<TrackingActionResult>,
+    describe: (result?: TrackingActionResult) => string,
+  ) => {
+    const before = Object.fromEntries(
+      Object.keys(after).map((key) => [key, watchedMap[key] ?? false]),
+    );
+    showTicks(after);
+    // An undo of an earlier change would mix with this one.
+    dismissToast(toastId.current);
 
-          // Section 17.4 Toast Copy:
-          // Episode marked: "Watched S2 E4. Undo"
-          // First episode on Plan to Watch: "Moved to Watching. Watched S1 E1. Undo"
-          // Unmarked: "Unmarked S2 E4. Undo"
-          let toastMsg = "";
-          if (nextWatchedState) {
-            if (res.statusTransitioned && res.status === "WATCHED") {
-              toastMsg = `Completed. Watched S${seasonNum} E${epNumber}.`;
-            } else if (res.statusTransitioned && res.previousStatus === "PLAN_TO_WATCH") {
-              toastMsg = `Moved to Watching. Watched S${seasonNum} E${epNumber}.`;
-            } else {
-              toastMsg = `Watched S${seasonNum} E${epNumber}.`;
-            }
-          } else {
-            toastMsg = `Unmarked S${seasonNum} E${epNumber}.`;
-          }
-
-          setActiveToast({
-            type: "success",
-            message: toastMsg,
-            actionLabel: "Undo",
-            onAction: () => {
-              // Revert locally
-              setWatchedMap((prev) => ({
-                ...prev,
-                [key]: prevWatchedState,
-              }));
-              onEpisodeToggle?.(seasonNum, epNumber, prevWatchedState);
-
-              // Server action rollback
-              toggleEpisodeProgressAction({
-                titleExternalSource,
-                titleExternalId,
-                seasonNumber: seasonNum,
-                episodeNumber: epNumber,
-                watched: prevWatchedState,
-                titleName,
-                mediaType,
-                episodeName: epItem?.name,
-                revertStatus:
-                  res.statusTransitioned && res.previousStatus
-                    ? (res.previousStatus as
-                        "WATCHED" | "WATCHING" | "PLAN_TO_WATCH" | "ON_HOLD" | "DROPPED")
-                    : undefined,
-              }).catch((err) => {
-                console.error("[SeasonEpisodesSection] Failed to undo episode progress:", err);
-              });
-            },
-          });
-        })
-        .catch((err) => {
-          // Revert optimistic state on network failure
-          setWatchedMap((prev) => ({
-            ...prev,
-            [key]: prevWatchedState,
-          }));
-          setActiveToast({
-            type: "error",
-            message:
-              err instanceof Error
-                ? `Could not save: ${err.message}`
-                : "Could not save. Your change was not recorded.",
-            actionLabel: "Try again",
-            onAction: () => handleToggle(epNumber),
-          });
-        });
-    } else {
+    const offerUndo = (message: string, undo?: () => void) => {
+      dismissToast(toastId.current);
+      toastId.current = showToast({
+        type: "success",
+        message,
+        actionLabel: "Undo",
+        onAction: undo,
+      });
+    };
+    if (!title) {
       // No title to save to, as in a component preview
-      const toastMsg = nextWatchedState
-        ? `Watched S${seasonNum} E${epNumber}.`
-        : `Unmarked S${seasonNum} E${epNumber}.`;
-
-      setActiveToast({
-        type: "success",
-        message: toastMsg,
-        actionLabel: "Undo",
-        onAction: () => {
-          setWatchedMap((prev) => ({
-            ...prev,
-            [key]: prevWatchedState,
-          }));
-          onEpisodeToggle?.(seasonNum, epNumber, prevWatchedState);
-        },
-      });
+      offerUndo(describe(), () => showTicks(before));
+      return;
     }
-  };
 
-  // Batch mark active season as watched
-  const handleMarkSeasonWatched = () => {
-    if (!activeSeason) return;
-    const previousMap = { ...watchedMap };
-
-    const episodeNumbers =
-      activeSeason.episodes && activeSeason.episodes.length > 0
-        ? activeSeason.episodes.map((ep) => ep.episodeNumber)
-        : Array.from({ length: activeSeason.episodeCount || 1 }, (_, i) => i + 1);
-
-    const nextMap = { ...previousMap };
-    for (const epNum of episodeNumbers) {
-      nextMap[`${activeSeason.seasonNumber}:${epNum}`] = true;
-    }
-    setWatchedMap(nextMap);
-
-    // Check if with this season watched, all seasons across the series are watched
-    const allSeasonsCompleted = seasonsState.every((s) => {
-      if (s.seasonNumber === activeSeason.seasonNumber) return true;
-      const count = s.episodeCount || s.episodes?.length || 1;
-      let watchedCount = 0;
-      for (let i = 1; i <= count; i++) {
-        if (nextMap[`${s.seasonNumber}:${i}`]) watchedCount++;
-      }
-      return watchedCount >= count;
-    });
-
-    if (titleExternalSource && titleExternalId) {
-      batchSeasonProgressAction({
-        titleExternalSource,
-        titleExternalId,
-        seasonNumber: activeSeason.seasonNumber,
-        watched: true,
-        episodeNumbers,
-        titleName,
-        mediaType,
-        allSeasonsWatched: allSeasonsCompleted,
-      })
-        .then((res) => {
-          if (!res.success) {
-            setWatchedMap(previousMap);
-            setActiveToast({
-              type: "error",
-              message: res.error
-                ? `Could not save: ${res.error}`
-                : "Could not save. Your change was not recorded.",
-              actionLabel: "Try again",
-              onAction: handleMarkSeasonWatched,
-            });
-            return;
-          }
-
-          setActiveToast({
-            type: "success",
-            message: `Marked Season ${activeSeason.seasonNumber} as watched.`,
-            actionLabel: "Undo",
-            onAction: () => {
-              setWatchedMap(previousMap);
-              batchSeasonProgressAction({
-                titleExternalSource,
-                titleExternalId,
-                seasonNumber: activeSeason.seasonNumber,
-                watched: false,
-                episodeNumbers,
-                titleName,
-                mediaType,
-              }).catch(console.error);
-            },
-          });
-        })
-        .catch((err) => {
-          setWatchedMap(previousMap);
-          setActiveToast({
-            type: "error",
-            message:
-              err instanceof Error
-                ? `Could not save: ${err.message}`
-                : "Could not save. Your change was not recorded.",
-            actionLabel: "Try again",
-            onAction: handleMarkSeasonWatched,
-          });
-        });
+    const result = await save(title).catch(failed);
+    const { change } = result;
+    if (result.success) {
+      offerUndo(describe(result), change && (() => undoTicks(before, after, change)));
     } else {
-      setActiveToast({
-        type: "success",
-        message: `Marked Season ${activeSeason.seasonNumber} as watched.`,
-        actionLabel: "Undo",
-        onAction: () => setWatchedMap(previousMap),
-      });
+      showTicks(before);
+      showError("Could not save", result.error, () => changeTicks(after, save, describe));
     }
   };
 
-  // Batch mark active season as unwatched
-  const handleMarkSeasonUnwatched = () => {
-    if (!activeSeason) return;
-    const previousMap = { ...watchedMap };
+  // Toggle single episode watched (Day 33 & Day 34)
+  const handleToggle = (episodeNumber: number, targetSeasonNum?: number) => {
+    const seasonNumber = targetSeasonNum ?? activeSeason?.seasonNumber ?? 1;
+    const season = seasonsState.find((s) => s.seasonNumber === seasonNumber) || activeSeason;
+    const episodeName = season?.episodes?.find((e) => e.episodeNumber === episodeNumber)?.name;
+    const key = `${seasonNumber}:${episodeNumber}`;
+    const watched = !watchedMap[key];
 
-    const episodeNumbers =
-      activeSeason.episodes && activeSeason.episodes.length > 0
-        ? activeSeason.episodes.map((ep) => ep.episodeNumber)
-        : Array.from({ length: activeSeason.episodeCount || 1 }, (_, i) => i + 1);
-
-    setWatchedMap((prev) => {
-      const next = { ...prev };
-      for (const epNum of episodeNumbers) {
-        next[`${activeSeason.seasonNumber}:${epNum}`] = false;
-      }
-      return next;
-    });
-
-    if (titleExternalSource && titleExternalId) {
-      batchSeasonProgressAction({
-        titleExternalSource,
-        titleExternalId,
-        seasonNumber: activeSeason.seasonNumber,
-        watched: false,
-        episodeNumbers,
-        titleName,
-        mediaType,
-      })
-        .then((res) => {
-          if (!res.success) {
-            setWatchedMap(previousMap);
-            setActiveToast({
-              type: "error",
-              message: res.error
-                ? `Could not save: ${res.error}`
-                : "Could not save. Your change was not recorded.",
-              actionLabel: "Try again",
-              onAction: handleMarkSeasonUnwatched,
-            });
-            return;
-          }
-
-          setActiveToast({
-            type: "success",
-            message: `Marked Season ${activeSeason.seasonNumber} as unwatched.`,
-            actionLabel: "Undo",
-            onAction: () => {
-              setWatchedMap(previousMap);
-              batchSeasonProgressAction({
-                titleExternalSource,
-                titleExternalId,
-                seasonNumber: activeSeason.seasonNumber,
-                watched: true,
-                episodeNumbers,
-                titleName,
-                mediaType,
-              }).catch(console.error);
-            },
-          });
-        })
-        .catch((err) => {
-          setWatchedMap(previousMap);
-          setActiveToast({
-            type: "error",
-            message:
-              err instanceof Error
-                ? `Could not save: ${err.message}`
-                : "Could not save. Your change was not recorded.",
-            actionLabel: "Try again",
-            onAction: handleMarkSeasonUnwatched,
-          });
-        });
-    } else {
-      setActiveToast({
-        type: "success",
-        message: `Marked Season ${activeSeason.seasonNumber} as unwatched.`,
-        actionLabel: "Undo",
-        onAction: () => setWatchedMap(previousMap),
-      });
-    }
+    changeTicks(
+      { [key]: watched },
+      (title) =>
+        toggleEpisodeProgressAction({
+          ...title,
+          seasonNumber,
+          episodeNumber,
+          watched,
+          episodeName,
+        }),
+      // Section 17.4 Toast Copy
+      (result) => {
+        const episode = `S${seasonNumber} E${episodeNumber}.`;
+        if (!watched) return `Unmarked ${episode}`;
+        if (result?.statusTransitioned && result.status === "WATCHED") {
+          return `Completed. Watched ${episode}`;
+        }
+        if (result?.statusTransitioned && result.previousStatus === "PLAN_TO_WATCH") {
+          return `Moved to Watching. Watched ${episode}`;
+        }
+        return `Watched ${episode}`;
+      },
+    );
   };
+
+  const changeSeason = (episodeNumbers: number[], watched: boolean, message: string) => {
+    const { seasonNumber } = activeSeason;
+    changeTicks(
+      Object.fromEntries(episodeNumbers.map((number) => [`${seasonNumber}:${number}`, watched])),
+      (title) => batchSeasonProgressAction({ ...title, seasonNumber, episodeNumbers, watched }),
+      () => message,
+    );
+  };
+
+  const handleMarkSeason = (watched: boolean) =>
+    changeSeason(
+      episodeNumbersOf(activeSeason),
+      watched,
+      `Marked Season ${activeSeason.seasonNumber} as ${watched ? "watched" : "unwatched"}.`,
+    );
 
   // Batch mark episodes 1 to N as watched (Catch up action - Section 9.14)
-  const handleMarkUpToWatched = (epNumber: number) => {
-    if (!activeSeason?.episodes) return;
-    const previousMap = { ...watchedMap };
-    const episodesToMark = activeSeason.episodes.filter((e) => e.episodeNumber <= epNumber);
+  const handleMarkUpToWatched = (last: number) =>
+    changeSeason(
+      episodeNumbersOf(activeSeason).filter((number) => number <= last),
+      true,
+      `Watched episodes 1 to ${last}.`,
+    );
 
-    setWatchedMap((prev) => {
-      const next = { ...prev };
-      for (const ep of episodesToMark) {
-        next[`${activeSeason.seasonNumber}:${ep.episodeNumber}`] = true;
-      }
-      return next;
-    });
-
-    if (titleExternalSource && titleExternalId) {
-      batchSeasonProgressAction({
-        titleExternalSource,
-        titleExternalId,
-        seasonNumber: activeSeason.seasonNumber,
-        watched: true,
-        episodeNumbers: episodesToMark.map((e) => e.episodeNumber),
-        titleName,
-        mediaType,
-      })
-        .then((res) => {
-          if (!res.success) {
-            setWatchedMap(previousMap);
-            setActiveToast({
-              type: "error",
-              message: res.error
-                ? `Could not save: ${res.error}`
-                : "Could not save. Your change was not recorded.",
-              actionLabel: "Try again",
-              onAction: () => handleMarkUpToWatched(epNumber),
-            });
-            return;
-          }
-
-          setActiveToast({
-            type: "success",
-            message: `Watched episodes 1 to ${epNumber}.`,
-            actionLabel: "Undo",
-            onAction: () => {
-              setWatchedMap(previousMap);
-              batchSeasonProgressAction({
-                titleExternalSource,
-                titleExternalId,
-                seasonNumber: activeSeason.seasonNumber,
-                watched: false,
-                episodeNumbers: episodesToMark
-                  .filter((e) => !previousMap[`${activeSeason.seasonNumber}:${e.episodeNumber}`])
-                  .map((e) => e.episodeNumber),
-                titleName,
-                mediaType,
-              }).catch(console.error);
-            },
-          });
-        })
-        .catch((err) => {
-          setWatchedMap(previousMap);
-          setActiveToast({
-            type: "error",
-            message:
-              err instanceof Error
-                ? `Could not save: ${err.message}`
-                : "Could not save. Your change was not recorded.",
-            actionLabel: "Try again",
-            onAction: () => handleMarkUpToWatched(epNumber),
-          });
-        });
-    } else {
-      setActiveToast({
-        type: "success",
-        message: `Watched episodes 1 to ${epNumber}.`,
-        actionLabel: "Undo",
-        onAction: () => setWatchedMap(previousMap),
-      });
-    }
-  };
-
-  // Batch mark entire series as watched
   const handleMarkSeriesWatched = () => {
-    const previousMap = { ...watchedMap };
-
-    setWatchedMap((prev) => {
-      const next = { ...prev };
-      for (const season of seasonsState) {
-        if (season.episodes && season.episodes.length > 0) {
-          for (const ep of season.episodes) {
-            next[`${season.seasonNumber}:${ep.episodeNumber}`] = true;
-          }
-        } else {
-          const count = season.episodeCount || 1;
-          for (let i = 1; i <= count; i++) {
-            next[`${season.seasonNumber}:${i}`] = true;
-          }
-        }
-      }
-      return next;
-    });
-
     onMarkSeriesWatched?.();
-
-    if (titleExternalSource && titleExternalId) {
-      batchSeriesProgressAction({
-        titleExternalSource,
-        titleExternalId,
-        watched: true,
-        titleName,
-        mediaType,
-        seasons: seasonsState.map((s) => ({
-          seasonNumber: s.seasonNumber,
-          episodeCount: s.episodeCount || s.episodes?.length || 1,
-          episodes: s.episodes?.map((e) => ({
-            episodeNumber: e.episodeNumber,
-            name: e.name,
-            airDate: e.airDate ?? null,
-            runtime: e.runtime ?? null,
+    changeTicks(
+      Object.fromEntries(
+        seasonsState.flatMap((season) =>
+          episodeNumbersOf(season).map((number) => [`${season.seasonNumber}:${number}`, true]),
+        ),
+      ),
+      (title) =>
+        batchSeriesProgressAction({
+          ...title,
+          watched: true,
+          seasons: seasonsState.map((season) => ({
+            seasonNumber: season.seasonNumber,
+            episodeCount: season.episodeCount || season.episodes?.length || 1,
           })),
-        })),
-      })
-        .then((res) => {
-          if (!res.success) {
-            setWatchedMap(previousMap);
-            setActiveToast({
-              type: "error",
-              message: res.error
-                ? `Could not save: ${res.error}`
-                : "Could not save. Your change was not recorded.",
-              actionLabel: "Try again",
-              onAction: handleMarkSeriesWatched,
-            });
-            return;
-          }
-
-          setActiveToast({
-            type: "success",
-            message: "Marked entire series as watched.",
-            actionLabel: "Undo",
-            onAction: () => {
-              setWatchedMap(previousMap);
-              batchSeriesProgressAction({
-                titleExternalSource,
-                titleExternalId,
-                watched: false,
-                titleName,
-                mediaType,
-              }).catch(console.error);
-            },
-          });
-        })
-        .catch((err) => {
-          setWatchedMap(previousMap);
-          setActiveToast({
-            type: "error",
-            message:
-              err instanceof Error
-                ? `Could not save: ${err.message}`
-                : "Could not save. Your change was not recorded.",
-            actionLabel: "Try again",
-            onAction: handleMarkSeriesWatched,
-          });
-        });
-    } else {
-      setActiveToast({
-        type: "success",
-        message: "Marked entire series as watched.",
-        actionLabel: "Undo",
-        onAction: () => setWatchedMap(previousMap),
-      });
-    }
+        }),
+      () => "Marked entire series as watched.",
+    );
   };
 
-  // Batch mark entire series as unwatched
-  const handleMarkSeriesUnwatched = () => {
-    const previousMap = { ...watchedMap };
-
-    setWatchedMap((prev) => {
-      const next = { ...prev };
-      for (const key of Object.keys(next)) {
-        next[key] = false;
-      }
-      return next;
-    });
-
-    if (titleExternalSource && titleExternalId) {
-      batchSeriesProgressAction({
-        titleExternalSource,
-        titleExternalId,
-        watched: false,
-        titleName,
-        mediaType,
-      })
-        .then((res) => {
-          if (!res.success) {
-            setWatchedMap(previousMap);
-            setActiveToast({
-              type: "error",
-              message: res.error
-                ? `Could not save: ${res.error}`
-                : "Could not save. Your change was not recorded.",
-              actionLabel: "Try again",
-              onAction: handleMarkSeriesUnwatched,
-            });
-            return;
-          }
-
-          setActiveToast({
-            type: "success",
-            message: "Marked series as unwatched.",
-            actionLabel: "Undo",
-            onAction: () => {
-              setWatchedMap(previousMap);
-              batchSeriesProgressAction({
-                titleExternalSource,
-                titleExternalId,
-                watched: true,
-                titleName,
-                mediaType,
-                seasons: seasonsState.map((s) => ({
-                  seasonNumber: s.seasonNumber,
-                  episodeCount: s.episodeCount || s.episodes?.length || 1,
-                  episodes: s.episodes?.map((e) => ({
-                    episodeNumber: e.episodeNumber,
-                    name: e.name,
-                    airDate: e.airDate ?? null,
-                    runtime: e.runtime ?? null,
-                  })),
-                })),
-              }).catch(console.error);
-            },
-          });
-        })
-        .catch((err) => {
-          setWatchedMap(previousMap);
-          setActiveToast({
-            type: "error",
-            message:
-              err instanceof Error
-                ? `Could not save: ${err.message}`
-                : "Could not save. Your change was not recorded.",
-            actionLabel: "Try again",
-            onAction: handleMarkSeriesUnwatched,
-          });
-        });
-    } else {
-      setActiveToast({
-        type: "success",
-        message: "Marked series as unwatched.",
-        actionLabel: "Undo",
-        onAction: () => setWatchedMap(previousMap),
-      });
-    }
-  };
+  const handleMarkSeriesUnwatched = () =>
+    changeTicks(
+      Object.fromEntries(Object.keys(watchedMap).map((key) => [key, false])),
+      (title) => batchSeriesProgressAction({ ...title, watched: false }),
+      () => "Marked series as unwatched.",
+    );
 
   if (!seasonsState || seasonsState.length === 0) {
     return (
@@ -862,6 +467,8 @@ export function SeasonEpisodesSection({
       aria-labelledby="episodes-section-heading"
       className={cn(
         "glass-2 rounded-[12px] p-5 sm:p-7 border border-divider shadow-sm space-y-6",
+        // The menu of the last episodes reaches over the next section.
+        "relative has-[[role=menu]]:z-1",
         className,
       )}
     >
@@ -951,7 +558,7 @@ export function SeasonEpisodesSection({
             {activeSeasonWatchedCount < (activeSeason?.episodeCount || 1) ? (
               <button
                 type="button"
-                onClick={handleMarkSeasonWatched}
+                onClick={() => handleMarkSeason(true)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium glass-2 text-ink-soft hover:text-ink border border-divider hover:border-divider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors cursor-pointer select-none"
               >
                 <CheckCheck className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
@@ -960,7 +567,7 @@ export function SeasonEpisodesSection({
             ) : (
               <button
                 type="button"
-                onClick={handleMarkSeasonUnwatched}
+                onClick={() => handleMarkSeason(false)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium glass-2 text-ink-soft hover:text-ink border border-divider hover:border-divider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors cursor-pointer select-none"
               >
                 <RotateCcw className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
@@ -1055,20 +662,6 @@ export function SeasonEpisodesSection({
           </div>
         )}
       </div>
-
-      {/* Undo Toast Notification (UI spec 9.17 & 17.4) */}
-      {activeToast && (
-        <div className="fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-[60] w-[calc(100vw-32px)] max-w-[420px] pointer-events-auto">
-          <Toast
-            type={activeToast.type}
-            message={activeToast.message}
-            actionLabel={activeToast.actionLabel}
-            onAction={activeToast.onAction}
-            onClose={() => setActiveToast(null)}
-            duration={6000}
-          />
-        </div>
-      )}
     </section>
   );
 }

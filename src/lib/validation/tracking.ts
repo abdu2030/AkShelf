@@ -9,10 +9,6 @@ export const toggleEpisodeSchema = z.object({
   titleName: z.string().optional(),
   mediaType: z.enum(["MOVIE", "TV", "ANIME"]).optional(),
   episodeName: z.string().optional(),
-  revertStatus: z
-    .enum(["WATCHED", "WATCHING", "PLAN_TO_WATCH", "ON_HOLD", "DROPPED"])
-    .optional()
-    .nullable(),
 });
 
 export type ToggleEpisodeInput = z.infer<typeof toggleEpisodeSchema>;
@@ -27,7 +23,6 @@ export const batchSeasonSchema = z.object({
     .min(1, "At least one episode number is required"),
   titleName: z.string().optional(),
   mediaType: z.enum(["MOVIE", "TV", "ANIME"]).optional(),
-  allSeasonsWatched: z.boolean().optional(),
 });
 
 export type BatchSeasonInput = z.infer<typeof batchSeasonSchema>;
@@ -50,6 +45,36 @@ export const batchSeriesSchema = z.object({
 });
 
 export type BatchSeriesInput = z.infer<typeof batchSeriesSchema>;
+
+/** The part of a shelf entry that changes along with its episodes. */
+const entryStateSchema = z.object({
+  status: z.enum(["WATCHED", "WATCHING", "PLAN_TO_WATCH", "ON_HOLD", "DROPPED"]),
+  startedAt: z.date().nullable(),
+  watchedAt: z.date().nullable(),
+});
+
+export type EntryState = z.infer<typeof entryStateSchema>;
+
+/** What a change of episodes replaced. The page keeps it, and sends it back to undo the change. */
+const progressChangeSchema = z.object({
+  /** The watch date of every episode that was ticked by the change, and of no other. */
+  changedAt: z.date(),
+  /** The episodes that were unticked by the change, with the dates they had. */
+  unticked: z.array(z.object({ episodeId: z.string().min(1), watchedAt: z.date() })),
+  /** `null` if the title was not on the shelf. */
+  before: entryStateSchema.nullable(),
+  after: entryStateSchema,
+});
+
+export type ProgressChange = z.infer<typeof progressChangeSchema>;
+
+export const undoProgressSchema = z.object({
+  titleExternalSource: z.enum(["tmdb", "anilist"]),
+  titleExternalId: z.string().min(1, "titleExternalId is required"),
+  change: progressChangeSchema,
+});
+
+export type UndoProgressInput = z.infer<typeof undoProgressSchema>;
 
 export const seasonSummaryInputSchema = z.object({
   seasonNumber: z.number().int().min(0),

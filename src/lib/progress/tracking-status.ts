@@ -1,6 +1,7 @@
-import type { Prisma, WatchStatus } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { metadataService } from "@/lib/metadata/service";
 import type { ExternalSource, MediaType, NormalizedSeason } from "@/lib/metadata/types";
+import type { EntryState } from "@/lib/validation/tracking";
 import { keepOldDate } from "@/lib/watches/watch";
 import { computeSeriesProgress } from "./service";
 
@@ -18,14 +19,18 @@ export async function loadCompletionSeasons(
   }
 }
 
-/** Reconcile the parent status after writing this user's episode progress. */
+/** The status and dates of a shelf entry, as an undo brings them back. */
+export const entryStateOf = (entry: EntryState | null): EntryState | null =>
+  entry && { status: entry.status, startedAt: entry.startedAt, watchedAt: entry.watchedAt };
+
+/** Reconcile the parent status after writing this user's episode progress at `now`. */
 export async function reconcileEpisodeStatus(
   tx: Prisma.TransactionClient,
   userId: string,
   titleId: string,
   watched: boolean,
   seasons: NormalizedSeason[] | null,
-  revertStatus?: WatchStatus | null,
+  now: Date,
 ) {
   const previous = await tx.userTitle.findUnique({
     where: { userId_titleId: { userId, titleId } },
@@ -46,26 +51,29 @@ export async function reconcileEpisodeStatus(
     seasons?.filter((season) => season.seasonNumber > 0) ?? [],
     watchedMap,
   ).isCompleted;
-  const status: WatchStatus =
-    revertStatus ??
-    (watched
-      ? previous?.status === "WATCHED" || completed
-        ? "WATCHED"
-        : "WATCHING"
-      : progress.length > 0
-        ? "WATCHING"
-        : "PLAN_TO_WATCH");
-  const now = new Date();
-  const watchedAt =
-    status === "WATCHED"
-      ? (previous?.watchedAt ?? now)
-      : keepOldDate(previous?.watchedAt, null, now);
+  const status = watched
+    ? previous?.status === "WATCHED" || completed
+      ? "WATCHED"
+      : "WATCHING"
+    : progress.length > 0
+      ? "WATCHING"
+      : "PLAN_TO_WATCH";
+  const after: EntryState = {
+    status,
+    startedAt: previous ? previous.startedAt : watched ? now : null,
+    watchedAt:
+      status === "WATCHED"
+        ? (previous?.watchedAt ?? now)
+        : keepOldDate(previous?.watchedAt, null, now),
+  };
   await tx.userTitle.upsert({
     where: { userId_titleId: { userId, titleId } },
-    update: { status, watchedAt },
-    create: { userId, titleId, status, watchedAt, startedAt: watched ? now : null },
+    update: { status, watchedAt: after.watchedAt },
+    create: { userId, titleId, ...after },
   });
   return {
+    before: entryStateOf(previous),
+    after,
     status,
     previousStatus: previous?.status ?? null,
     statusTransitioned: previous?.status !== status,
