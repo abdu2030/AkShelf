@@ -1,6 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { formatDate, formatDay } from "@/lib/utils/format";
+import { useIsClient } from "@/lib/utils/use-is-client";
 
 const neverChanges = () => () => {};
 
@@ -19,4 +21,10 @@ export function LocalTime({ iso, className }: { iso: string; className?: string 
       {text}
     </time>
   );
+}
+
+/** A date such as "Today" where the visitor is. It starts with the day in UTC as well. */
+export function LocalDate({ date }: { date: string }) {
+  const isClient = useIsClient();
+  return isClient ? formatDate(date) : formatDay(new Date(date).toISOString().slice(0, 10));
 }

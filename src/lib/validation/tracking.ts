@@ -107,6 +107,7 @@ export const dateStringSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}(T.*)?$/, "Must be a valid date string (YYYY-MM-DD or ISO)")
   .refine((val) => !isNaN(Date.parse(val)), "Must be a valid calendar date")
+  .refine((val) => val >= "1900", "Check the year")
   .nullable()
   .optional();
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId, useRef, useState, useSyncExternalStore } from "react";
+import React, { useId, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, Plus, TagIcon, X } from "lucide-react";
 import { changeTagsAction } from "@/actions/tags";
@@ -17,7 +17,9 @@ import {
   type TagChange,
   type TagColor,
 } from "@/lib/tags/tag";
+import { describeActionError } from "@/lib/utils/action-error";
 import { cn } from "@/lib/utils/cn";
+import { useIsClient } from "@/lib/utils/use-is-client";
 import type { TaggedTitle } from "@/lib/validation/tags";
 
 export interface TagEditorProps extends TaggedTitle {
@@ -37,7 +39,6 @@ const COLOR_NAMES: Record<TagColor, string> = {
   pink: "Pink",
 };
 
-const never = () => () => {};
 const reveal = (list: HTMLElement | null) => list?.scrollIntoView({ block: "nearest" });
 
 /** Moves the focus along a row of buttons with the arrow keys. */
@@ -65,11 +66,7 @@ export function TagEditor({ source, id, titleName, tags: tagsOfPage }: TagEditor
   const baseId = useId();
   const { showToast } = useToast();
   // React would drop anything typed into the page from the server before it has taken over.
-  const isReady = useSyncExternalStore(
-    never,
-    () => true,
-    () => false,
-  );
+  const isReady = useIsClient();
 
   if (lastPage !== tagsOfPage) {
     setLastPage(tagsOfPage);
@@ -112,11 +109,10 @@ export function TagEditor({ source, id, titleName, tags: tagsOfPage }: TagEditor
       if (result.success) setSaved(result.tags);
       else error = result.error;
     } catch (thrown) {
-      // The proxy refuses changes with a message for the reader. A failed connection is a TypeError.
-      error =
-        thrown instanceof Error && !(thrown instanceof TypeError) && thrown.message
-          ? thrown.message
-          : "Could not save the tag. Check your connection and try again.";
+      error = describeActionError(
+        thrown,
+        "Could not save the tag. Check your connection and try again.",
+      );
     }
     setChanges((all) => all.filter((other) => other !== change));
     if (error) {

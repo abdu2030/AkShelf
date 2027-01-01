@@ -16,6 +16,8 @@ describe("formatHistoryActionSentence", () => {
     expect(formatHistoryActionSentence("STATUS_DROPPED")).toBe("Dropped");
     expect(formatHistoryActionSentence("TITLE_REMOVED")).toBe("Removed from shelf");
     expect(formatHistoryActionSentence("DATES_UPDATED")).toBe("Updated watch dates");
+    expect(formatHistoryActionSentence("REWATCH_LOGGED")).toBe("Logged a rewatch");
+    expect(formatHistoryActionSentence("REWATCH_REMOVED")).toBe("Removed a rewatch");
   });
 
   it("formats rating actions", () => {

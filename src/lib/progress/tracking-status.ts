@@ -1,6 +1,7 @@
 import type { Prisma, WatchStatus } from "@prisma/client";
 import { metadataService } from "@/lib/metadata/service";
 import type { ExternalSource, MediaType, NormalizedSeason } from "@/lib/metadata/types";
+import { keepOldDate } from "@/lib/watches/watch";
 import { computeSeriesProgress } from "./service";
 
 export async function loadCompletionSeasons(
@@ -55,7 +56,10 @@ export async function reconcileEpisodeStatus(
         ? "WATCHING"
         : "PLAN_TO_WATCH");
   const now = new Date();
-  const watchedAt = status === "WATCHED" ? (previous?.watchedAt ?? now) : null;
+  const watchedAt =
+    status === "WATCHED"
+      ? (previous?.watchedAt ?? now)
+      : keepOldDate(previous?.watchedAt, null, now);
   await tx.userTitle.upsert({
     where: { userId_titleId: { userId, titleId } },
     update: { status, watchedAt },

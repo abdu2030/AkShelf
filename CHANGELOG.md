@@ -14,13 +14,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Your note**: a private note of up to 5,000 characters on the page of every title on your shelf. It saves itself while you type, also when you close the tab, and says so. If the server cannot be reached it keeps trying, and if the note was changed on another device it shows both texts and asks.
 - **Tags**: your own labels on every title on your shelf, in eight colours, on the page of the title. Tags you use already are suggested while you type, and everything works with the keyboard alone. A tag has the same colour on every title.
 - **Filter the library by tag**: a row with your tags, the most used ones first. Press a tag on the page of a title to see everything that has it. The tag is part of the address, so a view can be bookmarked.
-- The database is ready for rewatches as well: a list of every time you watched something, which starts with the watch dates you have already. Nothing looks different there yet.
+- **Rewatches**: log that you watched something again, with its own date and rating. A small timeline on the page of the title shows every viewing and the time between them. It starts with the watch dates you have already.
 
 ### Changed
 
 - The filter and sort buttons of the library react at once. In a library of 600 titles they needed a second or more, because they waited for the cards.
 - Removing a title from your shelf asks first if you wrote a note about it, because the note is deleted too.
 - Restoring a backup changes the titles on your shelf in place. It used to delete each one and add it again, which would have taken its note, tags and rewatches along.
+- Changing or clearing the date on which you finished a title can be undone.
+
+### Fixed
+
+- Marking a title as unwatched and then as watched again replaced the date of your first watch with today. So did starting it again, and resetting a season or a series. An old date now stays until you change it yourself.
+- Typing a watch date with the keyboard could delete the date that was there, or save a year such as 0002. Half a date is no longer saved.
+- Changing one watch date in a tab that was open for a while no longer puts back an older version of the other one.
+- Marking a whole series as watched keeps the dates of the episodes you had ticked already.
+- "Today" beside a watch date could be yesterday or tomorrow, depending on your time zone.
 
 ## [1.2.0] - 2026-12-31
 

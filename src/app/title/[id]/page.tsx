@@ -17,6 +17,7 @@ import { RatingControl } from "@/components/title/rating-control";
 import { DateTracker } from "@/components/title/date-tracker";
 import { NoteEditor } from "@/components/title/note-editor";
 import { TagEditor } from "@/components/title/tag-editor";
+import { ViewingTimeline } from "@/components/title/viewing-timeline";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
@@ -24,6 +25,7 @@ import type { Prisma } from "@prisma/client";
 import { computeSeriesProgress, getTitleProgressFromDb } from "@/lib/progress";
 import { repairCompletedTitle } from "@/lib/progress/repair-completion";
 import { readTags } from "@/lib/tags/title-tags";
+import { readRewatches } from "@/lib/watches/rewatches";
 import { persistTitleSeasons } from "@/lib/season/storage";
 import { MovieWatchSection, MovieQuickCheckButton } from "@/components/title/movie-watch-section";
 
@@ -403,7 +405,7 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
           titleData.seasons[0].episodeCountKnown !== false &&
           titleData.seasons[0].episodeCount <= 1)));
 
-  const [dbProgress, tags] = await Promise.all([
+  const [dbProgress, tags, rewatches] = await Promise.all([
     getTitleProgressFromDb({
       userId,
       titleId: titleData.id,
@@ -413,6 +415,9 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
     titleData.userStatus
       ? readTags(userId, { source: titleData.externalSource, id: titleData.externalId })
       : null,
+    titleData.userStatus
+      ? readRewatches(userId, { source: titleData.externalSource, id: titleData.externalId })
+      : [],
   ]);
 
   const seriesProgress = dbProgress
@@ -438,6 +443,8 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
       titleData.watchedAt = repaired.watchedAt?.toISOString() ?? null;
     }
   }
+  // The same rule as in the database, which has a row for the first watch.
+  const hasFirstWatch = titleData.userStatus === "WATCHED" || Boolean(titleData.watchedAt);
   // Load the selected/next season on the first render, even if only Season 1 was saved before.
   const selectedSeason = hintSeason ?? seriesProgress?.defaultSeasonNumber;
   const targetSeason = titleData.seasons?.find((s) => s.seasonNumber === selectedSeason);
@@ -588,6 +595,20 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
               status={titleData.userStatus}
             />
           </div>
+
+          {(hasFirstWatch || rewatches.length > 0) && (
+            <div className="border-t border-divider pt-3">
+              <ViewingTimeline
+                key={`${titleData.externalSource}:${titleData.externalId}`}
+                source={titleData.externalSource}
+                id={titleData.externalId}
+                titleName={titleData.title}
+                hasFirstWatch={hasFirstWatch}
+                firstWatchedAt={titleData.watchedAt ?? null}
+                rewatches={rewatches}
+              />
+            </div>
+          )}
 
           {tags && (
             <div className="border-t border-divider pt-3">

@@ -24,6 +24,7 @@ vi.mock("@/lib/db", () => ({
     },
     season: { upsert: vi.fn() },
     userEpisode: { findMany: vi.fn() },
+    watch: { findMany: vi.fn() },
     $queryRaw: vi.fn(),
   },
 }));
@@ -55,6 +56,7 @@ describe("TitleDetailPage Component", () => {
     vi.mocked(prisma.title.findUnique).mockResolvedValue(null);
     vi.mocked(prisma.userEpisode.findMany).mockResolvedValue([]);
     vi.mocked(prisma.$queryRaw).mockResolvedValue([]);
+    vi.mocked(prisma.watch.findMany).mockResolvedValue([]);
     // No catalog unless a test supplies one.
     vi.spyOn(metadataService, "getTitleDetails").mockRejectedValue(new Error("offline"));
     vi.spyOn(metadataService, "getTvSeason").mockRejectedValue(new Error("offline"));
@@ -129,6 +131,41 @@ describe("TitleDetailPage Component", () => {
     expect(html).not.toContain("not a colour");
   });
 
+  it("shows when a title was watched, and only reads the rewatches of the owner", async () => {
+    const withEntry = (entry: object) =>
+      vi.mocked(prisma.title.findUnique).mockResolvedValue({
+        ...catalogTitle("27205"),
+        id: "inception",
+        seasons: [],
+        userTitles: [entry],
+      } as never);
+    const render = async () =>
+      renderToStaticMarkup(
+        await TitleDetailPage({ params: Promise.resolve({ id: "tmdb-27205" }) }),
+      );
+
+    withEntry({ status: "WATCHED", watchedAt: new Date("2024-05-03") });
+    vi.mocked(prisma.watch.findMany).mockResolvedValue([
+      { id: "again", watchedAt: new Date("2025-12-12"), rating: 9 },
+    ] as never);
+    expect(await render()).toMatch(/Watched 2 times.*First watch.*Dec 12, 2025/);
+    expect(prisma.watch.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          isRewatch: true,
+          userTitle: { userId: "owner", title: { externalSource: "tmdb", externalId: "27205" } },
+        },
+      }),
+    );
+
+    vi.mocked(prisma.watch.findMany).mockResolvedValue([]);
+    withEntry({ status: "PLAN_TO_WATCH", watchedAt: null });
+    expect(await render()).not.toContain("Log a rewatch");
+    // Started again after it was finished
+    withEntry({ status: "WATCHING", watchedAt: new Date("2024-05-03") });
+    expect(await render()).toContain("Log a rewatch");
+  });
+
   it("offers no note and no tags for a title that is not on the shelf", async () => {
     vi.mocked(metadataService.getTitleDetails).mockResolvedValue(catalogTitle("27205"));
     const html = renderToStaticMarkup(
@@ -136,6 +173,7 @@ describe("TitleDetailPage Component", () => {
     );
     expect(html).not.toContain("<textarea");
     expect(html).not.toContain("Add a tag");
+    expect(html).not.toContain("Log a rewatch");
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 

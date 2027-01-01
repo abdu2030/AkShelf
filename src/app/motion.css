@@ -635,6 +635,29 @@
       transform: translateY(18px) scale(0.94);
     }
   }
+  .viewing {
+    animation: viewing-in 520ms var(--spring) both;
+    animation-delay: calc(var(--i) * 70ms);
+  }
+  .viewing:not(:last-child)::before {
+    transform-origin: left;
+    animation: viewing-line 620ms ease-out both;
+    animation-delay: calc(var(--i) * 70ms + 160ms);
+  }
+  .rewatch-form {
+    animation: tag-list-in 220ms ease-out both;
+  }
+  @keyframes viewing-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+  @keyframes viewing-line {
+    from {
+      transform: scaleX(0);
+    }
+  }
   .tag-chip {
     animation: tag-in 420ms var(--spring) both;
   }

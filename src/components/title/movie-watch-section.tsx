@@ -4,11 +4,12 @@ import React, { useState } from "react";
 import { Check, CheckCheck, Clapperboard, RotateCcw, Calendar, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { Button } from "@/components/ui/button";
+import { LocalDate } from "@/components/ui/local-time";
 import { Toast, useToast } from "@/components/ui/toast";
 import { WatchStatusType } from "@/components/ui/status-badge";
 import { MediaType } from "@/components/title/media-card";
 import { updateTitleStatusAction } from "@/actions/tracking";
-import { formatDate } from "@/lib/utils/format";
+import { keepOldDate } from "@/lib/watches/watch";
 
 export interface MovieWatchSectionProps {
   titleExternalSource: "tmdb" | "anilist";
@@ -88,7 +89,11 @@ export function MovieWatchSection({
     const prevStatus = status;
     const prevWatchedAt = localWatchedAt;
     const nextStatus: WatchStatusType = isWatched ? "PLAN_TO_WATCH" : "WATCHED";
-    const nextWatchedAt = isWatched ? null : new Date().toISOString();
+    const nextWatchedAt =
+      keepOldDate(
+        prevWatchedAt ? new Date(prevWatchedAt) : null,
+        isWatched ? null : new Date(),
+      )?.toISOString() ?? null;
 
     // 1. Optimistic Update
     setStatus(nextStatus);
@@ -259,7 +264,7 @@ export function MovieWatchSection({
                   <span>•</span>
                   <span className="inline-flex items-center gap-1 text-ink-soft">
                     <Calendar className="w-3 h-3 text-accent" aria-hidden="true" />
-                    Watched on {formatDate(localWatchedAt)}
+                    Watched on <LocalDate date={localWatchedAt} />
                   </span>
                 </>
               )}

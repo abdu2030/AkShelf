@@ -30,6 +30,10 @@ export function formatHistoryActionSentence(
       return "Updated watch dates";
     case "RATING_CLEARED":
       return "Cleared rating";
+    case "REWATCH_LOGGED":
+      return "Logged a rewatch";
+    case "REWATCH_REMOVED":
+      return "Removed a rewatch";
   }
 
   // 2. Rating actions: RATED_{x}

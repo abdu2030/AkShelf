@@ -6,7 +6,9 @@ import {
   formatEpisodePosition,
   formatAgo,
   formatDate,
+  formatDay,
   toDateInputValue,
+  toDay,
 } from "./format";
 
 describe("formatRating", () => {
@@ -92,6 +94,19 @@ describe("formatDate", () => {
     expect(formatDate(null)).toBe("");
     expect(formatDate(undefined)).toBe("");
     expect(formatDate("not-a-date")).toBe("");
+  });
+});
+
+describe("toDay", () => {
+  it("is the day where the reader is, also shortly after midnight", () => {
+    expect(toDay(new Date(2026, 11, 31, 0, 1))).toBe("2026-12-31");
+    expect(toDay(new Date(2026, 11, 31, 23, 59).toISOString())).toBe("2026-12-31");
+  });
+
+  it("leaves a day without a time as it is", () => {
+    expect(toDay("2026-12-31")).toBe("2026-12-31");
+    expect(toDay("2026-12-31T00:00:00.000Z")).toBe("2026-12-31");
+    expect(formatDay("2026-12-31")).toBe("Dec 31, 2026");
   });
 });
 

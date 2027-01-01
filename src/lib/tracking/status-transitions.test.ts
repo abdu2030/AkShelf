@@ -141,6 +141,34 @@ describe("Status Transitions Baseline Suite (Day 43)", () => {
       expect(revalidatePath).toHaveBeenCalledWith("/library");
     });
 
+    it.each(["PLAN_TO_WATCH", "WATCHING", "WATCHED"] as const)(
+      "keeps the first watch date when a title becomes %s, whatever the page sends",
+      async (status) => {
+        const watchedAt = new Date("2024-05-03");
+        const upsert = vi.fn();
+        vi.mocked(prisma.$transaction).mockImplementation(async (callback) =>
+          callback({
+            title: { upsert: vi.fn().mockResolvedValue(mockTitle) },
+            userTitle: {
+              findUnique: vi.fn().mockResolvedValue({ status: "WATCHED", watchedAt }),
+              upsert,
+            },
+            watchHistory: { create: vi.fn() },
+          } as never),
+        );
+        for (const sent of [undefined, null, new Date().toISOString()]) {
+          const result = await updateTitleStatusAction({
+            titleExternalSource: "tmdb",
+            titleExternalId: "550",
+            status,
+            watchedAt: sent,
+          });
+          expect(result.success).toBe(true);
+          expect(upsert.mock.lastCall?.[0].update).toMatchObject({ status, watchedAt });
+        }
+      },
+    );
+
     it("transitions from PLAN_TO_WATCH to WATCHING and sets startedAt timestamp", async () => {
       let updatedData: unknown = null;
 

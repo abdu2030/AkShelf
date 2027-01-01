@@ -8,11 +8,11 @@ import React, {
   useRef,
   useState,
   useId,
-  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import { useIsClient } from "@/lib/utils/use-is-client";
 
 interface DialogContextValue {
   isOpen: boolean;
@@ -88,16 +88,6 @@ export function DialogTrigger({ className, onClick, children, ...props }: Dialog
     >
       {children}
     </button>
-  );
-}
-
-const emptySubscribe = () => () => {};
-
-function useIsClient() {
-  return useSyncExternalStore(
-    emptySubscribe,
-    () => true,
-    () => false,
   );
 }
 
