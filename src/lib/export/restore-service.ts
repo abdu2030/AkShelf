@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import type { ExportDataJson, ExportTitleItem, RestorePreview, RestoreSummary } from "./types";
+import type { ExportDataJson, RestorePreview, RestoreSummary } from "./types";
 
 // Written in batches: one query per record would take minutes for a large library, and hosts cut
 // off requests long before that.
 const RESTORE_TRANSACTION = { maxWait: 10_000, timeout: 120_000 };
-/** Rows per query. PostgreSQL accepts 65,535 values in one, and the widest row has 12. */
+/** Rows per query. PostgreSQL accepts 65,535 values in one, and the widest row has 10. */
 const BATCH_SIZE = 1000;
 
 type TitleRef = { externalSource: string; externalId: string };
@@ -35,13 +35,27 @@ function uniqueBy<T>(rows: T[], key: (row: T) => string): T[] {
   return [...new Map(rows.map((row) => [key(row), row])).values()];
 }
 
+/**
+ * The rows that are not recorded yet. Equal rows are separate events, so they are counted: of three
+ * in the backup and two that are recorded, one is missing.
+ */
+function missingFrom<K, T extends K>(rows: T[], recorded: K[], key: (row: K) => string): T[] {
+  const left = new Map<string, number>();
+  for (const row of recorded) left.set(key(row), (left.get(key(row)) ?? 0) + 1);
+  return rows.filter((row) => {
+    const count = left.get(key(row)) ?? 0;
+    if (count > 0) left.set(key(row), count - 1);
+    return count === 0;
+  });
+}
+
 /** What a backup holds, and how many of its titles are on the shelf already. */
 export async function previewBackup(userId: string, data: ExportDataJson): Promise<RestorePreview> {
   const shelf = await prisma.userTitle.findMany({
     where: { userId },
-    select: { title: { select: { externalSource: true, externalId: true } } },
+    select: { note: true, title: { select: { externalSource: true, externalId: true } } },
   });
-  const onShelf = new Set(shelf.map(({ title }) => titleKey(title)));
+  const notes = new Map(shelf.map(({ note, title }) => [titleKey(title), note]));
   const titles = uniqueBy(data.titles, titleKey);
 
   return {
@@ -49,14 +63,27 @@ export async function previewBackup(userId: string, data: ExportDataJson): Promi
     titles: titles.length,
     episodes: data.episodes.length,
     history: data.history.length,
-    titlesOnShelf: titles.filter((title) => onShelf.has(titleKey(title))).length,
+    extras:
+      data.schemaVersion === 1
+        ? null
+        : {
+            notes: titles.filter((title) => title.note).length,
+            tags: data.tags.length,
+            rewatches: titles.reduce((sum, title) => sum + title.rewatches.length, 0),
+          },
+    titlesOnShelf: titles.filter((title) => notes.has(titleKey(title))).length,
+    notesReplaced: titles.filter((title) => {
+      const note = notes.get(titleKey(title));
+      return title.note && note && title.note !== note;
+    }).length,
   };
 }
 
 /**
- * Brings the shelf back to what the backup holds. Titles in the backup get the status, rating and
- * dates they had. Everything else stays: nothing is deleted. Restoring the same backup again
- * changes nothing. Either all of it is saved or, when this throws, none of it.
+ * Brings the shelf back to what the backup holds. Titles in the backup get the status, rating,
+ * dates and note they had. Everything else stays: nothing is deleted, also not a note, a tag or a
+ * rewatch that a title did not have in the backup. Restoring the same backup again changes nothing.
+ * Either all of it is saved or, when this throws, none of it.
  */
 export async function restoreBackup(userId: string, data: ExportDataJson): Promise<RestoreSummary> {
   return prisma.$transaction(async (tx) => {
@@ -64,7 +91,8 @@ export async function restoreBackup(userId: string, data: ExportDataJson): Promi
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`akshelf-restore:${userId}`}))`;
 
     // 1. Titles. Known ones keep their details, which are newer than those in the backup.
-    const described: Omit<ExportTitleItem, "status">[] = [...data.titles, ...data.otherTitles];
+    const shelfTitles = uniqueBy(data.titles, titleKey);
+    const described = [...data.titles, ...data.otherTitles];
     for (const batch of batches(described)) {
       await tx.title.createMany({
         data: batch.map((title) => ({
@@ -97,7 +125,7 @@ export async function restoreBackup(userId: string, data: ExportDataJson): Promi
     const shelf = new Map(
       (await tx.userTitle.findMany({ where: { userId } })).map((entry) => [entry.titleId, entry]),
     );
-    const changedEntries = uniqueBy(data.titles, titleKey).flatMap((title) => {
+    const changedEntries = shelfTitles.flatMap((title) => {
       const titleId = titleIds.get(titleKey(title))!;
       const current = shelf.get(titleId);
       const entry = {
@@ -105,6 +133,7 @@ export async function restoreBackup(userId: string, data: ExportDataJson): Promi
         titleId,
         status: title.status,
         rating: title.rating ?? null,
+        note: title.note ?? null,
         startedAt: toDate(title.startedAt),
         watchedAt: toDate(title.watchedAt),
         createdAt: toDate(title.createdAt) ?? current?.createdAt ?? new Date(),
@@ -114,6 +143,7 @@ export async function restoreBackup(userId: string, data: ExportDataJson): Promi
         current !== undefined &&
         current.status === entry.status &&
         current.rating === entry.rating &&
+        (entry.note === null || current.note === entry.note) &&
         current.startedAt?.getTime() === entry.startedAt?.getTime() &&
         current.watchedAt?.getTime() === entry.watchedAt?.getTime() &&
         current.createdAt.getTime() === entry.createdAt.getTime() &&
@@ -125,20 +155,82 @@ export async function restoreBackup(userId: string, data: ExportDataJson): Promi
     for (const batch of batches(changedEntries)) {
       const rows = batch.map(
         (entry) => Prisma.sql`(${randomUUID()}, ${userId}, ${entry.titleId}, ${entry.status},
-          ${entry.rating}, ${entry.startedAt}, ${entry.watchedAt}, ${entry.createdAt},
-          ${entry.updatedAt})`,
+          ${entry.rating}, ${entry.note}, ${entry.startedAt}, ${entry.watchedAt},
+          ${entry.createdAt}, ${entry.updatedAt})`,
       );
       await tx.$executeRaw`
-        INSERT INTO "user_titles" ("id", "user_id", "title_id", "status", "rating", "started_at",
-          "watched_at", "created_at", "updated_at")
+        INSERT INTO "user_titles" ("id", "user_id", "title_id", "status", "rating", "note",
+          "started_at", "watched_at", "created_at", "updated_at")
         VALUES ${Prisma.join(rows)}
         ON CONFLICT ("user_id", "title_id") DO UPDATE SET
           "status" = EXCLUDED."status", "rating" = EXCLUDED."rating",
+          "note" = COALESCE(EXCLUDED."note", "user_titles"."note"),
           "started_at" = EXCLUDED."started_at", "watched_at" = EXCLUDED."watched_at",
           "created_at" = EXCLUDED."created_at", "updated_at" = EXCLUDED."updated_at"`;
     }
 
-    // 3. Seasons and episodes that the progress and the history refer to
+    // 3. Tags and rewatches. In SQL, because the database decides which names are the same tag. One
+    // that exists keeps its spelling, and its colour unless the backup has another.
+    const changedTags = new Set<string>();
+    const tagRows = [
+      ...data.tags,
+      ...shelfTitles.flatMap((title) =>
+        title.tags.map((name) => ({ name, color: null, createdAt: undefined })),
+      ),
+    ];
+    for (const batch of batches(uniqueBy(tagRows.toReversed(), (tag) => tag.name))) {
+      const rows = batch.map(
+        ({ name, color, createdAt }) =>
+          Prisma.sql`(${randomUUID()}, ${name}, ${color}, ${toDate(createdAt) ?? new Date()}::timestamp(3))`,
+      );
+      const saved = await tx.$queryRaw<{ id: string }[]>`
+        INSERT INTO "tags" ("id", "user_id", "name", "color", "created_at")
+        SELECT DISTINCT ON (lower("name")) "id", ${userId}, "name", "color", "created_at"
+        FROM (VALUES ${Prisma.join(rows)}) AS "saved" ("id", "name", "color", "created_at")
+        ORDER BY lower("name"), "color" NULLS LAST
+        ON CONFLICT ("user_id", lower("name")) DO UPDATE SET "color" = EXCLUDED."color"
+        WHERE EXCLUDED."color" IS NOT NULL AND "tags"."color" IS DISTINCT FROM EXCLUDED."color"
+        RETURNING "id"`;
+      for (const { id } of saved) changedTags.add(id);
+    }
+    const tagLinks = shelfTitles.flatMap((title) =>
+      title.tags.map((name) => ({ titleId: titleIds.get(titleKey(title))!, name })),
+    );
+    for (const batch of batches(tagLinks)) {
+      const rows = batch.map(({ titleId, name }) => Prisma.sql`(${titleId}, ${name})`);
+      const added = await tx.$queryRaw<{ id: string }[]>`
+        INSERT INTO "title_tags" ("user_id", "title_id", "tag_id")
+        SELECT DISTINCT "tags"."user_id", "saved"."title_id", "tags"."id"
+        FROM (VALUES ${Prisma.join(rows)}) AS "saved" ("title_id", "name")
+        JOIN "tags" ON lower("tags"."name") = lower("saved"."name")
+        WHERE "tags"."user_id" = ${userId}
+        ON CONFLICT DO NOTHING
+        RETURNING "tag_id" AS "id"`;
+      for (const { id } of added) changedTags.add(id);
+    }
+
+    const newRewatches = missingFrom(
+      shelfTitles.flatMap((title) =>
+        title.rewatches.map((rewatch) => ({
+          userId,
+          titleId: titleIds.get(titleKey(title))!,
+          watchedAt: toDate(rewatch.watchedAt),
+          rating: rewatch.rating ?? null,
+          isRewatch: true,
+          createdAt: toDate(rewatch.createdAt) ?? new Date(),
+        })),
+      ),
+      await tx.watch.findMany({
+        where: { userId, isRewatch: true },
+        select: { titleId: true, watchedAt: true, rating: true },
+      }),
+      ({ titleId, watchedAt, rating }) => JSON.stringify([titleId, watchedAt, rating]),
+    );
+    for (const batch of batches(newRewatches)) {
+      await tx.watch.createMany({ data: batch });
+    }
+
+    // 4. Seasons and episodes that the progress and the history refer to
     const seasonKey = (titleId: string, seasonNumber: number) => `${titleId}:${seasonNumber}`;
     const episodeKey = (seasonId: string, episodeNumber: number) => `${seasonId}:${episodeNumber}`;
     const watched = data.episodes.flatMap((episode) => {
@@ -214,7 +306,7 @@ export async function restoreBackup(userId: string, data: ExportDataJson): Promi
       ).map((episode) => [episodeKey(episode.seasonId, episode.episodeNumber), episode.id]),
     );
 
-    // 4. Watched episodes
+    // 5. Watched episodes
     const progress = new Map(
       (
         await tx.userEpisode.findMany({
@@ -238,24 +330,9 @@ export async function restoreBackup(userId: string, data: ExportDataJson): Promi
       await tx.userEpisode.createMany({ data: batch });
     }
 
-    // 5. History. The backup may hold equal entries, so count them instead of only comparing.
-    const eventKey = (event: {
-      titleId: string;
-      episodeId: string | null;
-      action: string;
-      occurredAt: Date;
-    }) =>
-      JSON.stringify([event.titleId, event.episodeId, event.action, event.occurredAt.getTime()]);
-    const recorded = new Map<string, number>();
-    for (const event of await tx.watchHistory.findMany({
-      where: { userId },
-      select: { titleId: true, episodeId: true, action: true, occurredAt: true },
-    })) {
-      const key = eventKey(event);
-      recorded.set(key, (recorded.get(key) ?? 0) + 1);
-    }
-    const newEvents = events
-      .map(({ titleId, seasonNumber, episodeNumber, action, occurredAt }) => ({
+    // 6. History
+    const newEvents = missingFrom(
+      events.map(({ titleId, seasonNumber, episodeNumber, action, occurredAt }) => ({
         userId,
         titleId,
         episodeId:
@@ -264,13 +341,14 @@ export async function restoreBackup(userId: string, data: ExportDataJson): Promi
             : null,
         action,
         occurredAt: new Date(occurredAt),
-      }))
-      .filter((event) => {
-        const key = eventKey(event);
-        const left = recorded.get(key) ?? 0;
-        if (left > 0) recorded.set(key, left - 1);
-        return left === 0;
-      });
+      })),
+      await tx.watchHistory.findMany({
+        where: { userId },
+        select: { titleId: true, episodeId: true, action: true, occurredAt: true },
+      }),
+      (event) =>
+        JSON.stringify([event.titleId, event.episodeId, event.action, event.occurredAt.getTime()]),
+    );
     for (const batch of batches(newEvents)) {
       await tx.watchHistory.createMany({ data: batch });
     }
@@ -279,6 +357,8 @@ export async function restoreBackup(userId: string, data: ExportDataJson): Promi
       titles: changedEntries.length,
       episodes: changedProgress.length,
       history: newEvents.length,
+      tags: changedTags.size,
+      rewatches: newRewatches.length,
       skipped: data.episodes.length - watched.length + (data.history.length - events.length),
     };
   }, RESTORE_TRANSACTION);

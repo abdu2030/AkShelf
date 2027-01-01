@@ -68,7 +68,7 @@ npm run typecheck && npm run lint && npm run format:check && npm test && npm run
 | 3 ✅ | Tags: add, colour and remove, with suggestions while typing. `NOT-2`                              | Tags work by keyboard alone                                    |
 | 4 ✅ | Filter the library by tag, also in the link. `NOT-2`                                              | A tag link opens the filtered library                          |
 | 5 ✅ | Log a rewatch with date and rating, and show a small viewing timeline on the title page. `NOT-3`  | The first watch date never changes                             |
-|  6   | Quick find searches notes and tags. Backup version 2 includes all of it. `NOT-4`                  | Old and new backups both restore                               |
+| 6 ✅ | Quick find searches notes and tags. Backup version 2 includes all of it. `NOT-4`                  | Old and new backups both restore                               |
 |  7   | Review and release                                                                                | `1.3.0` is live                                                |
 
 ## Week 4: Release calendar

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils/cn";
 import { StatusBadge, WatchStatusType } from "@/components/ui/status-badge";
 import { MediaType } from "@/lib/metadata/types";
 import { SearchResultItem } from "@/app/api/search/route";
+import { ExcerptText } from "./excerpt-text";
 
 export interface SearchResultRowProps {
   item: SearchResultItem;
@@ -192,8 +193,21 @@ export function SearchResultRow({
             )}
           </div>
 
+          {/* Why a title is listed whose name does not match */}
+          {item.tagMatches && item.tagMatches.length > 0 && (
+            <p className="truncate text-xs text-ink-muted">Tagged {item.tagMatches.join(", ")}</p>
+          )}
+          {item.noteMatch && (
+            <p className="flex max-w-xl gap-1 text-xs text-ink-muted">
+              <span className="shrink-0">Your note:</span>
+              <span className="min-w-0 flex-1">
+                <ExcerptText excerpt={item.noteMatch} />
+              </span>
+            </p>
+          )}
+
           {/* Overview Synopsis (One line, hidden on mobile) */}
-          {item.overview && (
+          {item.overview && !item.noteMatch && (
             <p className="hidden md:block text-xs text-ink-muted line-clamp-1 max-w-xl">
               {item.overview}
             </p>

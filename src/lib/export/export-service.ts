@@ -1,5 +1,43 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { ExportDataJson, ExportTitleItem, ExportEpisodeItem, ExportHistoryItem } from "./types";
+import { sortTags, toTagColor } from "@/lib/tags/tag";
+import {
+  BACKUP_VERSION,
+  ExportDataJson,
+  ExportTitleItem,
+  ExportEpisodeItem,
+  ExportHistoryItem,
+} from "./types";
+
+/**
+ * All queries see the shelf as it was at the first one. A change in between would otherwise be in
+ * the file by half, such as an episode without the new status of its title.
+ */
+const inOneMoment = <T>(read: (tx: Prisma.TransactionClient) => Promise<T>) =>
+  prisma.$transaction(read, {
+    isolationLevel: "RepeatableRead",
+    maxWait: 10_000,
+    timeout: 60_000,
+  });
+
+/** All tags that are in use, and what each title on the shelf has of tags and rewatches. */
+async function readTagsAndRewatches(tx: Prisma.TransactionClient, userId: string) {
+  const tags = sortTags(
+    await tx.tag.findMany({
+      where: { userId, titles: { some: {} } },
+      include: { titles: { select: { titleId: true } } },
+    }),
+  );
+  const rewatches = await tx.watch.findMany({
+    where: { userId, isRewatch: true },
+    orderBy: [{ watchedAt: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+  });
+  const tagsOf = new Map<string, string[]>();
+  for (const { name, titles } of tags) {
+    for (const { titleId } of titles) tagsOf.set(titleId, [...(tagsOf.get(titleId) ?? []), name]);
+  }
+  return { tags, rewatches, tagsOf, rewatchesOf: Map.groupBy(rewatches, (watch) => watch.titleId) };
+}
 
 /** What a backup needs to describe a title in an empty database. */
 const TITLE_DETAILS = {
@@ -36,10 +74,13 @@ export function escapeCsv(value: unknown): string {
 
 /**
  * Generates a full structured JSON backup of the user's personal shelf,
- * including tracking state, episode progress, and audit history.
+ * including tracking state, notes, tags, rewatches, episode progress, and audit history.
  */
-export async function generateJsonExport(userId: string): Promise<ExportDataJson> {
-  const user = await prisma.user.findUnique({
+export const generateJsonExport = (userId: string): Promise<ExportDataJson> =>
+  inOneMoment((tx) => readBackup(tx, userId));
+
+async function readBackup(tx: Prisma.TransactionClient, userId: string): Promise<ExportDataJson> {
+  const user = await tx.user.findUnique({
     where: { id: userId },
     select: { id: true, email: true },
   });
@@ -49,7 +90,8 @@ export async function generateJsonExport(userId: string): Promise<ExportDataJson
   }
 
   // 1. Fetch tracked titles
-  const userTitles = await prisma.userTitle.findMany({
+  const { tags, rewatches, tagsOf, rewatchesOf } = await readTagsAndRewatches(tx, userId);
+  const userTitles = await tx.userTitle.findMany({
     where: { userId },
     include: { title: { select: TITLE_DETAILS } },
     orderBy: { createdAt: "asc" },
@@ -63,10 +105,17 @@ export async function generateJsonExport(userId: string): Promise<ExportDataJson
     watchedAt: ut.watchedAt ? ut.watchedAt.toISOString() : null,
     createdAt: ut.createdAt.toISOString(),
     updatedAt: ut.updatedAt.toISOString(),
+    note: ut.note,
+    tags: tagsOf.get(ut.titleId) ?? [],
+    rewatches: (rewatchesOf.get(ut.titleId) ?? []).map((rewatch) => ({
+      watchedAt: rewatch.watchedAt?.toISOString() ?? null,
+      rating: rewatch.rating,
+      createdAt: rewatch.createdAt.toISOString(),
+    })),
   }));
 
   // 2. Fetch episode progress
-  const userEpisodes = await prisma.userEpisode.findMany({
+  const userEpisodes = await tx.userEpisode.findMany({
     where: { userId },
     include: {
       episode: {
@@ -93,7 +142,7 @@ export async function generateJsonExport(userId: string): Promise<ExportDataJson
   }));
 
   // 3. Fetch watch history audit log
-  const historyEntries = await prisma.watchHistory.findMany({
+  const historyEntries = await tx.watchHistory.findMany({
     where: { userId },
     include: {
       title: true,
@@ -117,7 +166,7 @@ export async function generateJsonExport(userId: string): Promise<ExportDataJson
   }));
 
   // 4. Titles that were removed from the shelf but still have history or watched episodes
-  const otherTitles = await prisma.title.findMany({
+  const otherTitles = await tx.title.findMany({
     where: {
       userTitles: { none: { userId } },
       OR: [
@@ -131,8 +180,8 @@ export async function generateJsonExport(userId: string): Promise<ExportDataJson
 
   return {
     app: "AkShelf",
-    version: "1.0.0",
-    schemaVersion: 1,
+    version: `${BACKUP_VERSION}.0.0`,
+    schemaVersion: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
     user: {
       id: user.id,
@@ -142,9 +191,17 @@ export async function generateJsonExport(userId: string): Promise<ExportDataJson
       totalTitles: exportTitles.length,
       totalEpisodes: exportEpisodes.length,
       totalHistory: exportHistory.length,
+      totalNotes: exportTitles.filter((title) => title.note).length,
+      totalTags: tags.length,
+      totalRewatches: rewatches.length,
     },
     titles: exportTitles,
     otherTitles,
+    tags: tags.map(({ name, color, createdAt }) => ({
+      name,
+      color: toTagColor(color),
+      createdAt: createdAt.toISOString(),
+    })),
     episodes: exportEpisodes,
     history: exportHistory,
   };
@@ -155,11 +212,14 @@ export async function generateJsonExport(userId: string): Promise<ExportDataJson
  * ideal for spreadsheets (Excel, Google Sheets) or external tracker migrations.
  */
 export async function generateCsvExport(userId: string): Promise<string> {
-  const userTitles = await prisma.userTitle.findMany({
-    where: { userId },
-    include: { title: true },
-    orderBy: { createdAt: "asc" },
-  });
+  const { userTitles, tagsOf, rewatchesOf } = await inOneMoment(async (tx) => ({
+    ...(await readTagsAndRewatches(tx, userId)),
+    userTitles: await tx.userTitle.findMany({
+      where: { userId },
+      include: { title: true },
+      orderBy: { createdAt: "asc" },
+    }),
+  }));
 
   const headers = [
     "Title",
@@ -172,6 +232,9 @@ export async function generateCsvExport(userId: string): Promise<string> {
     "ExternalSource",
     "ExternalId",
     "AddedAt",
+    "Tags",
+    "Rewatches",
+    "Note",
   ];
 
   const rows = userTitles.map((ut) => [
@@ -185,6 +248,13 @@ export async function generateCsvExport(userId: string): Promise<string> {
     escapeCsv(ut.title.externalSource),
     escapeCsv(ut.title.externalId),
     escapeCsv(ut.createdAt.toISOString().split("T")[0]),
+    escapeCsv((tagsOf.get(ut.titleId) ?? []).join("; ")),
+    escapeCsv(
+      (rewatchesOf.get(ut.titleId) ?? [])
+        .map(({ watchedAt }) => watchedAt?.toISOString().split("T")[0] ?? "unknown date")
+        .join("; "),
+    ),
+    escapeCsv(ut.note),
   ]);
 
   return [headers.join(","), ...rows.map((row) => row.join(","))].join("\r\n");

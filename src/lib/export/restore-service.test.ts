@@ -14,6 +14,9 @@ const fake = vi.hoisted(() => {
     userTitle: ["userId", "titleId"],
     userEpisode: ["userId", "episodeId"],
     watchHistory: undefined,
+    watch: undefined,
+    tag: ["userId", "name"],
+    titleTag: ["userId", "titleId", "tagId"],
   };
   let nextId = 0;
   const rows: Record<string, Row[]> = {};
@@ -44,8 +47,8 @@ const fake = vi.hoisted(() => {
   });
   /** Stands in for the one SQL statement that saves shelf entries, and ignores the lock. */
   const saveEntries = async (_sql: unknown, entries: { values?: unknown[] }) => {
-    const FIELDS = ["id", "userId", "titleId", "status", "rating", "startedAt", "watchedAt"];
-    FIELDS.push("createdAt", "updatedAt");
+    const FIELDS = ["id", "userId", "titleId", "status", "rating", "note", "startedAt"];
+    FIELDS.push("watchedAt", "createdAt", "updatedAt");
     const values = [...(entries.values ?? [])];
     while (values.length > 0) {
       const cells = values.splice(0, FIELDS.length);
@@ -53,11 +56,36 @@ const fake = vi.hoisted(() => {
       const old = rows.userTitle.find(
         (other) => other.userId === row.userId && other.titleId === row.titleId,
       );
-      if (old) Object.assign(old, row, { id: old.id });
+      if (old) Object.assign(old, row, { id: old.id, note: row.note ?? old.note });
       else rows.userTitle.push(row);
     }
   };
-  const client: Record<string, unknown> = { $executeRaw: saveEntries };
+  const sameName = (a: unknown, b: unknown) => String(a).toLowerCase() === String(b).toLowerCase();
+  /** Stands in for the two statements that save tags and put them on titles. */
+  const saveTags = async (sql: string[], ...params: (string | { values: unknown[] })[]) => {
+    const [userId] = params.filter((param) => typeof param === "string");
+    const values = params.flatMap((param) => (typeof param === "string" ? [] : param.values));
+    const changed: Row[] = [];
+    while (values.length > 0) {
+      if (sql[0].includes('"title_tags"')) {
+        const [titleId, name] = values.splice(0, 2);
+        const tag = rows.tag.find((row) => row.userId === userId && sameName(row.name, name))!;
+        const link = { userId, titleId, tagId: tag.id };
+        if (rows.titleTag.some((row) => matches(row, link))) continue;
+        rows.titleTag.push(link);
+        changed.push(tag);
+      } else {
+        const [id, name, color, createdAt] = values.splice(0, 4);
+        const tag = rows.tag.find((row) => row.userId === userId && sameName(row.name, name));
+        if (tag && (color === null || tag.color === color)) continue;
+        if (tag) tag.color = color;
+        else rows.tag.push({ id, userId, name, color, createdAt });
+        changed.push(tag ?? { id });
+      }
+    }
+    return changed.map(({ id }) => ({ id }));
+  };
+  const client: Record<string, unknown> = { $executeRaw: saveEntries, $queryRaw: saveTags };
   for (const name of Object.keys(UNIQUE)) client[name] = table(name);
   client.$transaction = async (work: (tx: unknown) => Promise<unknown>) => {
     const before = structuredClone(rows);
@@ -74,7 +102,7 @@ vi.mock("@/lib/db", () => ({ prisma: fake.client }));
 
 const show = { externalSource: "anilist", externalId: "154587" };
 const removed = { externalSource: "tmdb", externalId: "1" };
-const base = { genres: [], seasons: [] };
+const base = { genres: [], seasons: [], tags: [], rewatches: [] };
 
 const backup = (): ExportDataJson => ({
   app: "AkShelf",
@@ -106,7 +134,8 @@ const backup = (): ExportDataJson => ({
       status: "WATCHED",
     },
   ],
-  otherTitles: [{ ...base, ...removed, title: "Removed", type: "TV" }],
+  otherTitles: [{ genres: [], seasons: [], ...removed, title: "Removed", type: "TV" }],
+  tags: [],
   episodes: [1, 2].map((episodeNumber) => ({
     ...show,
     titleName: "Frieren",
@@ -150,13 +179,43 @@ const backup = (): ExportDataJson => ({
 });
 const contents = () => structuredClone(fake.rows);
 
+/** The same shelf in version 2, where the series has a note, two tags and three rewatches. */
+const backup2 = (): ExportDataJson => {
+  const data = backup();
+  Object.assign(data.titles[0], {
+    note: "Watch with subtitles",
+    tags: ["Cosy", "Long"],
+    rewatches: [
+      { watchedAt: "2026-11-01T00:00:00.000Z", rating: 9 },
+      // Two that say the same are two rewatches
+      { watchedAt: null, rating: null },
+      { watchedAt: null, rating: null },
+    ],
+  });
+  return {
+    ...data,
+    version: "2.0.0",
+    schemaVersion: 2,
+    tags: [
+      { name: "Cosy", color: "blue" },
+      { name: "Long", color: null },
+    ],
+  };
+};
+const nothing = { titles: 0, episodes: 0, history: 0, tags: 0, rewatches: 0, skipped: 0 };
+/** The names of the tags on the series. */
+const seriesTags = () =>
+  fake.rows.titleTag
+    .filter((link) => link.titleId === fake.rows.title[0].id)
+    .map((link) => fake.rows.tag.find((tag) => tag.id === link.tagId)?.name);
+
 describe("restoreBackup", () => {
   beforeEach(() => fake.reset());
 
   it("fills an empty database with everything the backup holds", async () => {
     const summary = await restoreBackup("u1", backup());
 
-    expect(summary).toEqual({ titles: 2, episodes: 2, history: 4, skipped: 0 });
+    expect(summary).toEqual({ ...nothing, titles: 2, episodes: 2, history: 4 });
     const { title, userTitle, season, episode, userEpisode, watchHistory } = fake.rows;
     expect(title.map((row) => row.title)).toEqual(["Frieren", "A film", "Removed"]);
     // Not on the shelf before, so not on it now
@@ -185,13 +244,83 @@ describe("restoreBackup", () => {
     await restoreBackup("u1", backup());
     const before = contents();
 
-    expect(await restoreBackup("u1", backup())).toEqual({
-      titles: 0,
-      episodes: 0,
-      history: 0,
-      skipped: 0,
-    });
+    expect(await restoreBackup("u1", backup())).toEqual(nothing);
     expect(contents()).toEqual(before);
+  });
+
+  it("brings back notes, tags and rewatches, once", async () => {
+    expect(await restoreBackup("u1", backup2())).toMatchObject({
+      titles: 2,
+      tags: 2,
+      rewatches: 3,
+    });
+
+    const { title, userTitle, tag, watch } = fake.rows;
+    expect(userTitle[0].note).toBe("Watch with subtitles");
+    expect(seriesTags()).toEqual(["Cosy", "Long"]);
+    expect(tag.map(({ name, color }) => [name, color])).toEqual(
+      expect.arrayContaining([
+        ["Cosy", "blue"],
+        ["Long", null],
+      ]),
+    );
+    expect(watch.map(({ titleId, watchedAt, rating }) => [titleId, watchedAt, rating])).toEqual([
+      [title[0].id, new Date("2026-11-01T00:00:00.000Z"), 9],
+      [title[0].id, null, null],
+      [title[0].id, null, null],
+    ]);
+    expect(watch.every((row) => row.isRewatch === true && row.userId === "u1")).toBe(true);
+
+    const before = contents();
+    expect(await restoreBackup("u1", backup2())).toEqual(nothing);
+    expect(contents()).toEqual(before);
+  });
+
+  it("sets a note and a colour back, and keeps the notes, tags and rewatches of later", async () => {
+    await restoreBackup("u1", backup2());
+    fake.rows.userTitle[0].note = "Something else";
+    fake.rows.userTitle[1].note = "Written later";
+    Object.assign(
+      fake.rows.tag.find((tag) => tag.name === "Cosy")!,
+      { name: "cosy", color: "red" },
+    );
+    fake.rows.tag.find((tag) => tag.name === "Long")!.color = "green";
+    fake.rows.tag.push({ id: "new", userId: "u1", name: "New", color: null });
+    fake.rows.titleTag.push({ userId: "u1", titleId: fake.rows.title[0].id, tagId: "new" });
+    fake.rows.watch.splice(1, 1);
+    fake.rows.watch.push({ ...fake.rows.watch[0], rating: 4 });
+
+    expect(await previewBackup("u1", backup2())).toMatchObject({
+      extras: { notes: 1, tags: 2, rewatches: 3 },
+      titlesOnShelf: 2,
+      notesReplaced: 1,
+    });
+    expect(await restoreBackup("u1", backup2())).toEqual({
+      ...nothing,
+      titles: 1,
+      tags: 1,
+      rewatches: 1,
+    });
+    expect(fake.rows.userTitle.map((row) => row.note)).toEqual([
+      "Watch with subtitles",
+      "Written later",
+    ]);
+    expect(seriesTags()).toEqual(["cosy", "Long", "New"]);
+    expect(Object.fromEntries(fake.rows.tag.map((tag) => [tag.name, tag.color]))).toEqual({
+      cosy: "blue",
+      Long: "green",
+      New: null,
+    });
+    expect(fake.rows.watch).toHaveLength(4);
+  });
+
+  it("leaves notes, tags and rewatches alone when the backup is from before they existed", async () => {
+    await restoreBackup("u1", backup2());
+    const before = contents();
+
+    expect(await restoreBackup("u1", backup())).toEqual(nothing);
+    expect(contents()).toEqual(before);
+    expect(await previewBackup("u1", backup())).toMatchObject({ extras: null, notesReplaced: 0 });
   });
 
   it("sets titles back to the backup and keeps what was added later", async () => {
@@ -215,7 +344,7 @@ describe("restoreBackup", () => {
 
     const summary = await restoreBackup("u1", backup());
 
-    expect(summary).toEqual({ titles: 1, episodes: 1, history: 0, skipped: 0 });
+    expect(summary).toEqual({ ...nothing, titles: 1, episodes: 1 });
     const entry = fake.rows.userTitle.find((row) => row.titleId === fake.rows.title[0].id);
     // The same entry, because its tags and rewatches would go with it
     expect(entry).toMatchObject({ id, status: "WATCHING", rating: 9.5 });
@@ -244,7 +373,7 @@ describe("restoreBackup", () => {
 
   it("counts records whose title an older backup does not describe", async () => {
     const summary = await restoreBackup("u1", { ...backup(), otherTitles: [] });
-    expect(summary).toEqual({ titles: 2, episodes: 2, history: 2, skipped: 2 });
+    expect(summary).toEqual({ ...nothing, titles: 2, episodes: 2, history: 2, skipped: 2 });
   });
 
   it("saves nothing when it fails half way", async () => {

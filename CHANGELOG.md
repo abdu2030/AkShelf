@@ -15,9 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Tags**: your own labels on every title on your shelf, in eight colours, on the page of the title. Tags you use already are suggested while you type, and everything works with the keyboard alone. A tag has the same colour on every title.
 - **Filter the library by tag**: a row with your tags, the most used ones first. Press a tag on the page of a title to see everything that has it. The tag is part of the address, so a view can be bookmarked.
 - **Rewatches**: log that you watched something again, with its own date and rating. A small timeline on the page of the title shows every viewing and the time between them. It starts with the watch dates you have already.
+- **Quick find searches your notes and tags**: a word from a note finds its title and shows the sentence, and a tag opens the library with its titles. The search page finds them too.
+- **Backups include notes, tags and rewatches**, in the JSON and the CSV file. The JSON format is now version 2. Backups that you saved earlier can still be restored, and leave your notes, tags and rewatches as they are. Before a restore you see how many notes it would replace.
 
 ### Changed
 
+- Quick find shows what is on your shelf at once. It used to wait until TMDB and AniList had answered, which can take seconds.
 - The filter and sort buttons of the library react at once. In a library of 600 titles they needed a second or more, because they waited for the cards.
 - Removing a title from your shelf asks first if you wrote a note about it, because the note is deleted too.
 - Restoring a backup changes the titles on your shelf in place. It used to delete each one and add it again, which would have taken its note, tags and rewatches along.
@@ -25,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A backup that was saved while something changed could contain half of the change, such as a watched episode without the new status of its title.
 - Marking a title as unwatched and then as watched again replaced the date of your first watch with today. So did starting it again, and resetting a season or a series. An old date now stays until you change it yourself.
 - Typing a watch date with the keyboard could delete the date that was there, or save a year such as 0002. Half a date is no longer saved.
 - Changing one watch date in a tab that was open for a while no longer puts back an older version of the other one.

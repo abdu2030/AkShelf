@@ -44,6 +44,22 @@ describe("SearchResultRow Component", () => {
     expect(html).toContain("A thief enters the dreams of others.");
   });
 
+  it("says why it is listed when the query is in the note or a tag, and shows both as text", () => {
+    const html = renderToStaticMarkup(
+      <SearchResultRow
+        item={{
+          ...trackedMovie,
+          noteMatch: { before: "…with ", match: "<b>subtitles", after: " on" },
+          tagMatches: ["Cosy", "Rainy day"],
+        }}
+      />,
+    );
+
+    expect(html).toContain("Tagged Cosy, Rainy day");
+    expect(html).toMatch(/…with <mark[^>]*>&lt;b&gt;subtitles<\/mark> on/);
+    expect(html).not.toContain("A thief enters");
+  });
+
   it("renders StatusBadge when title is tracked on user shelf", () => {
     const html = renderToStaticMarkup(<SearchResultRow item={trackedMovie} />);
 

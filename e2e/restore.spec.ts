@@ -1,6 +1,7 @@
 import { expect, test, type FileChooser, type Page } from "playwright/test";
+import { waitUntilReady } from "./helpers";
 
-/** A backup with one film that no catalogue has, so that the other tests are not affected. */
+/** A backup of version 1 with one film that no catalogue has, so that the other tests are not affected. */
 function makeBackup() {
   const film = { externalSource: "tmdb", externalId: `9${Date.now()}` };
   const date = "2001-02-03T10:00:00.000Z";
@@ -68,6 +69,79 @@ test.describe("Restore from backup", () => {
 
     await page.getByRole("link", { name: "Open your library" }).click();
     await expect(page.getByText(backup.titles[0].title).first()).toBeVisible();
+  });
+
+  test("brings back notes, tags and rewatches, and says which notes it replaces", async ({
+    page,
+  }) => {
+    const old = makeBackup();
+    const [film] = old.titles;
+    const tag = `Cosy ${film.externalId}`;
+    const saved = {
+      ...film,
+      note: "First line\nSecond <b>line</b>",
+      tags: [tag],
+      rewatches: [
+        {
+          watchedAt: "2020-05-06T00:00:00.000Z",
+          rating: 8,
+          createdAt: "2020-05-07T10:00:00.000Z",
+        },
+      ],
+    };
+    const backup = {
+      ...old,
+      version: "2.0.0",
+      schemaVersion: 2,
+      titles: [saved],
+      tags: [{ name: tag, color: "teal", createdAt: "2020-05-07T10:00:00.000Z" }],
+    };
+    /** What a backup that is made now says about the film. */
+    const readFilm = async () => {
+      const now = await (await page.request.get("/api/export/json")).json();
+      const isFilm = ({ externalId }: { externalId: string }) => externalId === film.externalId;
+      return {
+        version: now.version,
+        film: now.titles.find(isFilm),
+        tag: now.tags.find(({ name }: { name: string }) => name === tag),
+      };
+    };
+    const dialog = page.getByRole("dialog", { name: "Restore this backup?" });
+    const restore = () => dialog.getByRole("button", { name: "Restore" }).click();
+
+    await page.goto("/settings");
+    await choose(page, JSON.stringify(backup));
+    for (const label of ["Notes", "Tags", "Rewatches"]) {
+      await expect(dialog.locator("dl > div", { hasText: label })).toHaveText(`${label}1`);
+    }
+    await restore();
+    await expect(
+      page.getByText("Restored 1 title, 1 history entry, 1 tag, and 1 rewatch."),
+    ).toBeVisible();
+    const first = await readFilm();
+    expect(first).toMatchObject({ version: "2.0.0", film: saved, tag: backup.tags[0] });
+
+    await page.goto(`/title/tmdb-${film.externalId}`);
+    await waitUntilReady(page);
+    const note = page.getByRole("textbox", { name: "Your note" });
+    await expect(note).toHaveValue(saved.note);
+    await expect(page.getByText("May 6, 2020")).toBeVisible();
+    await note.fill("Written later");
+    await expect.poll(async () => (await readFilm()).film.note).toBe("Written later");
+
+    // A file from before notes existed leaves the note alone.
+    await page.goto("/settings");
+    await choose(page, JSON.stringify(old));
+    await expect(dialog).toContainText("so yours stay as they are");
+    await restore();
+    await expect(page.getByText(/^Restored|already matches/)).toBeVisible();
+    expect((await readFilm()).film).toMatchObject({ note: "Written later", tags: [tag] });
+
+    await choose(page, JSON.stringify(backup));
+    await expect(dialog).toContainText("1 note has changed since this backup");
+    await restore();
+    await expect(page.getByText("Restored 1 title.")).toBeVisible();
+    expect(await readFilm()).toEqual(first);
   });
 
   test("changes nothing when the file is cancelled, damaged or foreign", async ({ page }) => {

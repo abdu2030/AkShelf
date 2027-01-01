@@ -4,6 +4,9 @@ import { MediaType } from "@/lib/metadata/types";
 import { WatchStatusType } from "@/components/ui/status-badge";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { findTags, toTagName, type TagColor } from "@/lib/tags/tag";
+import { readLibraryTags } from "@/lib/tags/title-tags";
+import { findExcerpt, type Excerpt } from "@/lib/utils/excerpt";
 
 export interface SearchResultItem {
   id: string;
@@ -27,6 +30,18 @@ export interface SearchResultItem {
   season?: number | null;
   episode?: number | null;
   currentEpisode?: number | null;
+  /** Where the owner's note contains the query. */
+  noteMatch?: Excerpt | null;
+  /** The owner's tags on this title that match the query. */
+  tagMatches?: string[];
+}
+
+/** A tag that matches the query. */
+export interface FoundTag {
+  name: string;
+  color: TagColor | null;
+  /** On how many titles it is. */
+  uses: number;
 }
 
 const MAX_QUERY_LENGTH = 200;
@@ -56,12 +71,13 @@ export async function GET(request: NextRequest) {
     rawType === "MOVIE" || rawType === "TV" || rawType === "ANIME" ? rawType : "ALL";
 
   if (q.length < 2) {
-    return answer({ onShelf: [], results: [] });
+    return answer({ onShelf: [], tags: [], results: [] });
   }
 
   const queryLower = q.toLowerCase();
 
-  const shelfMatches: SearchResultItem[] = [];
+  let shelfMatches: SearchResultItem[] = [];
+  let foundTags: (FoundTag & { itemIds: string[] })[] = [];
   const shelfLookup = new Map<
     string,
     {
@@ -76,7 +92,7 @@ export async function GET(request: NextRequest) {
   // 1. If user is authenticated, query real library in PostgreSQL
   if (userId) {
     try {
-      const [userTitles, userEpisodes] = await Promise.all([
+      const [userTitles, userEpisodes, libraryTags] = await Promise.all([
         prisma.userTitle.findMany({
           where: { userId },
           include: {
@@ -98,9 +114,22 @@ export async function GET(request: NextRequest) {
           where: { userId },
           select: { episodeId: true },
         }),
+        readLibraryTags(userId),
       ]);
 
       const watchedEpisodeSet = new Set(userEpisodes.map((ue) => ue.episodeId));
+      const mentions: SearchResultItem[] = [];
+      const personalMatches: SearchResultItem[] = [];
+      if (toTagName(q)) {
+        foundTags = findTags(
+          libraryTags.map((tag) => ({ ...tag, uses: tag.itemIds.length })),
+          q,
+        );
+      }
+      const tagNames = new Map<string, string[]>();
+      for (const { name, itemIds } of foundTags) {
+        for (const id of itemIds) tagNames.set(id, [...(tagNames.get(id) ?? []), name]);
+      }
 
       for (const ut of userTitles) {
         const title = ut.title;
@@ -138,9 +167,13 @@ export async function GET(request: NextRequest) {
         const matchesTitle = title.title.toLowerCase().includes(queryLower);
         const matchesOverview = title.overview?.toLowerCase().includes(queryLower);
         const matchesGenre = title.genres.some((g) => g.toLowerCase().includes(queryLower));
+        const noteMatch = ut.note ? findExcerpt(ut.note, q) : null;
+        const tagMatches = tagNames.get(`db-${title.id}`) ?? [];
+        const isPersonal = noteMatch !== null || tagMatches.length > 0;
 
-        if (matchesTitle || matchesOverview || matchesGenre) {
-          shelfMatches.push({
+        if (matchesTitle || isPersonal || matchesOverview || matchesGenre) {
+          const list = matchesTitle ? shelfMatches : isPersonal ? personalMatches : mentions;
+          list.push({
             id: `db-${title.id}`,
             externalSource: title.externalSource as "tmdb" | "anilist",
             externalId: title.externalId,
@@ -162,14 +195,23 @@ export async function GET(request: NextRequest) {
             season: isMovie ? null : nextUpSeason,
             episode: isMovie ? null : nextUpEpisode,
             currentEpisode: isMovie ? null : watchedCount,
+            noteMatch,
+            tagMatches,
           });
         }
       }
+      shelfMatches = [...shelfMatches, ...personalMatches, ...mentions];
     } catch (dbError) {
       // Without the shelf, titles already tracked would be offered as new ones.
       console.error("[API Search Route] Database query failed:", dbError);
       return answer({ error: "Search is unavailable" }, 503);
     }
+  }
+
+  const tags: FoundTag[] = foundTags.map(({ name, color, uses }) => ({ name, color, uses }));
+  // Quick find shows these while TMDB and AniList, which may need seconds, are still being asked.
+  if (searchParams.get("scope") === "shelf") {
+    return answer({ onShelf: shelfMatches, tags, results: [] });
   }
 
   // 2. Fetch external provider results via unified MetadataService
@@ -224,6 +266,7 @@ export async function GET(request: NextRequest) {
 
   return answer({
     onShelf: shelfMatches,
+    tags,
     results: externalResults,
   });
 }

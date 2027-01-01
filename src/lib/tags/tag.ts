@@ -1,3 +1,5 @@
+import { foldText } from "@/lib/utils/excerpt";
+
 export const TAG_LIMIT = 40;
 
 export const TAG_COLORS = [
@@ -11,6 +13,9 @@ export const TAG_COLORS = [
   "pink",
 ] as const;
 export type TagColor = (typeof TAG_COLORS)[number];
+
+export const toTagColor = (color: string | null): TagColor | null =>
+  TAG_COLORS.find((known) => known === color) ?? null;
 
 /** A tag that is in use, as the page of a title needs it. */
 export interface ShelfTag {
@@ -76,29 +81,29 @@ export function applyTagChange(tags: ShelfTag[], change: TagChange): ShelfTag[] 
   }
 }
 
-/** For comparing what is typed: "cafe" finds "Café". */
-const fold = (text: string) =>
-  tagKey(text)
-    .normalize("NFD")
-    .replace(/\p{Mn}/gu, "");
-
-/**
- * Tags to offer for a text, those that start with it first. Without a text, the most used ones.
- * Leaves out the tags of this title, and the one that was typed in full.
- */
-export function suggestTags(tags: ShelfTag[], text: string, limit = 8): ShelfTag[] {
-  const typed = toTagName(text);
-  const needle = fold(typed);
-  const rank = ({ name }: ShelfTag) => {
-    const position = fold(name).indexOf(needle);
+/** The tags whose name contains a text: those that start with it first, then the most used ones. */
+export function findTags<T extends { name: string; uses: number }>(tags: T[], text: string): T[] {
+  const needle = foldText(toTagName(text));
+  const rank = ({ name }: T) => {
+    const position = foldText(name).indexOf(needle);
     if (position <= 0) return position;
-    return fold(name).includes(` ${needle}`) ? 1 : 2;
+    return foldText(name).includes(` ${needle}`) ? 1 : 2;
   };
   return tags
-    .filter((tag) => !tag.isOnTitle && tag.uses > 0 && tagKey(tag.name) !== tagKey(typed))
     .map((tag) => ({ tag, rank: rank(tag) }))
     .filter((match) => match.rank >= 0)
     .sort((a, b) => a.rank - b.rank || b.tag.uses - a.tag.uses)
-    .slice(0, limit)
     .map(({ tag }) => tag);
+}
+
+/**
+ * Tags to offer for a text. Without one, the most used ones.
+ * Leaves out the tags of this title, and the one that was typed in full.
+ */
+export function suggestTags(tags: ShelfTag[], text: string, limit = 8): ShelfTag[] {
+  const typed = tagKey(toTagName(text));
+  const offered = tags.filter(
+    (tag) => !tag.isOnTitle && tag.uses > 0 && tagKey(tag.name) !== typed,
+  );
+  return findTags(offered, text).slice(0, limit);
 }

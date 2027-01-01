@@ -18,16 +18,24 @@ import {
   ShieldCheck,
   SunMoon,
 } from "lucide-react";
-import type { SearchResultItem } from "@/app/api/search/route";
+import type { FoundTag, SearchResultItem } from "@/app/api/search/route";
 import { useTheme } from "@/components/layout/theme";
+import { ExcerptText } from "@/components/search/excerpt-text";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { statusConfig } from "@/components/ui/status-badge";
+import { tagHref } from "@/lib/library/filters";
+import { findTags, toTagName } from "@/lib/tags/tag";
 import { cn } from "@/lib/utils/cn";
+import { findExcerpt, type Excerpt } from "@/lib/utils/excerpt";
 import { formatMediaType } from "@/lib/utils/format";
 
 const SEARCH_DELAY_MS = 220;
 const MIN_QUERY_LENGTH = 2;
 const MAX_TITLES = 6;
+// Few enough that titles, tags and notes are all visible without scrolling
+const MAX_TITLES_BEFORE_OWN = 3;
+const MAX_TAGS = 2;
+const MAX_TAGS_AND_NOTES = 4;
 const MIN_NAME_LENGTH = 4;
 
 interface PaletteEntry {
@@ -37,6 +45,7 @@ interface PaletteEntry {
   hintClass?: string;
   icon?: React.ReactNode;
   posterUrl?: string | null;
+  excerpt?: Excerpt;
   run: () => void;
 }
 
@@ -47,11 +56,21 @@ interface PaletteCommand extends PaletteEntry {
 interface TitleSearch {
   query: string;
   onShelf: SearchResultItem[];
+  tags: FoundTag[];
   results: SearchResultItem[];
+  /** False while only the shelf has answered, and not the catalogues. */
+  isComplete: boolean;
   failed: boolean;
 }
 
-const NO_SEARCH: TitleSearch = { query: "", onShelf: [], results: [], failed: false };
+const NO_SEARCH: TitleSearch = {
+  query: "",
+  onShelf: [],
+  tags: [],
+  results: [],
+  isComplete: true,
+  failed: false,
+};
 
 const isNamedLike = (item: SearchResultItem, query: string) =>
   item.title.toLowerCase().includes(query.toLowerCase());
@@ -65,6 +84,7 @@ export function mergeTitleResults(
   onShelf: SearchResultItem[],
   results: SearchResultItem[],
   query: string,
+  limit = MAX_TITLES,
 ): SearchResultItem[] {
   const needle = query.toLowerCase();
   const rank = (item: SearchResultItem, isOnShelf: boolean) => {
@@ -79,7 +99,7 @@ export function mergeTitleResults(
     ...results.map((item) => ({ item, rank: rank(item, false) })),
   ]
     .sort((a, b) => a.rank - b.rank)
-    .slice(0, MAX_TITLES)
+    .slice(0, limit)
     .map(({ item }) => item);
 }
 
@@ -116,27 +136,42 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
 
   const query = input.trim();
   const canSearch = query.length >= MIN_QUERY_LENGTH;
-  const isSearching = canSearch && search.query !== query;
+  const isSearching = canSearch && !(search.query === query && search.isComplete);
 
   useEffect(() => {
     if (!canSearch) return;
     const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`, {
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error(`Search failed with status ${response.status}`);
-        const data = await response.json();
-        setSearch({
-          query,
-          onShelf: data.onShelf ?? [],
-          results: data.results ?? [],
-          failed: false,
-        });
-      } catch {
-        if (!controller.signal.aborted) setSearch({ ...NO_SEARCH, query, failed: true });
-      }
+    const load = async (scope = ""): Promise<Pick<TitleSearch, "onShelf" | "tags" | "results">> => {
+      const response = await fetch(`/api/search?q=${encodeURIComponent(query)}${scope}`, {
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error(`Search failed with status ${response.status}`);
+      const { onShelf = [], tags = [], results = [] } = await response.json();
+      return { onShelf, tags, results };
+    };
+    const timer = setTimeout(() => {
+      // The shelf answers at once, the catalogues may take seconds. The second answer has both.
+      load("&scope=shelf").then(
+        ({ onShelf, tags }) =>
+          setSearch((current) => {
+            if (current.query !== query) {
+              return { ...current, query, onShelf, tags, isComplete: false, failed: false };
+            }
+            return current.failed ? { ...current, onShelf, tags } : current;
+          }),
+        () => {},
+      );
+      load().then(
+        (found) => setSearch({ ...found, query, isComplete: true, failed: false }),
+        () => {
+          if (controller.signal.aborted) return;
+          setSearch((current) =>
+            current.query === query
+              ? { ...current, isComplete: true, failed: true }
+              : { ...NO_SEARCH, query, failed: true },
+          );
+        },
+      );
     }, SEARCH_DELAY_MS);
     return () => {
       clearTimeout(timer);
@@ -228,17 +263,35 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
     `${command.label} ${command.keywords}`.toLowerCase().includes(needle),
   );
 
-  // While a new search runs, keep only the earlier results that still match what is typed now.
-  // Enter would otherwise open a title that belongs to the previous text.
+  // While a search runs, keep only the earlier results that still match what is typed now. Enter
+  // would otherwise open a title that belongs to the previous text.
   const stillMatches = (item: SearchResultItem) => !isSearching || isNamedLike(item, query);
+  const noteStillMatches = ({ noteMatch }: SearchResultItem) =>
+    noteMatch &&
+    (search.query === query ||
+      findExcerpt(noteMatch.before + noteMatch.match + noteMatch.after, query) !== null);
+  // Titles that are found by their name are listed as titles, whatever else matches.
+  const isPersonal = (item: SearchResultItem) =>
+    !isNamedLike(item, query) && Boolean(item.noteMatch || item.tagMatches?.length);
+
+  const tags = canSearch && toTagName(query) ? findTags(search.tags, query).slice(0, MAX_TAGS) : [];
+  const notes = canSearch
+    ? search.onShelf
+        .filter((item) => isPersonal(item) && noteStillMatches(item))
+        .slice(0, MAX_TAGS_AND_NOTES - tags.length)
+    : [];
+  const hasOwn = tags.length > 0 || notes.length > 0;
+  // What is on the shelf leads, so that answers of the catalogues are added below it.
+  const titlesLead = !hasOwn || search.onShelf.some((item) => isNamedLike(item, query));
   const titles = canSearch
     ? mergeTitleResults(
-        search.onShelf.filter(stillMatches),
+        search.onShelf.filter((item) => stillMatches(item) && !isPersonal(item)),
         search.results.filter(stillMatches),
         query,
+        hasOwn && titlesLead ? MAX_TITLES_BEFORE_OWN : MAX_TITLES,
       )
     : [];
-  const titleEntries: PaletteEntry[] = titles.map((item) => ({
+  const toEntry = (item: SearchResultItem): PaletteEntry => ({
     key: `title-${item.type}-${item.id}`,
     label: item.title,
     hint: item.status
@@ -251,6 +304,20 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
       onClose();
       router.push(`/title/${item.id}?type=${item.type}`);
     },
+  });
+  const tagEntries = tags.map((tag): PaletteEntry => ({
+    key: `tag-${tag.name}`,
+    label: tag.name,
+    hint: `${tag.uses} ${tag.uses === 1 ? "title" : "titles"}`,
+    icon: <span className="tag-dot h-3.5 w-3.5" data-tag-color={tag.color} />,
+    run: () => {
+      onClose();
+      router.push(tagHref(tag.name));
+    },
+  }));
+  const noteEntries = notes.map((item) => ({
+    ...toEntry(item),
+    excerpt: item.noteMatch ?? undefined,
   }));
 
   const fullSearch: PaletteEntry[] = canSearch
@@ -270,11 +337,17 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
   // Titles lead, unless the query names a page or an action.
   const named = visibleCommands.filter((command) => namesCommand(command.key, query));
   const others = visibleCommands.filter((command) => !named.includes(command));
-  const groups = [
+  const titleGroup = { label: "Titles", entries: titles.map(toEntry) };
+  const allGroups: { label: string; entries: PaletteEntry[]; hasHeading?: boolean }[] = [
     { label: "Best match", entries: named },
-    { label: "Titles", entries: [...titleEntries, ...fullSearch] },
+    ...(titlesLead ? [titleGroup] : []),
+    { label: "Your tags", entries: tagEntries },
+    { label: "In your notes", entries: noteEntries },
+    ...(titlesLead ? [] : [titleGroup]),
+    { label: "Full search", entries: fullSearch, hasHeading: false },
     { label: query ? "Commands" : "Go to", entries: others },
-  ].filter((group) => group.entries.length > 0);
+  ];
+  const groups = allGroups.filter((group) => group.entries.length > 0);
   const entries = groups.flatMap((group) => group.entries);
   const selectedIndex = Math.max(
     entries.findIndex((entry) => entry.key === activeKey),
@@ -291,7 +364,7 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
   let status = "";
   if (canSearch && !isSearching) {
     if (search.failed) status = "Title search is unavailable right now.";
-    else if (titles.length === 0) status = "No titles match. Try the full search.";
+    else if (titles.length === 0 && !hasOwn) status = "No titles match. Try the full search.";
   }
 
   const onKeyDown = (event: React.KeyboardEvent) => {
@@ -328,7 +401,7 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
             setActiveKey(null);
           }}
           role="combobox"
-          aria-label="Find a title or command"
+          aria-label="Find a title, tag, note or command"
           aria-expanded="true"
           aria-controls={listId}
           aria-activedescendant={entries.length > 0 ? optionId(selectedIndex) : undefined}
@@ -353,9 +426,11 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
       >
         {groups.map((group) => (
           <div key={group.label} role="group" aria-label={group.label} className="pb-1">
-            <p className="px-3 pb-1.5 pt-3 text-[11px] font-semibold text-ink-muted" aria-hidden>
-              {group.label}
-            </p>
+            {group.hasHeading !== false && (
+              <p className="px-3 pb-1.5 pt-3 text-[11px] font-semibold text-ink-muted" aria-hidden>
+                {group.label}
+              </p>
+            )}
             {group.entries.map((entry) => {
               const index = entries.indexOf(entry);
               const isActive = index === selectedIndex;
@@ -396,7 +471,10 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
                       {entry.icon}
                     </span>
                   )}
-                  <span className="min-w-0 flex-1 truncate font-medium">{entry.label}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{entry.label}</span>
+                    {entry.excerpt && <ExcerptText excerpt={entry.excerpt} />}
+                  </span>
                   {entry.hint && (
                     <span className={cn("shrink-0 text-xs text-ink-muted", entry.hintClass)}>
                       {entry.hint}

@@ -247,7 +247,7 @@ All new tables carry `user_id` with cascade delete, and RLS.
 
 New columns: `user_titles.note`, `titles.runtime`, `titles.collection_id`, `users.time_zone`, `users.region`, `users.streaming_services`.
 
-The JSON backup format moves from version `1.0.0` to `2.0.0`. Version 1 backups must still restore.
+The JSON backup format moved from version `1.0.0` to `2.0.0` with the notes, tags and rewatches. Version 1 backups must still restore.
 
 ---
 

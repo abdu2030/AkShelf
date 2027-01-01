@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 import { metadataService } from "@/lib/metadata";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { readLibraryTags } from "@/lib/tags/title-tags";
 
 vi.mock("@/lib/auth", () => ({
   auth: vi.fn(),
@@ -15,6 +16,8 @@ vi.mock("@/lib/db", () => ({
     userEpisode: { findMany: vi.fn() },
   },
 }));
+
+vi.mock("@/lib/tags/title-tags", () => ({ readLibraryTags: vi.fn() }));
 
 const mockAuth = auth as unknown as {
   mockResolvedValue: (value: unknown) => void;
@@ -28,6 +31,7 @@ describe("GET /api/search", () => {
     mockAuth.mockResolvedValue({ user: { id: "user-1", email: "owner@example.com" } });
     vi.mocked(prisma.userTitle.findMany).mockResolvedValue([]);
     vi.mocked(prisma.userEpisode.findMany).mockResolvedValue([]);
+    vi.mocked(readLibraryTags).mockResolvedValue([]);
   });
 
   it("rejects visitors without a session before calling the catalog providers", async () => {
@@ -54,7 +58,7 @@ describe("GET /api/search", () => {
     const response = await GET(req);
     const data = await response.json();
 
-    expect(data).toEqual({ onShelf: [], results: [] });
+    expect(data).toEqual({ onShelf: [], tags: [], results: [] });
     // Neither the browser nor a cache may keep what is on the shelf.
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
@@ -117,6 +121,67 @@ describe("GET /api/search", () => {
     const data = await response.json();
 
     expect(data.onShelf.map((item: { title: string }) => item.title)).toEqual(["Titan ANIME"]);
+  });
+
+  it("finds notes and tags, after the titles that have the text in their name", async () => {
+    vi.spyOn(metadataService, "search").mockResolvedValue([]);
+    const entry = (title: string, more: object = {}, details: object = {}) => ({
+      status: "WATCHED",
+      rating: null,
+      note: null,
+      title: {
+        id: title,
+        externalSource: "tmdb",
+        externalId: title,
+        type: "MOVIE",
+        title,
+        genres: [],
+        seasons: [],
+        ...details,
+      },
+      ...more,
+    });
+    vi.mocked(prisma.userTitle.findMany).mockResolvedValue([
+      entry("Overview", {}, { overview: "A cosy village" }),
+      entry("Note", { note: "So\ncosy, with Anna" }),
+      entry("Tagged"),
+      entry("Other", { note: "Cold" }),
+      entry("Cosy Dens"),
+    ] as unknown as never);
+    vi.mocked(readLibraryTags).mockResolvedValue([
+      { name: "With Anna", color: "red", itemIds: ["db-Tagged"] },
+      { name: "Not cosy", color: null, itemIds: ["db-Note", "db-Other"] },
+      { name: "Cosy", color: "blue", itemIds: ["db-Tagged"] },
+    ]);
+
+    const search = async (q: string) =>
+      (await GET(new NextRequest(`http://localhost:3000/api/search?q=${q}`))).json();
+    const data = await search("cosy");
+
+    expect(readLibraryTags).toHaveBeenCalledWith("user-1");
+    expect(data.onShelf.map((item: { title: string }) => item.title)).toEqual([
+      "Cosy Dens",
+      "Note",
+      "Tagged",
+      "Other",
+      "Overview",
+    ]);
+    expect(data.onShelf[1].noteMatch).toEqual({
+      before: "So ",
+      match: "cosy",
+      after: ", with Anna",
+    });
+    expect(data.onShelf[2].tagMatches).toEqual(["Cosy"]);
+    expect(data.tags).toEqual([
+      { name: "Cosy", color: "blue", uses: 1 },
+      { name: "Not cosy", color: null, uses: 2 },
+    ]);
+    // The shelf alone does not wait for the catalogues.
+    vi.mocked(metadataService.search).mockClear();
+    expect(await search("cosy&scope=shelf")).toEqual(data);
+    expect(metadataService.search).not.toHaveBeenCalled();
+    // Nothing that can be seen is no reason to list every tag.
+    expect((await search("%E2%80%8B%E2%80%8B")).tags).toEqual([]);
   });
 
   it("finds matching titles from PostgreSQL when user is authenticated", async () => {

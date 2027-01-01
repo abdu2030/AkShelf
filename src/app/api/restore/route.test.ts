@@ -81,7 +81,7 @@ describe("POST /api/restore", () => {
   });
 
   it("restores for the signed-in owner, not for the user named in the file", async () => {
-    vi.mocked(restoreBackup).mockResolvedValue({ titles: 1, episodes: 0, history: 0, skipped: 0 });
+    vi.mocked(restoreBackup).mockResolvedValue({ titles: 1 } as never);
     const response = await send(backup);
     expect(response.status).toBe(200);
     expect(vi.mocked(restoreBackup).mock.calls[0][0]).toBe("u1");

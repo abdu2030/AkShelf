@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { describeRestore } from "./restore-backup";
 
-const none = { titles: 0, episodes: 0, history: 0, skipped: 0 };
+const none = { titles: 0, episodes: 0, history: 0, tags: 0, rewatches: 0, skipped: 0 };
 
 describe("describeRestore", () => {
   it("names only what changed", () => {
@@ -9,6 +9,9 @@ describe("describeRestore", () => {
       "Restored 28 titles, 205 watched episodes, and 1,200 history entries.",
     );
     expect(describeRestore({ ...none, history: 1 })).toBe("Restored 1 history entry.");
+    expect(describeRestore({ ...none, tags: 2, rewatches: 1 })).toBe(
+      "Restored 2 tags and 1 rewatch.",
+    );
   });
 
   it("says when nothing had to change", () => {

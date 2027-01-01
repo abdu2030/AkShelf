@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { NOTE_LIMIT, toNote } from "@/lib/notes/note";
 
-const noteSchema = z
+export const noteSchema = z
   .string()
   .max(NOTE_LIMIT)
   .nullable()
