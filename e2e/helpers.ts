@@ -43,6 +43,10 @@ async function restoreTitle(page: Page, entry: object, rest: object = {}) {
   expect(response.ok()).toBe(true);
 }
 
+/** Waits until the page of a title on the shelf reacts to clicks: a tag can be typed from then on. */
+export const waitUntilReady = (page: Page) =>
+  expect(page.getByRole("combobox", { name: /tag/i })).toBeEditable();
+
 const newId = () => `8${Date.now()}${Math.floor(Math.random() * 1000)}`;
 
 /** Puts a film on the shelf. */

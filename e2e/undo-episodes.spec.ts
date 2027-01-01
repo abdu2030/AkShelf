@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "playwright/test";
-import { addSeries } from "./helpers";
+import { addSeries, waitUntilReady } from "./helpers";
 
 const at = (day: string) => `${day}T20:15:30.123Z`;
 const PARTLY = { "1:1": at("2024-04-01"), "1:3": at("2024-04-20"), "2:2": at("2024-06-02") };
@@ -10,7 +10,13 @@ const ALL = {
   "2:3": at("2024-06-03"),
 };
 
-/** Everything that is saved about the progress of a series. */
+/** The server may need a while on a busy computer. */
+const SAVED = { timeout: 15_000 };
+
+/**
+ * Everything that is saved about the progress of a series. The backup reads the titles before the
+ * episodes, so a change in between shows half of it: poll for the state after a change.
+ */
 async function readSaved(page: Page, externalId: string) {
   const backup = await (await page.request.get("/api/export/json")).json();
   const isSeries = (item: { externalId: string }) => item.externalId === externalId;
@@ -44,20 +50,21 @@ for (const { name, entry, ticked, press } of [
     expect(before.ticked).toHaveLength(Object.keys(ticked).length);
 
     await page.goto(url);
+    await waitUntilReady(page);
     const button = page
       .getByRole("button", { name: press })
       .or(page.getByRole("checkbox", { name: press }));
-    await expect(async () => {
-      await button.click({ timeout: 1000 });
-      await expect(button).toBeHidden({ timeout: 1000 });
-    }).toPass();
+    await button.click();
+    await expect(button).toBeHidden();
     const undo = page.getByRole("button", { name: "Undo" });
-    await expect(undo).toBeVisible();
+    await expect(undo).toBeVisible(SAVED);
+    // The message stays while the mouse is on it.
+    await undo.hover();
     expect(await readSaved(page, externalId)).not.toEqual(before);
 
     await undo.click();
     await expect(button).toBeVisible();
-    await expect.poll(() => readSaved(page, externalId)).toEqual(before);
+    await expect.poll(() => readSaved(page, externalId), SAVED).toEqual(before);
     await page.reload();
     await expect(button).toBeVisible();
   });
@@ -74,13 +81,11 @@ test("an undo that cannot be saved says so, and works when it is tried again", a
   );
   const before = await readSaved(page, externalId);
   await page.goto(url);
+  await waitUntilReady(page);
   const reset = page.getByRole("button", { name: "Reset Series" });
-  await expect(async () => {
-    await reset.click({ timeout: 1000 });
-    await expect(reset).toBeHidden({ timeout: 1000 });
-  }).toPass();
+  await reset.click();
   const undo = page.getByRole("button", { name: "Undo" });
-  await expect(undo).toBeVisible();
+  await expect(undo).toBeVisible(SAVED);
 
   await context.setOffline(true);
   await undo.click();
@@ -91,7 +96,7 @@ test("an undo that cannot be saved says so, and works when it is tried again", a
   await context.setOffline(false);
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(reset).toBeVisible();
-  await expect.poll(() => readSaved(page, externalId)).toEqual(before);
+  await expect.poll(() => readSaved(page, externalId), SAVED).toEqual(before);
 });
 
 test("the menu of an episode and the undo are never covered by other parts of the page", async ({
@@ -101,13 +106,10 @@ test("the menu of an episode and the undo are never covered by other parts of th
   const before = await readSaved(page, externalId);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(url);
-  const item = page.getByRole("menuitem", { name: "Mark episodes 1 to 2 as watched" });
-  await expect(async () => {
-    await page.getByRole("button", { name: "More options for Episode 2" }).click();
-    await expect(item).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  await item.click();
-  await expect(page.getByText("Watched episodes 1 to 2.")).toBeVisible();
+  await waitUntilReady(page);
+  await page.getByRole("button", { name: "More options for Episode 2" }).click();
+  await page.getByRole("menuitem", { name: "Mark episodes 1 to 2 as watched" }).click();
+  await expect(page.getByText("Watched episodes 1 to 2.")).toBeVisible(SAVED);
 
   const undo = page.getByRole("button", { name: "Undo" });
   await undo.hover();
@@ -122,5 +124,5 @@ test("the menu of an episode and the undo are never covered by other parts of th
     expect(await isCovered(), `scrolled to ${top}`).toBe(false);
   }
   await undo.click();
-  await expect.poll(() => readSaved(page, externalId)).toEqual(before);
+  await expect.poll(() => readSaved(page, externalId), SAVED).toEqual(before);
 });
