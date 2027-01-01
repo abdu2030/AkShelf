@@ -47,6 +47,19 @@ async function restoreTitle(page: Page, entry: object, rest: object = {}) {
 export const waitUntilReady = (page: Page) =>
   expect(page.getByRole("combobox", { name: /tag/i })).toBeEditable();
 
+/**
+ * Opens a dialog. What is done before the page can react is lost, so it is tried again, but not once
+ * the dialog is there: on a slow computer that would close it, or click on what it covers.
+ */
+export async function openDialog(page: Page, open: () => Promise<void>) {
+  const dialog = page.getByRole("dialog");
+  await expect(async () => {
+    if (!(await dialog.isVisible())) await open();
+    await expect(dialog).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 20_000 });
+  return dialog;
+}
+
 const newId = () => `8${Date.now()}${Math.floor(Math.random() * 1000)}`;
 
 /** Puts a film on the shelf. */

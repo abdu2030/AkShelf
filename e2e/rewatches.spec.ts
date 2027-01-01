@@ -98,7 +98,7 @@ test("the first watch date stays unless it is changed by hand", async ({ page })
   const edit = page.getByRole("button", { name: "Edit dates" });
   const field = page.getByLabel("Completed / Finished");
   await expect(async () => {
-    await edit.click();
+    if (!(await field.isVisible())) await edit.click();
     await expect(field).toBeVisible({ timeout: 1000 });
   }).toPass();
   await field.focus();
@@ -106,7 +106,7 @@ test("the first watch date stays unless it is changed by hand", async ({ page })
   await page.reload();
   await expect(finished("May 3, 2024")).toBeVisible();
   await expect(async () => {
-    await edit.click();
+    if (!(await field.isVisible())) await edit.click();
     await expect(field).toBeVisible({ timeout: 1000 });
   }).toPass();
   await field.focus();
