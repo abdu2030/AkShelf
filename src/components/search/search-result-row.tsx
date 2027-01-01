@@ -69,9 +69,7 @@ export function SearchResultRow({
   }
 
   return (
-    <div
-      role="row"
-      aria-selected={isHighlighted}
+    <li
       data-highlighted={isHighlighted}
       className={cn(
         "relative flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 py-4 px-2 rounded-md transition-all duration-150 select-none",
@@ -144,7 +142,7 @@ export function SearchResultRow({
                 <span className="text-ink-muted">•</span>
                 <span
                   data-testid="search-personal-rating"
-                  className="inline-flex items-center gap-1 font-semibold text-amber-400 tabular-nums"
+                  className="inline-flex items-center gap-1 font-semibold text-accent tabular-nums"
                   title={`Your Rating: ${item.rating}/10`}
                 >
                   <Star
@@ -237,6 +235,6 @@ export function SearchResultRow({
           </button>
         )}
       </div>
-    </div>
+    </li>
   );
 }

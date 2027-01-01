@@ -13,10 +13,7 @@ const ALL = {
 /** The server may need a while on a busy computer. */
 const SAVED = { timeout: 15_000 };
 
-/**
- * Everything that is saved about the progress of a series. The backup reads the titles before the
- * episodes, so a change in between shows half of it: poll for the state after a change.
- */
+/** Everything that is saved about the progress of a series. */
 async function readSaved(page: Page, externalId: string) {
   const backup = await (await page.request.get("/api/export/json")).json();
   const isSeries = (item: { externalId: string }) => item.externalId === externalId;

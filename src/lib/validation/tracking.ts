@@ -55,7 +55,7 @@ const entryStateSchema = z.object({
 
 export type EntryState = z.infer<typeof entryStateSchema>;
 
-/** What a change of episodes replaced. The page keeps it, and sends it back to undo the change. */
+/** What a change of the status or the episodes replaced. The page sends it back to undo it. */
 const progressChangeSchema = z.object({
   /** The watch date of every episode that was ticked by the change, and of no other. */
   changedAt: z.date(),
@@ -140,8 +140,8 @@ export const updateTitleStatusSchema = z.object({
   titleExternalSource: z.enum(["tmdb", "anilist"]),
   titleExternalId: z.string().min(1, "titleExternalId is required"),
   status: z.enum(["WATCHED", "WATCHING", "PLAN_TO_WATCH", "ON_HOLD", "DROPPED"]).nullable(),
-  /** Removes a title that has a note, and the note with it. Without this, it stays. */
-  discardNote: z.boolean().optional(),
+  /** Removes a title also if its note, tags or rewatches are deleted with it. */
+  discardExtras: z.boolean().optional(),
   titleName: z.string().optional(),
   mediaType: z.enum(["MOVIE", "TV", "ANIME"]).optional(),
   rating: z.number().min(0).max(10).optional().nullable(),

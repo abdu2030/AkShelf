@@ -12,6 +12,7 @@ import {
   loadCompletionSeasons,
   reconcileEpisodeStatus,
 } from "@/lib/progress/tracking-status";
+import { readExtras, WITHOUT_EXTRAS, type EntryExtras } from "@/lib/progress/extras";
 import { undoProgress, untickEpisodes } from "@/lib/progress/undo";
 import { metadataService } from "@/lib/metadata/service";
 import { safeLogger, sanitizeErrorMessage } from "@/lib/security/sanitizer";
@@ -51,10 +52,10 @@ export type TrackingActionResult = {
   status?: string | null;
   statusTransitioned?: boolean;
   previousStatus?: string | null;
-  /** What a change of episodes replaced, for `undoProgressAction`. */
+  /** What a change of the status or the episodes replaced, for `undoProgressAction`. */
   change?: ProgressChange;
-  /** The title was not removed, because it has a note. */
-  hasNote?: boolean;
+  /** The title was not removed, because this would be deleted with it. */
+  extras?: EntryExtras;
   rating?: number | null;
   startedAt?: Date | null;
   watchedAt?: Date | null;
@@ -530,7 +531,7 @@ export async function updateTitleStatusAction(
     titleExternalSource,
     titleExternalId,
     status,
-    discardNote = false,
+    discardExtras = false,
     titleName,
     mediaType,
     rating,
@@ -570,7 +571,8 @@ export async function updateTitleStatusAction(
 
   try {
     let resolvedDbTitleId: string | null = null;
-    let hasNote = false;
+    let extras: EntryExtras | null = null;
+    let change: ProgressChange | undefined;
 
     await prisma.$transaction(async (tx) => {
       // 1. Ensure Title exists in database with enriched metadata
@@ -615,12 +617,10 @@ export async function updateTitleStatusAction(
         const entry = { userId, titleId: title.id };
         // Asked here and not on the page, which may not know of a note from another device.
         const { count } = await tx.userTitle.deleteMany({
-          where: discardNote ? entry : { ...entry, note: null },
+          where: discardExtras ? entry : { ...entry, ...WITHOUT_EXTRAS },
         });
-        if (count === 0 && (await tx.userTitle.count({ where: entry })) > 0) {
-          hasNote = true;
-          return;
-        }
+        extras = count > 0 ? null : await readExtras(tx, entry);
+        if (extras) return;
 
         await tx.watchHistory.create({
           data: {
@@ -668,8 +668,13 @@ export async function updateTitleStatusAction(
             ? explicitStartedAt
             : status === "WATCHING"
               ? existing?.startedAt || now
-              : existing?.startedAt;
+              : (existing?.startedAt ?? null);
 
+        const after: EntryState = {
+          status,
+          startedAt: finalStartedAt,
+          watchedAt: finalWatchedAt,
+        };
         await tx.userTitle.upsert({
           where: {
             userId_titleId: {
@@ -677,32 +682,10 @@ export async function updateTitleStatusAction(
               titleId: title.id,
             },
           },
-          update: {
-            status,
-            ...(rating !== undefined ? { rating } : {}),
-            watchedAt: finalWatchedAt,
-            startedAt: finalStartedAt,
-            updatedAt: now,
-          },
-          create: {
-            userId,
-            titleId: title.id,
-            status,
-            rating: rating ?? null,
-            watchedAt:
-              explicitWatchedAt !== undefined
-                ? explicitWatchedAt
-                : status === "WATCHED"
-                  ? now
-                  : null,
-            startedAt:
-              explicitStartedAt !== undefined
-                ? explicitStartedAt
-                : status === "WATCHING"
-                  ? now
-                  : null,
-          },
+          update: { ...after, ...(rating !== undefined ? { rating } : {}), updatedAt: now },
+          create: { userId, titleId: title.id, ...after, rating: rating ?? null },
         });
+        change = { changedAt: now, unticked: [], before: entryStateOf(existing), after };
 
         await tx.watchHistory.create({
           data: {
@@ -715,12 +698,12 @@ export async function updateTitleStatusAction(
       }
     });
 
-    if (hasNote) {
+    if (extras) {
       // The text is for a page that was opened before an update and cannot ask.
       return {
         success: false,
-        hasNote,
-        error: "This title has a note. Reload the page, then remove it.",
+        extras,
+        error: "You added something to this title. Reload the page, then remove it.",
       };
     }
 
@@ -737,6 +720,7 @@ export async function updateTitleStatusAction(
     return {
       success: true,
       status,
+      change,
     };
   } catch (error) {
     safeLogger.error("[TrackingAction] Failed to update title status:", error);
@@ -1524,7 +1508,7 @@ export async function batchSeriesProgressAction(
   }
 }
 
-/** Takes back what one of the episode actions above changed, with the `change` it returned. */
+/** Takes back what one of the actions above changed, with the `change` it returned. */
 export async function undoProgressAction(
   rawInput: UndoProgressInput,
 ): Promise<TrackingActionResult> {

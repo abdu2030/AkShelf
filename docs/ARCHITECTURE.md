@@ -1,7 +1,7 @@
 # AkShelf System Architecture & Technical Specification 🏛️
 
 **Application**: AkShelf (Personal Watch Tracker)  
-**Edition**: v1.2.0 / December 2026  
+**Edition**: v1.3.0 / January 2027  
 **License**: MIT
 
 ---
@@ -150,7 +150,7 @@ A note saves itself while it is written, so it does not use an action: an action
 
 Each request names the texts it may replace. If the note says something else, another tab or device changed it, and the owner chooses. Requests are also kept in an order in which an old one that arrives late cannot replace a newer one. `note-saver.test.ts` plays hundreds of random rounds of typing, slow answers and lost connections, in which "Saved" must always be true.
 
-Saving a note does not touch `user_titles.updated_at`, because the library sorts by it. Removing a title that has a note is refused until the request says that the note goes too (`discardNote`).
+Saving a note does not touch `user_titles.updated_at`, because the library sorts by it. Removing a title that has a note, tags or rewatches is refused until the request says that they go too (`discardExtras`). The refusal lists them, because the page may not know what another device added.
 
 ### Tags
 
@@ -170,9 +170,9 @@ A date field reports half a typed date as empty, and a year digit by digit. What
 
 A date without a time is stored as midnight UTC and is the same day everywhere. Any other date is shown as the day where the reader is, which the server does not know: `LocalDate` starts with the day in UTC and changes once the page runs.
 
-### Undoing a change of episodes
+### Undoing a change
 
-The page does not know when an episode was watched, or which status a title had on another device. So each action that ticks or unticks episodes returns a `change`: the episodes that it unticked with their dates, and the status and dates of the title before and after. Episodes that it ticked all have the time of the change as their date, which no other episode of the title has. **Undo** sends the `change` back to `undoProgressAction`, and `undoProgress` in `src/lib/progress/undo.ts` reverses it in one transaction.
+The page does not know when an episode was watched, or which status a title had on another device. So each action that ticks or unticks episodes, or marks a film, returns a `change`: the episodes that it unticked with their dates, and the status and dates of the title before and after. Episodes that it ticked all have the time of the change as their date, which no other episode of the title has. **Undo** sends the `change` back to `undoProgressAction`, and `undoProgress` in `src/lib/progress/undo.ts` reverses it in one transaction.
 
 An undo touches nothing else. Episodes that were ticked elsewhere in the meantime stay, and the status only goes back if it is still the one that the change left. A title that the change put on the shelf is taken off again, unless it has been given a note, tags, a rating or a rewatch. Doing it twice has no further effect, so an undo whose answer got lost can be tried again.
 

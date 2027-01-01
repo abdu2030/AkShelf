@@ -67,14 +67,14 @@ Click on any search result card to open its full **Title Details** page.
 
 On any Title Details page, use the **Status Selector** dropdown:
 
-| Status                  | When to Use                          | Automatic Behavior                                                     |
-| :---------------------- | :----------------------------------- | :--------------------------------------------------------------------- |
-| **`Watched`**           | You completed the movie or series    | Automatically sets completion date to today if empty.                  |
-| **`Watching`**          | You are currently watching episodes  | Adds to the _Continue Watching_ shelf on your dashboard.               |
-| **`Plan to Watch`**     | Titles you want to see in the future | Appears in your dedicated _Watchlist_ queue.                           |
-| **`On Hold`**           | Started, but paused for now          | Retains your exact episode progress without cluttering active shelves. |
-| **`Dropped`**           | Decided not to finish                | Preserved in your history so you remember you didn't enjoy it.         |
-| **`Remove from shelf`** | Completely remove tracking           | Removes your tracking state. If you wrote a note, it asks first.       |
+| Status                  | When to Use                          | Automatic Behavior                                                      |
+| :---------------------- | :----------------------------------- | :---------------------------------------------------------------------- |
+| **`Watched`**           | You completed the movie or series    | Automatically sets completion date to today if empty.                   |
+| **`Watching`**          | You are currently watching episodes  | Adds to the _Continue Watching_ shelf on your dashboard.                |
+| **`Plan to Watch`**     | Titles you want to see in the future | Appears in your dedicated _Watchlist_ queue.                            |
+| **`On Hold`**           | Started, but paused for now          | Retains your exact episode progress without cluttering active shelves.  |
+| **`Dropped`**           | Decided not to finish                | Preserved in your history so you remember you didn't enjoy it.          |
+| **`Remove from shelf`** | Completely remove tracking           | Deletes your note, tags and rewatches too, and asks first if any exist. |
 
 ### Editing Watch Dates
 
@@ -151,7 +151,7 @@ For episodic series, AkShelf remembers the exact episode you left off on:
 
 - **Mark Season Watched**: Click the button in the season header to mark all episodes in that season completed in 1 click.
 - **Watch up to Episode N**: Click the context menu on any episode to mark all preceding episodes watched up to that point.
-- **Undo Toast**: A floating notification appears for 6 seconds after any episode action, with a 1-click **Undo**. It brings back exactly what was there: the ticked episodes, the dates on which you watched them, and the status of the title.
+- **Undo Toast**: A floating notification appears for 6 seconds after any episode action, with a 1-click **Undo**. It brings back exactly what was there: the ticked episodes, the dates on which you watched them, and the status of the title. Marking a film as watched or unwatched can be undone in the same way.
 
 ---
 

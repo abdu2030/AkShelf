@@ -546,6 +546,7 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
                   backdropUrl={titleData.backdropUrl}
                   overview={titleData.overview}
                   currentStatus={titleData.userStatus}
+                  watchedAt={titleData.watchedAt}
                 />
               )}
 

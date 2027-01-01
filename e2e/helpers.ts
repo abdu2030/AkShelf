@@ -52,7 +52,13 @@ const newId = () => `8${Date.now()}${Math.floor(Math.random() * 1000)}`;
 /** Puts a film on the shelf. */
 export async function addFilm(
   page: Page,
-  entry: { watchedAt?: string; note?: string; tags?: string[] } = {},
+  entry: {
+    status?: string;
+    watchedAt?: string;
+    note?: string;
+    tags?: string[];
+    rewatches?: { watchedAt: string | null; rating: number | null }[];
+  } = {},
 ) {
   const externalId = newId();
   const title = `Film ${externalId}`;

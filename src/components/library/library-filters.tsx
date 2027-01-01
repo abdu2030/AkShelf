@@ -200,7 +200,6 @@ export function LibraryFilters({
             <button
               type="button"
               onClick={handleReset}
-              aria-label="Reset all filters"
               data-testid="filter-reset-button"
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors px-2.5 py-1.5 rounded-md hover:bg-white/6 active:scale-95"
             >

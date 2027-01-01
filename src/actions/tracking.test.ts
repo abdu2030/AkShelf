@@ -362,6 +362,14 @@ describe("Tracking Server Actions", () => {
           update: expect.objectContaining({ status: "WATCHED" }),
         }),
       );
+      // The title was not on the shelf, so an undo takes it off again.
+      const { change } = result;
+      expect(change).toEqual({
+        changedAt: expect.any(Date),
+        unticked: [],
+        before: null,
+        after: { status: "WATCHED", startedAt: null, watchedAt: change?.changedAt },
+      });
       expect(watchHistoryMock).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ action: "STATUS_WATCHED" }),

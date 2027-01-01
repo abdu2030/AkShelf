@@ -87,7 +87,7 @@ test("the first watch date stays unless it is changed by hand", async ({ page })
 
   // Marked as unwatched to see it again, and then as watched
   for (const now of ["unwatched", "watched"]) {
-    const button = page.getByRole("button", { name: `Mark ${title} as ${now}` }).first();
+    const button = page.getByRole("checkbox", { name: `Mark ${title} as ${now}` });
     await save(page, () => button.click());
     await expect(button).toBeHidden();
   }
@@ -95,7 +95,7 @@ test("the first watch date stays unless it is changed by hand", async ({ page })
   await expect(finished("May 3, 2024")).toBeVisible();
 
   // Typed digit by digit. Half a date, or a year such as 0002, is never saved.
-  const edit = page.getByRole("button", { name: "Edit watch dates" });
+  const edit = page.getByRole("button", { name: "Edit dates" });
   const field = page.getByLabel("Completed / Finished");
   await expect(async () => {
     await edit.click();
