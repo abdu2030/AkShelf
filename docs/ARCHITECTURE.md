@@ -88,7 +88,8 @@ AkShelf/
         ├── security/           # Sanitization routines and credential redaction
         ├── tags/               # Rules for tag names, suggestions, and saving tags in the database
         ├── tmdb/               # TMDB REST client with token bucket rate-limiting
-        └── utils/              # Sorting, class merging (cn), formatting, and date helpers
+        ├── utils/              # Sorting, class merging (cn), formatting, and date helpers
+        └── watches/            # Rules for watch dates, and saving rewatches in the database
 ```
 
 ---
@@ -158,6 +159,16 @@ A tag belongs to the user, not to a title, so its colour is the same everywhere.
 `src/lib/tags/tag.ts` has the rules that the browser and the server share: how a name is cleaned up, and what a change makes of the list (`applyTagChange`). The field shows a change at once with these rules, replaces the list with the server's answer, and takes the change back if it fails. It does not use a transition for this, because React would then hold back a click on a link until the change is saved.
 
 The library reads its tags in one query (`readLibraryTags`) next to its titles, and filters in the browser. The filter is part of the address, as `tag=<name>`: `tagHref` in `src/lib/library/filters.ts` makes such a link. It has the name, not the id, so that it can be read and typed, and it is compared without regard to upper and lower case. A tag that is on no title any more shows an explanation instead of an empty page. `LibraryControls` shows a changed filter at once (`useOptimistic`), while the cards follow in a transition.
+
+### Watch dates and rewatches
+
+Changing the status or ticking an episode never loses a first watch date. All of these actions go through `keepOldDate` in `src/lib/watches/watch.ts`: a date that is older than a day stays, whatever the page sends. A newer one still follows the change, so that a click by mistake can be undone. Only the date fields change an old date (`updateTitleDatesAction`). They send just the date that was changed, because the other one may be newer than the page, and offer to undo it.
+
+A date field reports half a typed date as empty, and a year digit by digit. What is typed is therefore saved on **Enter** or on leaving the field, and a day that is picked from the calendar at once.
+
+`ViewingTimeline` shows the first watch from `user_titles.watched_at` and the rewatches from `watches`. The browser makes the id of a new rewatch, so a request that is sent twice logs one, and the undo of a removal brings back the same one. A rewatch cannot be before the first watch or in the future. The server allows some hours more than the browser, because it does not know the reader's time zone. Logging one sets neither the status nor the rating of the title.
+
+A date without a time is stored as midnight UTC and is the same day everywhere. Any other date is shown as the day where the reader is, which the server does not know: `LocalDate` starts with the day in UTC and changes once the page runs.
 
 ### Artwork
 

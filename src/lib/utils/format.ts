@@ -59,6 +59,27 @@ export function formatEpisodePosition(season?: number | null, episode?: number |
 }
 
 /**
+ * The calendar day of a moment where the reader is, as "2026-12-31". The fields for dates save a day
+ * without a time, as midnight in UTC: it is that day everywhere.
+ */
+export function toDay(date: Date | string): string {
+  const d = new Date(date);
+  const isDay = d.getTime() % (24 * 60 * 60 * 1000) === 0;
+  const local = new Date(d.getTime() - (isDay ? 0 : d.getTimezoneOffset() * 60_000));
+  return local.toISOString().slice(0, 10);
+}
+
+/** Formats a calendar day, e.g. "Dec 31, 2026". */
+export function formatDay(day: string): string {
+  return new Date(day).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/**
  * Formats a Date or date string into human-friendly representation (Spec P14).
  * e.g., 'Oct 9, 2026', 'Today', or 'Yesterday'.
  */
@@ -67,19 +88,13 @@ export function formatDate(date: Date | string | null | undefined): string {
   const d = typeof date === "string" ? new Date(date) : date;
   if (isNaN(d.getTime())) return "";
 
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const targetDay = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const diffDays = Math.round((today.getTime() - targetDay.getTime()) / (1000 * 60 * 60 * 24));
+  const day = toDay(d);
+  const diffDays = (Date.parse(toDay(new Date())) - Date.parse(day)) / (1000 * 60 * 60 * 24);
 
   if (diffDays === 0) return "Today";
   if (diffDays === 1) return "Yesterday";
 
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  return formatDay(day);
 }
 
 /**
@@ -101,5 +116,5 @@ export function toDateInputValue(date: Date | string | null | undefined): string
   if (!date) return "";
   const d = typeof date === "string" ? new Date(date) : date;
   if (isNaN(d.getTime())) return "";
-  return d.toISOString().split("T")[0];
+  return toDay(d);
 }

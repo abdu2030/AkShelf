@@ -4,7 +4,11 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { metadataService } from "@/lib/metadata/service";
 import { revalidatePath } from "next/cache";
-import { batchSeasonProgressAction, toggleEpisodeProgressAction } from "./tracking";
+import {
+  batchSeasonProgressAction,
+  batchSeriesProgressAction,
+  toggleEpisodeProgressAction,
+} from "./tracking";
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: { $transaction: vi.fn() } }));
@@ -49,7 +53,7 @@ function setup(counts = [25], initialStatus: WatchStatus = "WATCHING") {
         return { id: `${seasonId}:${episodeNumber}` };
       }),
       findMany: vi.fn().mockImplementation(({ where }) =>
-        where.episodeNumber.in.map((n: number) => ({
+        (where.episodeNumber?.in ?? []).map((n: number) => ({
           id: `${where.seasonId}:${n}`,
           episodeNumber: n,
         })),
@@ -210,10 +214,47 @@ describe("episode and season completion persistence", () => {
     expect(
       (await toggleEpisodeProgressAction({ ...input, episodeNumber: 2, watched: false })).status,
     ).toBe("WATCHING");
-    expect(db.state().watchedAt).toBeNull();
     expect(
       (await batchSeasonProgressAction({ ...input, episodeNumbers: [1], watched: false })).status,
     ).toBe("PLAN_TO_WATCH");
+  });
+
+  it("keeps the first watch date while a series is ticked off again", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-31T20:00:00Z") });
+    try {
+      const db = setup([2], "WATCHED");
+      db.progress.set("1:1", oldDate);
+      db.progress.set("1:2", oldDate);
+      const toggle = (episodeNumber: number, watched: boolean) =>
+        toggleEpisodeProgressAction({ ...input, episodeNumber, watched });
+
+      await batchSeasonProgressAction({ ...input, episodeNumbers: [1, 2], watched: false });
+      expect(db.state()).toEqual({ status: "PLAN_TO_WATCH", watchedAt: oldDate });
+      await toggle(1, true);
+      expect(db.state()).toEqual({ status: "WATCHING", watchedAt: oldDate });
+      await toggle(2, true);
+      expect(db.state()).toEqual({ status: "WATCHED", watchedAt: oldDate });
+
+      await batchSeriesProgressAction({ ...input, watched: false });
+      expect(db.state()).toEqual({ status: "PLAN_TO_WATCH", watchedAt: oldDate });
+      await batchSeriesProgressAction({ ...input, watched: true });
+      expect(db.state()).toEqual({ status: "WATCHED", watchedAt: oldDate });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the dates of ticked episodes when the whole series is marked as watched", async () => {
+    const db = setup([2]);
+    db.progress.set("1:1", oldDate);
+    await batchSeriesProgressAction({
+      ...input,
+      watched: true,
+      seasons: [{ seasonNumber: 1, episodeCount: 2 }],
+    });
+    expect(db.progress.get("1:1")).toEqual(oldDate);
+    expect(db.progress.get("1:2")).toEqual(expect.any(Date));
+    expect(db.state()).toEqual({ status: "WATCHED", watchedAt: expect.any(Date) });
   });
 
   it("honors an undo status and clears the automatic completion date", async () => {

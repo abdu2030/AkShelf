@@ -70,7 +70,20 @@ On any Title Details page, use the **Status Selector** dropdown:
 Click the **Watch Dates** accordion under the status dropdown to manually edit:
 
 - **Started date**: The day you began watching.
-- **Completed date**: The day you finished the title.
+- **Completed date**: The day you finished the title for the first time.
+
+Pick a day from the calendar, or type the date and press **Enter**. If you change or clear a completed date by mistake, press **Undo** in the message that appears.
+
+Your completed date stays when you mark a title as unwatched, start it again or tick its episodes again. Only these fields change it. The one exception is a date less than a day old: it goes away when you undo the click that set it.
+
+### Logging a Rewatch
+
+Did you watch something again? Press **Log a rewatch** on its page. It is there for every title that you have watched.
+
+- **Date**: today is filled in. Clear it if you do not know the day. It cannot be before your first watch.
+- **Rating this time**: optional, from 1 to 10. It belongs to this viewing and does not change your rating of the title.
+
+The timeline then shows your first watch and every rewatch, with the time between them. The cross beside a rewatch removes it, and **Undo** brings it back. Your first watch date never changes when you log or remove a rewatch. Removing the title from your shelf deletes its rewatches too.
 
 ### Writing a Note
 
@@ -90,7 +103,7 @@ Tags are your own labels, such as _Rainy day_ or _Watch with family_. Every titl
 - **See all titles with a tag**: press the name of the tag. The library opens with only these titles.
 - **Remove**: press the cross behind a tag. This takes it off this title only. A tag that is on no title any more is no longer suggested.
 
-All of it works without a mouse: **Tab** moves between the dot, the name and the cross of every tag and the field, the arrow keys choose, **Enter** confirms, and **Escape** closes. Like notes, tags are not in the JSON and CSV files yet, and a restore leaves them as they are.
+All of it works without a mouse: **Tab** moves between the dot, the name and the cross of every tag and the field, the arrow keys choose, **Enter** confirms, and **Escape** closes. Like notes, tags and rewatches are not in the JSON and CSV files yet, and a restore leaves them as they are.
 
 ---
 

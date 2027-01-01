@@ -10,6 +10,7 @@ import { persistSeasonEpisodes } from "@/lib/episode/storage";
 import { loadCompletionSeasons, reconcileEpisodeStatus } from "@/lib/progress/tracking-status";
 import { metadataService } from "@/lib/metadata/service";
 import { safeLogger, sanitizeErrorMessage } from "@/lib/security/sanitizer";
+import { keepOldDate } from "@/lib/watches/watch";
 import {
   batchSeasonSchema,
   batchSeriesSchema,
@@ -642,12 +643,15 @@ export async function updateTitleStatusAction(
             ? null
             : undefined;
 
-        const finalWatchedAt =
+        const finalWatchedAt = keepOldDate(
+          existing?.watchedAt,
           explicitWatchedAt !== undefined
             ? explicitWatchedAt
             : status === "WATCHED"
-              ? existing?.watchedAt || now
-              : existing?.watchedAt;
+              ? (existing?.watchedAt ?? now)
+              : null,
+          now,
+        );
 
         const finalStartedAt =
           explicitStartedAt !== undefined
@@ -1431,16 +1435,13 @@ export async function batchSeriesProgressAction(
         totalEpisodesCount = combinedEpisodeIds.length;
 
         const now = new Date();
+        const existing = await tx.userTitle.findUnique({
+          where: { userId_titleId: { userId, titleId: title.id } },
+        });
 
         if (watched) {
           if (combinedEpisodeIds.length > 0) {
-            await tx.userEpisode.deleteMany({
-              where: {
-                userId,
-                episodeId: { in: combinedEpisodeIds },
-              },
-            });
-
+            // Episodes that are ticked already keep their date.
             await tx.userEpisode.createMany({
               data: combinedEpisodeIds.map((epId) => ({
                 userId,
@@ -1460,7 +1461,7 @@ export async function batchSeriesProgressAction(
             },
             update: {
               status: "WATCHED",
-              watchedAt: now,
+              watchedAt: existing?.watchedAt ?? now,
               updatedAt: now,
             },
             create: {
@@ -1499,8 +1500,8 @@ export async function batchSeriesProgressAction(
             },
             update: {
               status: "PLAN_TO_WATCH",
-              watchedAt: null,
-              startedAt: null,
+              watchedAt: keepOldDate(existing?.watchedAt, null, now),
+              startedAt: keepOldDate(existing?.startedAt, null, now),
               updatedAt: now,
             },
             create: {
