@@ -29,8 +29,8 @@ async function restoreTitle(page: Page, entry: object, rest: object = {}) {
   const response = await page.request.post("/api/restore", {
     data: {
       app: "AkShelf",
-      version: "1.0.0",
-      schemaVersion: 1,
+      version: "2.0.0",
+      schemaVersion: 2,
       exportedAt: "2026-12-31T12:00:00.000Z",
       user: { email: "someone-else@example.com" },
       stats: { totalTitles: 1, totalEpisodes: 0, totalHistory: 0 },
@@ -50,7 +50,10 @@ export const waitUntilReady = (page: Page) =>
 const newId = () => `8${Date.now()}${Math.floor(Math.random() * 1000)}`;
 
 /** Puts a film on the shelf. */
-export async function addFilm(page: Page, entry: { watchedAt?: string } = {}) {
+export async function addFilm(
+  page: Page,
+  entry: { watchedAt?: string; note?: string; tags?: string[] } = {},
+) {
   const externalId = newId();
   const title = `Film ${externalId}`;
   await restoreTitle(page, { externalId, title, type: "MOVIE", ...entry });

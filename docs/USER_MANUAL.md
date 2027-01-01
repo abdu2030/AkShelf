@@ -39,6 +39,17 @@ AkShelf integrates with **The Movie Database (TMDB)** for movies and TV shows, a
 2. Type any title name (e.g., _Frieren_, _Inception_, _Breaking Bad_).
 3. Use the filter chips (**All**, **Movies**, **TV Shows**, **Anime**) to narrow down results.
 
+### Quick Find
+
+Press **Ctrl K** (**⌘ K** on a Mac) on any page, or choose **Quick find**, and start to type:
+
+- **A title**: see at once if it is on your shelf.
+- **A tag**: opens the library with all titles that have it.
+- **A word from one of your notes**: shows the title and the sentence with the word. This is how you find "that film we saw at the lake".
+- **A page or an action**, such as _history_, _theme_ or _backup_.
+
+Choose with the arrow keys and **Enter**. What is on your shelf comes first, and results from TMDB and AniList follow below. Small and capital letters and accents make no difference. To find titles, what you type is sent to TMDB and AniList. Your notes and tags are not.
+
 ### Instant Memory Badges ("Did I watch this?")
 
 When you search for a title, AkShelf cross-references your database cache in real time:
@@ -92,7 +103,7 @@ Every title on your shelf has a field **Your note** on its page, for up to 5,000
 - **Not saved yet. Trying again.** The connection or the server has a problem. Keep the tab open, and it is saved as soon as that works again.
 - **This note was changed in another tab or on another device.** You see both texts and choose which one to keep.
 - Removing the title from your shelf deletes its note. You are asked before that happens.
-- Notes are not part of the JSON and CSV files yet. Restoring a backup leaves them as they are.
+- Notes are part of the JSON and CSV files. Restoring a backup replaces a note only if the backup has another text for that title, and tells you how many notes that are before you confirm.
 
 ### Tagging a Title
 
@@ -103,7 +114,7 @@ Tags are your own labels, such as _Rainy day_ or _Watch with family_. Every titl
 - **See all titles with a tag**: press the name of the tag. The library opens with only these titles.
 - **Remove**: press the cross behind a tag. This takes it off this title only. A tag that is on no title any more is no longer suggested.
 
-All of it works without a mouse: **Tab** moves between the dot, the name and the cross of every tag and the field, the arrow keys choose, **Enter** confirms, and **Escape** closes. Like notes, tags and rewatches are not in the JSON and CSV files yet, and a restore leaves them as they are.
+All of it works without a mouse: **Tab** moves between the dot, the name and the cross of every tag and the field, the arrow keys choose, **Enter** confirms, and **Escape** closes. Tags and rewatches are part of the JSON and CSV files. A restore adds those of the backup and removes none.
 
 ---
 
@@ -179,6 +190,6 @@ Navigate to **Settings** (`/settings`):
 - **Theme**: Choose between **System** (matches OS), **Dark**, or **Light**.
 - **Reduce Transparency**: Replaces translucent frosted glass with solid surfaces for maximum contrast.
 - **Reduce Motion**: Disables smooth animations and backdrop shimmers.
-- **Export JSON**: One-click download of a full structured backup (`akshelf-backup-YYYY-MM-DD.json`).
+- **Export JSON**: One-click download of a full structured backup, with your notes, tags and rewatches (`akshelf-backup-YYYY-MM-DD.json`).
 - **Restore from backup**: Choose a file from **Export JSON**. You see what it holds and confirm before anything changes. Titles in the file go back to how they were, and nothing you added since is deleted.
 - **Export CSV**: One-click download of your library formatted for Excel or Google Sheets (`akshelf-library-YYYY-MM-DD.csv`).

@@ -176,6 +176,18 @@ The page does not know when an episode was watched, or which status a title had 
 
 An undo touches nothing else. Episodes that were ticked elsewhere in the meantime stay, and the status only goes back if it is still the one that the change left. A title that the change put on the shelf is taken off again, unless it has been given a note, tags, a rating or a rewatch. Doing it twice has no further effect, so an undo whose answer got lost can be tried again.
 
+### Quick find
+
+`/api/search` looks for the text in the names, notes and tags of the shelf and asks TMDB and AniList. `CommandPalette` asks it twice at the same time: with `scope=shelf` it answers from the database alone, so the owner's titles, tags and notes are there at once, and the full answer replaces them when it arrives. What is on the shelf stays on top, so that **Enter** does not suddenly open something else. Neither notes nor tags are ever sent to a catalogue.
+
+`findExcerpt` in `src/lib/utils/excerpt.ts` finds the place in a note without regard to case, accents and line breaks, and cuts out the words around it. The page shows them as plain text.
+
+### Backups
+
+`generateJsonExport` reads everything in one `RepeatableRead` transaction, so the file never has half of a change. `src/lib/export/types.ts` describes the file, and checks it before a restore with the same rules for notes and tags as the rest of the app. What a later version adds has to be optional there, because older files must still restore.
+
+`restoreBackup` only adds and replaces. Rewatches have no id in the file: they are compared by title, day and rating and counted, like the history, so that the same file adds nothing twice. Which tag names are equal is left to the database, as everywhere else.
+
 ### Artwork
 
 Pictures do not pass through the server. `src/lib/images/loader.ts` points every `next/image` straight to TMDB or AniList, in the size that fits. The image optimizer of Next.js downloaded and converted each picture first, which took a small server several seconds per poster and started over after every deployment.

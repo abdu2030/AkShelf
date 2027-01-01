@@ -53,10 +53,42 @@ describe("readBackupFile", () => {
         error: expect.stringContaining("not an AkShelf backup"),
       });
     }
-    expect(read({ schemaVersion: 2 })).toMatchObject({ error: expect.stringContaining("newer") });
+    expect(read({ schemaVersion: 3 })).toMatchObject({ error: expect.stringContaining("newer") });
     expect(readTitle({ status: "SEEN" })).toMatchObject({
       error: expect.stringContaining("titles.0.status"),
     });
+  });
+
+  it("reads notes, tags and rewatches, and refuses what the app itself would not save", () => {
+    const readNew = (changes: object, tags: object[] = []) =>
+      read({ schemaVersion: 2, tags, titles: [{ ...oldBackup.titles[0], ...changes }] });
+    expect(
+      readNew(
+        {
+          note: " ",
+          tags: ["  Rainy \n day"],
+          rewatches: [{ watchedAt: null, rating: null }],
+        },
+        [
+          { name: "Rainy day", color: "blue" },
+          { name: "Later", color: "a colour of a later version" },
+        ],
+      ),
+    ).toMatchObject({
+      data: {
+        titles: [{ note: null, tags: ["Rainy day"], rewatches: [{ watchedAt: null }] }],
+        tags: [{ color: "blue" }, { color: null }],
+      },
+    });
+    for (const [changes, where] of [
+      [{ note: "x".repeat(5001) }, "titles.0.note"],
+      [{ tags: ["x".repeat(41)] }, "titles.0.tags.0"],
+      [{ tags: ["\u200b"] }, "titles.0.tags.0"],
+      [{ rewatches: [{ watchedAt: "soon" }] }, "titles.0.rewatches.0.watchedAt"],
+      [{ rewatches: [{ watchedAt: null, rating: 11 }] }, "titles.0.rewatches.0.rating"],
+    ] as const) {
+      expect(readNew(changes)).toMatchObject({ error: expect.stringContaining(where) });
+    }
   });
 
   it("refuses dates that the database cannot store", () => {

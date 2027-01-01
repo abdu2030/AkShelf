@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "playwright/test";
-import { addFilm } from "./helpers";
+import { addFilm, waitUntilReady } from "./helpers";
 
 const FIRST = { watchedAt: "2024-05-03T00:00:00.000Z" };
 
@@ -16,11 +16,9 @@ async function save(page: Page, act: () => Promise<unknown>) {
 
 async function open(page: Page, url: string) {
   await page.goto(url);
-  // Until the page has taken over, a click does nothing.
-  await expect(async () => {
-    await opener(page).click();
-    await expect(form(page)).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  await waitUntilReady(page);
+  await opener(page).click();
+  await expect(form(page)).toBeVisible();
 }
 
 test("a rewatch is logged by keyboard, survives a reload and can be taken back", async ({
@@ -50,11 +48,9 @@ test("a rewatch is logged by keyboard, survives a reload and can be taken back",
   await page.reload();
   await expectBoth();
 
-  const remove = page.getByRole("button", { name: "Remove the rewatch: Dec 12, 2025" });
-  await expect(async () => {
-    await remove.click({ timeout: 1000 });
-    await expect(page.getByText("Watched once")).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  await waitUntilReady(page);
+  await page.getByRole("button", { name: "Remove the rewatch: Dec 12, 2025" }).click();
+  await expect(page.getByText("Watched once")).toBeVisible();
   await save(page, () => page.getByRole("button", { name: "Undo" }).click());
   await expectBoth();
 

@@ -20,11 +20,14 @@ import { cn } from "@/lib/utils/cn";
 const plural = (count: number, one: string, many: string) =>
   `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
 
-export function describeRestore({ titles, episodes, history, skipped }: RestoreSummary): string {
+export function describeRestore(summary: RestoreSummary): string {
+  const { titles, episodes, history, tags, rewatches, skipped } = summary;
   const changes = [
     titles > 0 && plural(titles, "title", "titles"),
     episodes > 0 && plural(episodes, "watched episode", "watched episodes"),
     history > 0 && plural(history, "history entry", "history entries"),
+    tags > 0 && plural(tags, "tag", "tags"),
+    rewatches > 0 && plural(rewatches, "rewatch", "rewatches"),
   ].filter(Boolean);
   const left =
     skipped > 0
@@ -192,6 +195,13 @@ export function RestoreBackup() {
                 ["Titles", preview.titles],
                 ["Episodes", preview.episodes],
                 ["History", preview.history],
+                ...(preview.extras
+                  ? ([
+                      ["Notes", preview.extras.notes],
+                      ["Tags", preview.extras.tags],
+                      ["Rewatches", preview.extras.rewatches],
+                    ] as const)
+                  : []),
               ].map(([label, count]) => (
                 <div key={label} className="flex flex-col-reverse rounded-xl bg-white/5 px-2 py-3">
                   <dt className="text-[11px] text-ink-muted">{label}</dt>
@@ -204,10 +214,22 @@ export function RestoreBackup() {
 
             <p className="mt-4 text-sm leading-relaxed text-ink-soft">
               {preview.titlesOnShelf > 0
-                ? `${plural(preview.titlesOnShelf, "title is", "titles are")} on your shelf already and will get back the status, rating and dates from the backup. `
+                ? `${plural(preview.titlesOnShelf, "title is", "titles are")} on your shelf already and will get back the status, rating${preview.extras ? ", dates and note" : " and dates"} from the backup. `
                 : ""}
               Nothing is deleted: whatever you added since then stays.
+              {!preview.extras &&
+                " This backup was saved before notes, tags and rewatches were part of it, so yours stay as they are."}
             </p>
+            {preview.notesReplaced > 0 && (
+              <p className="mt-2 flex items-start gap-2 text-sm font-medium text-ink">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                <span>
+                  {plural(preview.notesReplaced, "note has", "notes have")} changed since this
+                  backup. The text from the backup replaces{" "}
+                  {preview.notesReplaced === 1 ? "it" : "them"}.
+                </span>
+              </p>
+            )}
             {preview.titlesOnShelf > 0 && (
               <p className="mt-2 text-sm text-ink-soft">
                 To be able to go back,{" "}

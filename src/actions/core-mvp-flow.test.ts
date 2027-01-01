@@ -29,6 +29,8 @@ vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
 
+vi.mock("@/lib/tags/title-tags", () => ({ readLibraryTags: async () => [] }));
+
 // Mock Prisma client
 vi.mock("@/lib/db", () => {
   const mockPrisma = {

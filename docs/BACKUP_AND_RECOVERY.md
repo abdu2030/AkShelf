@@ -24,8 +24,8 @@ The JSON backup represents a complete snapshot of your entire account:
 ```json
 {
   "app": "AkShelf",
-  "version": "1.0.0",
-  "schemaVersion": 1,
+  "version": "2.0.0",
+  "schemaVersion": 2,
   "exportedAt": "2026-10-17T12:00:00.000Z",
   "user": {
     "email": "owner@akshelf.local"
@@ -33,7 +33,10 @@ The JSON backup represents a complete snapshot of your entire account:
   "stats": {
     "totalTitles": 45,
     "totalEpisodes": 128,
-    "totalHistory": 180
+    "totalHistory": 180,
+    "totalNotes": 12,
+    "totalTags": 5,
+    "totalRewatches": 3
   },
   "titles": [
     {
@@ -46,10 +49,14 @@ The JSON backup represents a complete snapshot of your entire account:
       "status": "WATCHING",
       "rating": 9.5,
       "startedAt": "2026-09-01T00:00:00.000Z",
-      "watchedAt": null
+      "watchedAt": null,
+      "note": "Watch with Anna",
+      "tags": ["Cosy"],
+      "rewatches": [{ "watchedAt": "2026-12-01T00:00:00.000Z", "rating": 9 }]
     }
   ],
   "otherTitles": [],
+  "tags": [{ "name": "Cosy", "color": "blue" }],
   "episodes": [
     {
       "externalSource": "anilist",
@@ -72,16 +79,18 @@ The JSON backup represents a complete snapshot of your entire account:
 }
 ```
 
-`otherTitles` describes titles that you removed from your shelf but that still appear in your history. `seasons` and `otherTitles` are missing in files saved by version 1.1.0 and earlier. Those files can still be restored.
+`otherTitles` describes titles that you removed from your shelf but that still appear in your history. `seasons` and `otherTitles` are missing in files saved by version 1.1.0 and earlier. `note`, `tags` and `rewatches` are missing in files of format version 1. All of those files can still be restored.
+
+The file shows your shelf at one moment, also when something changes while it is being saved. The first watch of a title is its `watchedAt`, so `rewatches` has only the later ones. A rewatch without a known day has `null` as its date.
 
 ### 2.2 CSV Spreadsheet Export (`akshelf-library-YYYY-MM-DD.csv`)
 
-An RFC 4180-compliant CSV file containing your library titles, status, decimal ratings, and dates:
+An RFC 4180-compliant CSV file containing your library titles, status, decimal ratings, dates, tags, rewatches and notes:
 
 ```csv
-Title,Type,Status,Rating,StartedAt,WatchedAt,ReleaseYear,ExternalSource,ExternalId,AddedAt
-"Inception",MOVIE,WATCHED,9.5,2026-10-01,2026-10-02,2010,tmdb,27205,2026-10-01
-"Frieren: Beyond Journey's End",ANIME,WATCHING,9.5,2026-09-01,,2023,anilist,154587,2026-09-01
+Title,Type,Status,Rating,StartedAt,WatchedAt,ReleaseYear,ExternalSource,ExternalId,AddedAt,Tags,Rewatches,Note
+Inception,MOVIE,WATCHED,9.5,2026-10-01,2026-10-02,2010,tmdb,27205,2026-10-01,Cosy; Rainy day,2026-12-01,"Best on a big screen, with sound"
+Frieren: Beyond Journey's End,ANIME,WATCHING,9.5,2026-09-01,,2023,anilist,154587,2026-09-01,,,
 ```
 
 ---
@@ -127,7 +136,7 @@ Use this after losing data, after a mistake, or to move to a new database:
 
 1. Sign in and open **Settings** (`/settings`). In a new database, apply the migrations first (`npm run db:deploy`). Signing in creates your account.
 2. Under **Your Data & Backups**, choose **Restore from backup** and pick a file that you saved with **Export JSON**. The CSV file cannot be restored.
-3. Check the date and the number of titles, episodes and history entries. Nothing has changed yet.
+3. Check the date and the number of titles, episodes, history entries, notes, tags and rewatches. Nothing has changed yet.
 4. If your shelf is not empty, save a copy of it with the link in the same window.
 5. Choose **Restore**.
 
@@ -135,6 +144,9 @@ What a restore does:
 
 - Titles in the backup get back the status, rating and dates they had, and their watched episodes and history return.
 - Nothing is deleted. Titles, episodes and history that you added after the backup stay.
+- A note gets back the text from the backup. If you changed it since then, the new text is replaced: the window tells you how many notes that are before you confirm. A title without a note in the backup keeps the one it has now.
+- Tags and rewatches from the backup return, and those that you added later stay. A tag gets back the colour it has in the backup.
+- A file of format version 1 leaves notes, tags and rewatches as they are.
 - Either everything is saved or nothing is. If it fails, or the connection is lost, try again: restoring the same file twice adds nothing twice.
 - Damaged files and files from other apps are refused before anything changes. Files can be up to 20 MB.
 

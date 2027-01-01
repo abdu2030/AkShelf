@@ -2,10 +2,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
 import type { ChangeTagsInput, TaggedTitle } from "@/lib/validation/tags";
-import { sortTags, TAG_COLORS, type LibraryTag, type ShelfTag, type TagColor } from "./tag";
-
-const toColor = (color: string | null): TagColor | null =>
-  TAG_COLORS.find((known) => known === color) ?? null;
+import { sortTags, toTagColor, type LibraryTag, type ShelfTag } from "./tag";
 
 /**
  * Every tag that is in use, and whether this title has it.
@@ -26,7 +23,7 @@ export async function readTags(userId: string, { source, id }: TaggedTitle): Pro
       GROUP BY "tags"."id"`,
     { label: "readTags" },
   );
-  return sortTags(rows.map((row) => ({ ...row, color: toColor(row.color) })));
+  return sortTags(rows.map((row) => ({ ...row, color: toTagColor(row.color) })));
 }
 
 /** Every tag that is in use with its titles, the most used ones first. */
@@ -43,7 +40,7 @@ export async function readLibraryTags(userId: string): Promise<LibraryTag[]> {
     .sort((a, b) => b.titleIds.length - a.titleIds.length)
     .map(({ name, color, titleIds }) => ({
       name,
-      color: toColor(color),
+      color: toTagColor(color),
       itemIds: titleIds.map((id) => `db-${id}`),
     }));
 }

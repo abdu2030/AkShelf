@@ -3,15 +3,32 @@ import { escapeCsv, generateJsonExport, generateCsvExport } from "./export-servi
 import { readBackupFile } from "./backup-file";
 import { prisma } from "@/lib/db";
 
-vi.mock("@/lib/db", () => ({
-  prisma: {
+vi.mock("@/lib/db", () => {
+  const prisma = {
     user: { findUnique: vi.fn() },
     userTitle: { findMany: vi.fn() },
     userEpisode: { findMany: vi.fn() },
     watchHistory: { findMany: vi.fn() },
     title: { findMany: vi.fn() },
-  },
-}));
+    tag: { findMany: vi.fn(async () => [] as unknown[]) },
+    watch: { findMany: vi.fn(async () => [] as unknown[]) },
+    $transaction: vi.fn((read: (tx: unknown) => unknown) => read(prisma)),
+  };
+  return { prisma };
+});
+
+/** One title with everything that version 2 added. */
+function mockTagsAndRewatches(titleId: string) {
+  const createdAt = new Date("2026-10-03");
+  vi.mocked(prisma.tag.findMany).mockResolvedValueOnce([
+    { name: "Rainy day", color: "blue", createdAt, titles: [{ titleId }] },
+    { name: "Cosy", color: "no such colour", createdAt, titles: [{ titleId }, { titleId: "x" }] },
+  ] as unknown as never);
+  vi.mocked(prisma.watch.findMany).mockResolvedValueOnce([
+    { titleId, watchedAt: new Date("2026-11-01"), rating: 9, createdAt },
+    { titleId, watchedAt: null, rating: null, createdAt },
+  ] as unknown as never);
+}
 
 describe("Day 48 - Data Safety & Export Service", () => {
   beforeEach(() => {
@@ -70,6 +87,7 @@ describe("Day 48 - Data Safety & Export Service", () => {
           titleId: "t-1",
           status: "WATCHED",
           rating: 9.0,
+          note: "Watch with subtitles\n<script>",
           startedAt: new Date("2026-10-01"),
           watchedAt: new Date("2026-10-02"),
           createdAt: new Date("2026-10-01"),
@@ -88,6 +106,7 @@ describe("Day 48 - Data Safety & Export Service", () => {
           },
         },
       ] as unknown as never);
+      mockTagsAndRewatches("t-1");
       vi.mocked(prisma.title.findMany).mockResolvedValueOnce([
         {
           title: "Removed Show",
@@ -140,7 +159,21 @@ describe("Day 48 - Data Safety & Export Service", () => {
       const result = await generateJsonExport("user-123");
 
       expect(result.app).toBe("AkShelf");
-      expect(result.schemaVersion).toBe(1);
+      expect(result.schemaVersion).toBe(2);
+      expect(result.version).toBe("2.0.0");
+      expect(result.stats).toMatchObject({ totalNotes: 1, totalTags: 2, totalRewatches: 2 });
+      expect(result.titles[0]).toMatchObject({
+        note: "Watch with subtitles\n<script>",
+        tags: ["Cosy", "Rainy day"],
+        rewatches: [
+          { watchedAt: "2026-11-01T00:00:00.000Z", rating: 9 },
+          { watchedAt: null, rating: null },
+        ],
+      });
+      expect(result.tags.map(({ name, color }) => [name, color])).toEqual([
+        ["Cosy", null],
+        ["Rainy day", "blue"],
+      ]);
       expect(result.user.email).toBe("owner@akshelf.local");
       expect(result.stats.totalTitles).toBe(1);
       expect(result.stats.totalEpisodes).toBe(1);
@@ -155,6 +188,10 @@ describe("Day 48 - Data Safety & Export Service", () => {
       ]);
       expect(result.otherTitles[0].title).toBe("Removed Show");
       expect(readBackupFile(JSON.stringify(result))).toEqual({ ok: true, data: result });
+      // Otherwise a change during the download would be in the file by half.
+      expect(vi.mocked(prisma.$transaction).mock.calls[0][1]).toMatchObject({
+        isolationLevel: "RepeatableRead",
+      });
     });
   });
 
@@ -162,6 +199,8 @@ describe("Day 48 - Data Safety & Export Service", () => {
     it("generates correct CSV headers and escaped content rows", async () => {
       vi.mocked(prisma.userTitle.findMany).mockResolvedValueOnce([
         {
+          titleId: "t-1",
+          note: '=1+1, "really"\nsecond line',
           status: "WATCHED",
           rating: 8.5,
           startedAt: new Date("2026-10-10"),
@@ -177,15 +216,20 @@ describe("Day 48 - Data Safety & Export Service", () => {
         },
       ] as unknown as never);
 
+      mockTagsAndRewatches("t-1");
+
       const csv = await generateCsvExport("user-123");
       const lines = csv.split("\r\n");
 
       expect(lines[0]).toBe(
-        "Title,Type,Status,Rating,StartedAt,WatchedAt,ReleaseYear,ExternalSource,ExternalId,AddedAt",
+        "Title,Type,Status,Rating,StartedAt,WatchedAt,ReleaseYear,ExternalSource,ExternalId,AddedAt,Tags,Rewatches,Note",
       );
       expect(lines[1]).toContain('"Everything Everywhere, All at Once",MOVIE,WATCHED,8.5');
       expect(lines[1]).toContain("2026-10-10");
       expect(lines[1]).toContain("tmdb,545611");
+      expect(lines[1]).toContain(
+        `,Cosy; Rainy day,2026-11-01; unknown date,"'=1+1, ""really""\nsecond line"`,
+      );
     });
   });
 });

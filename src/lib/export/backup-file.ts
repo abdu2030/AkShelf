@@ -1,4 +1,4 @@
-import { ExportDataJson, exportBackupSchema } from "./types";
+import { BACKUP_VERSION, ExportDataJson, exportBackupSchema } from "./types";
 
 export type BackupFile = { ok: true; data: ExportDataJson } | { ok: false; error: string };
 
@@ -18,7 +18,7 @@ export function readBackupFile(text: string): BackupFile {
       error: "This is not an AkShelf backup. Choose a file that you saved with Export JSON.",
     };
   }
-  if (typeof schemaVersion === "number" && schemaVersion > 1) {
+  if (typeof schemaVersion === "number" && schemaVersion > BACKUP_VERSION) {
     return {
       ok: false,
       error: "This backup comes from a newer version of AkShelf. Update the app first.",
