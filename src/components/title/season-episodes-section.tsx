@@ -17,7 +17,7 @@ import {
   undoProgressAction,
   type TrackingActionResult,
 } from "@/actions/tracking";
-import { describeActionError } from "@/lib/utils/action-error";
+import { describeActionError, describeProblem } from "@/lib/utils/action-error";
 import type { ProgressChange } from "@/lib/validation/tracking";
 
 export interface EpisodeItem {
@@ -275,7 +275,7 @@ export function SeasonEpisodesSection({
   const showError = (message: string, reason: string | undefined, retry: () => void) => {
     toastId.current = showToast({
       type: "error",
-      message: reason ? `${message}: ${reason}` : `${message}. Check your connection.`,
+      message: describeProblem(message, reason),
       actionLabel: "Try again",
       onAction: retry,
     });

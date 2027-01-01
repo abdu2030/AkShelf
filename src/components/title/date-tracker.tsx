@@ -231,7 +231,6 @@ export function DateTracker({
           onClick={() => setIsEditing((prev) => !prev)}
           className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-semibold text-accent hover:underline cursor-pointer"
           aria-expanded={isEditing}
-          aria-label={isEditing ? "Close date editor" : "Edit watch dates"}
         >
           {isEditing ? (
             <>

@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MovieWatchSection, MovieQuickCheckButton } from "./movie-watch-section";
 
 vi.mock("@/actions/tracking", () => ({
-  updateTitleStatusAction: vi.fn().mockResolvedValue({ success: true, status: "WATCHED" }),
+  updateTitleStatusAction: vi.fn(),
+  undoProgressAction: vi.fn(),
 }));
 
 describe("MovieWatchSection Component", () => {
@@ -49,7 +50,7 @@ describe("MovieWatchSection Component", () => {
     expect(html).toContain("Gran Torino");
     expect(html).toContain('aria-checked="true"');
     expect(html).toContain("Mark Unwatched");
-    expect(html).toContain("Watched on");
+    expect(html).toContain("Watched: ");
   });
 });
 
@@ -66,7 +67,7 @@ describe("MovieQuickCheckButton Component", () => {
     );
 
     expect(html).toContain("Mark Watched");
-    expect(html).toContain('aria-label="Mark Gran Torino as watched"');
+    expect(html).toContain('aria-label="Mark Watched: Gran Torino"');
   });
 
   it("renders quick check button in watched state", () => {
@@ -81,6 +82,6 @@ describe("MovieQuickCheckButton Component", () => {
     );
 
     expect(html).toContain("Watched");
-    expect(html).toContain('aria-label="Mark Gran Torino as unwatched"');
+    expect(html).toContain('aria-label="Watched: Gran Torino. Mark as unwatched"');
   });
 });

@@ -75,14 +75,14 @@ test("removing a title asks before its note is deleted", async ({ page }) => {
     await page.getByRole("menuitem", { name: "Remove from Shelf" }).click();
   };
   await remove();
-  const dialog = page.getByRole("dialog", { name: "Delete your note as well?" });
+  const dialog = page.getByRole("dialog", { name: "Remove it with everything you added?" });
   await expect(dialog).toContainText(title);
-  await dialog.getByRole("button", { name: "Keep both" }).click();
+  await dialog.getByRole("button", { name: "Keep it" }).click();
   await expect(note(page)).toHaveValue("Do not lose this");
   await expect(page.getByRole("button", { name: /^Change watch status/ })).toBeFocused();
 
   await remove();
-  await dialog.getByRole("button", { name: "Remove and delete note" }).click();
+  await dialog.getByRole("button", { name: "Remove everything" }).click();
   await expect(page.getByText("Not on your shelf yet")).toBeVisible();
   await expect(note(page)).toBeHidden();
 });

@@ -72,6 +72,7 @@ export function StatusBadge({ status, variant = "full", detail, className }: Sta
           "h-7 w-7 rounded-full bg-surface backdrop-blur-none flex items-center justify-center shadow-md",
           className,
         )}
+        role="img"
         aria-label={fullText}
         title={fullText}
       >

@@ -1,29 +1,102 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useOptimistic, useRef, useTransition } from "react";
 import { Check, CheckCheck, Clapperboard, RotateCcw, Calendar, Loader2 } from "lucide-react";
+import { describeActionError, describeProblem } from "@/lib/utils/action-error";
 import { cn } from "@/lib/utils/cn";
 import { Button } from "@/components/ui/button";
 import { LocalDate } from "@/components/ui/local-time";
-import { Toast, useToast } from "@/components/ui/toast";
+import { useToast } from "@/components/ui/toast";
 import { WatchStatusType } from "@/components/ui/status-badge";
 import { MediaType } from "@/components/title/media-card";
-import { updateTitleStatusAction } from "@/actions/tracking";
+import { undoProgressAction, updateTitleStatusAction } from "@/actions/tracking";
+import type { ProgressChange } from "@/lib/validation/tracking";
 import { keepOldDate } from "@/lib/watches/watch";
 
-export interface MovieWatchSectionProps {
+interface Film {
   titleExternalSource: "tmdb" | "anilist";
   titleExternalId: string;
   titleName: string;
   mediaType: MediaType;
   year?: number | null;
-  runtime?: number | null;
   posterUrl?: string | null;
   backdropUrl?: string | null;
   overview?: string | null;
   currentStatus?: WatchStatusType | null;
   watchedAt?: string | null;
-  onStatusChange?: (newStatus: WatchStatusType | null) => void;
+}
+
+/** Marks a film as watched or unwatched. A change shows at once, and can be taken back. */
+function useWatched({ currentStatus = null, watchedAt = null, ...film }: Film) {
+  // What the page says is what is saved, so a change that failed disappears by itself.
+  const saved = { status: currentStatus, watchedAt };
+  const [shown, show] = useOptimistic(saved);
+  const [isPending, startTransition] = useTransition();
+  const { showToast, dismissToast } = useToast();
+  const toastId = useRef("");
+  const isWatched = shown.status === "WATCHED";
+
+  const showError = (what: string, reason: string | undefined, retry: () => void) => {
+    toastId.current = showToast({
+      type: "error",
+      message: describeProblem(what, reason),
+      actionLabel: "Try again",
+      onAction: retry,
+    });
+  };
+
+  const undo = (before: typeof saved, change: ProgressChange) =>
+    startTransition(async () => {
+      show(before);
+      const { titleExternalSource, titleExternalId } = film;
+      const result = await undoProgressAction({
+        titleExternalSource,
+        titleExternalId,
+        change,
+      }).catch((thrown) => ({ success: false, error: describeActionError(thrown, "") }));
+      if (!result.success) showError("Could not undo", result.error, () => undo(before, change));
+    });
+
+  const save = (isNowWatched: boolean) => {
+    // An undo of an earlier change would mix with this one.
+    dismissToast(toastId.current);
+    startTransition(async () => {
+      const now = new Date();
+      const date = keepOldDate(watchedAt ? new Date(watchedAt) : null, isNowWatched ? now : null);
+      const status = isNowWatched ? "WATCHED" : "PLAN_TO_WATCH";
+      show({ status, watchedAt: date?.toISOString() ?? null });
+
+      const result = await updateTitleStatusAction({ ...film, status }).catch((thrown) => ({
+        success: false,
+        error: describeActionError(thrown, ""),
+        change: undefined,
+      }));
+      const { change } = result;
+      if (!result.success) {
+        showError("Could not save", result.error, () => save(isNowWatched));
+        return;
+      }
+      toastId.current = showToast({
+        type: "success",
+        message: `Marked as ${isNowWatched ? "watched" : "unwatched"}: ${film.titleName}`,
+        actionLabel: change && "Undo",
+        onAction: change && (() => undo(saved, change)),
+      });
+    });
+  };
+
+  return {
+    isWatched,
+    watchedAt: shown.watchedAt,
+    isPending,
+    toggle: () => {
+      if (!isPending) save(!isWatched);
+    },
+  };
+}
+
+export interface MovieWatchSectionProps extends Film {
+  runtime?: number | null;
   className?: string;
 }
 
@@ -34,49 +107,11 @@ export interface MovieWatchSectionProps {
  * Features:
  * - 32px accessible circular checkbox with instant visual feedback
  * - Runtime, release year, and watched date indicators
- * - One-click "Mark as Watched" / "Watched" toggle
- * - 6-second Undo toast notification
- * - Optimistic UI updates with rollback on error
+ * - One-click "Mark as Watched" / "Watched" toggle with Undo
  */
-export function MovieWatchSection({
-  titleExternalSource,
-  titleExternalId,
-  titleName,
-  mediaType,
-  year,
-  runtime,
-  posterUrl,
-  backdropUrl,
-  overview,
-  currentStatus,
-  watchedAt,
-  onStatusChange,
-  className,
-}: MovieWatchSectionProps) {
-  const [prevPropStatus, setPrevPropStatus] = useState(currentStatus ?? null);
-  const [prevPropWatchedAt, setPrevPropWatchedAt] = useState(watchedAt ?? null);
-  const [status, setStatus] = useState<WatchStatusType | null>(currentStatus ?? null);
-  const [localWatchedAt, setLocalWatchedAt] = useState<string | null>(watchedAt ?? null);
-  const [isPending, setIsPending] = useState(false);
-  const [activeToast, setActiveToast] = useState<{
-    type: "success" | "error" | "info" | "warning";
-    message: string;
-    actionLabel?: string;
-    onAction?: () => void;
-  } | null>(null);
-
-  // Sync state if external props update without triggering cascading effect renders
-  if (prevPropStatus !== (currentStatus ?? null)) {
-    setPrevPropStatus(currentStatus ?? null);
-    setStatus(currentStatus ?? null);
-  }
-
-  if (prevPropWatchedAt !== (watchedAt ?? null)) {
-    setPrevPropWatchedAt(watchedAt ?? null);
-    setLocalWatchedAt(watchedAt ?? null);
-  }
-
-  const isWatched = status === "WATCHED";
+export function MovieWatchSection({ runtime, className, ...film }: MovieWatchSectionProps) {
+  const { titleName, year } = film;
+  const { isWatched, watchedAt, isPending, toggle } = useWatched(film);
 
   // Format runtime: e.g. "2h 10m" or "116m"
   const formattedRuntime = runtime
@@ -84,86 +119,6 @@ export function MovieWatchSection({
       ? `${Math.floor(runtime / 60)}h ${runtime % 60 > 0 ? `${runtime % 60}m` : ""}`.trim()
       : `${runtime}m`
     : null;
-
-  const toggleWatchStatus = async () => {
-    const prevStatus = status;
-    const prevWatchedAt = localWatchedAt;
-    const nextStatus: WatchStatusType = isWatched ? "PLAN_TO_WATCH" : "WATCHED";
-    const nextWatchedAt =
-      keepOldDate(
-        prevWatchedAt ? new Date(prevWatchedAt) : null,
-        isWatched ? null : new Date(),
-      )?.toISOString() ?? null;
-
-    // 1. Optimistic Update
-    setStatus(nextStatus);
-    setLocalWatchedAt(nextWatchedAt);
-    onStatusChange?.(nextStatus);
-    setIsPending(true);
-
-    try {
-      const result = await updateTitleStatusAction({
-        titleExternalSource,
-        titleExternalId,
-        status: nextStatus,
-        watchedAt: nextWatchedAt,
-        titleName,
-        mediaType,
-        posterUrl,
-        backdropUrl,
-        year,
-        overview,
-      });
-
-      if (!result.success) {
-        // Rollback on failure
-        setStatus(prevStatus);
-        setLocalWatchedAt(prevWatchedAt);
-        onStatusChange?.(prevStatus);
-        setActiveToast({
-          type: "error",
-          message: result.error || "Failed to update watch status",
-        });
-      } else {
-        // Trigger 6-second undo toast
-        setActiveToast({
-          type: "success",
-          message: isWatched
-            ? `Marked "${titleName}" as unwatched`
-            : `Marked "${titleName}" as watched!`,
-          actionLabel: "Undo",
-          onAction: () => {
-            // Revert action
-            setStatus(prevStatus);
-            setLocalWatchedAt(prevWatchedAt);
-            onStatusChange?.(prevStatus);
-            void updateTitleStatusAction({
-              titleExternalSource,
-              titleExternalId,
-              status: prevStatus,
-              watchedAt: prevWatchedAt,
-              titleName,
-              mediaType,
-              posterUrl,
-              backdropUrl,
-              year,
-              overview,
-            });
-          },
-        });
-      }
-    } catch (err) {
-      setStatus(prevStatus);
-      setLocalWatchedAt(prevWatchedAt);
-      onStatusChange?.(prevStatus);
-      setActiveToast({
-        type: "error",
-        message: (err instanceof Error && err.message) || "Failed to update watch status",
-      });
-    } finally {
-      setIsPending(false);
-    }
-  };
 
   return (
     <section
@@ -197,7 +152,7 @@ export function MovieWatchSection({
       {/* Main Interactive Row (matching EpisodeRow tactile design) */}
       <div
         className={cn(
-          "group relative flex items-center justify-between gap-4 p-4 sm:p-5 rounded-2xl transition-all select-none min-h-[72px]",
+          "group relative flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4 sm:flex-nowrap sm:p-5 rounded-2xl transition-all select-none min-h-[72px]",
           "glass-2 border transition-all duration-200",
           isWatched
             ? "border-emerald-500/30 bg-emerald-500/5 shadow-inner"
@@ -205,7 +160,7 @@ export function MovieWatchSection({
         )}
       >
         {/* Left Side: Checkbox + Title + Metadata */}
-        <div className="flex items-center gap-4 min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 basis-full items-center gap-4 sm:basis-0">
           {/* Accessible Checkbox: 32px circle inside 48px hit area */}
           <button
             type="button"
@@ -214,8 +169,8 @@ export function MovieWatchSection({
             aria-label={
               isWatched ? `Mark ${titleName} as unwatched` : `Mark ${titleName} as watched`
             }
-            disabled={isPending}
-            onClick={toggleWatchStatus}
+            aria-disabled={isPending}
+            onClick={toggle}
             className={cn(
               "relative flex items-center justify-center shrink-0 w-8 h-8 rounded-full border-2 transition-all duration-200",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2",
@@ -244,7 +199,7 @@ export function MovieWatchSection({
           {/* Film Title and Metadata */}
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-base sm:text-lg font-display font-semibold text-ink truncate">
+              <h3 className="text-base sm:text-lg font-display font-semibold text-ink sm:truncate [overflow-wrap:anywhere]">
                 {titleName}
               </h3>
               {isWatched && (
@@ -259,33 +214,28 @@ export function MovieWatchSection({
               {year && <span>{year}</span>}
               {year && formattedRuntime && <span>•</span>}
               {formattedRuntime && <span>{formattedRuntime}</span>}
-              {localWatchedAt && isWatched && (
-                <>
-                  <span>•</span>
-                  <span className="inline-flex items-center gap-1 text-ink-soft">
-                    <Calendar className="w-3 h-3 text-accent" aria-hidden="true" />
-                    Watched on <LocalDate date={localWatchedAt} />
-                  </span>
-                </>
+              {(year || formattedRuntime) && (watchedAt || !isWatched) && <span>•</span>}
+              {watchedAt && isWatched && (
+                <span className="inline-flex items-center gap-1 text-ink-soft">
+                  <Calendar className="w-3 h-3 text-accent" aria-hidden="true" />
+                  Watched: <LocalDate date={watchedAt} />
+                </span>
               )}
               {!isWatched && (
-                <>
-                  <span>•</span>
-                  <span className="text-ink-soft">Click checkbox to mark as completed</span>
-                </>
+                <span className="text-ink-soft">Click checkbox to mark as completed</span>
               )}
             </div>
           </div>
         </div>
 
         {/* Right Side: Primary Quick Action Button */}
-        <div className="shrink-0 flex items-center gap-2">
+        <div className="ml-12 flex shrink-0 items-center gap-2 sm:ml-0">
           <Button
             type="button"
             variant={isWatched ? "secondary" : "primary"}
             size="small"
-            disabled={isPending}
-            onClick={toggleWatchStatus}
+            aria-disabled={isPending}
+            onClick={toggle}
             className={cn(
               "font-semibold text-xs transition-all",
               isWatched
@@ -307,33 +257,11 @@ export function MovieWatchSection({
           </Button>
         </div>
       </div>
-
-      {/* 6-Second Undo Toast */}
-      {activeToast && (
-        <Toast
-          type={activeToast.type}
-          message={activeToast.message}
-          actionLabel={activeToast.actionLabel}
-          onAction={activeToast.onAction}
-          onClose={() => setActiveToast(null)}
-          duration={6000}
-        />
-      )}
     </section>
   );
 }
 
-export interface MovieQuickCheckButtonProps {
-  titleExternalSource: "tmdb" | "anilist";
-  titleExternalId: string;
-  titleName: string;
-  mediaType: MediaType;
-  year?: number | null;
-  posterUrl?: string | null;
-  backdropUrl?: string | null;
-  overview?: string | null;
-  currentStatus?: WatchStatusType | null;
-  onStatusChange?: (newStatus: WatchStatusType | null) => void;
+export interface MovieQuickCheckButtonProps extends Film {
   className?: string;
 }
 
@@ -341,75 +269,19 @@ export interface MovieQuickCheckButtonProps {
  * MovieQuickCheckButton is a compact pill-sized toggle button designed for the
  * "Your Shelf" panel to give one-click "Watched" completion for movies right beside StatusSelector.
  */
-export function MovieQuickCheckButton({
-  titleExternalSource,
-  titleExternalId,
-  titleName,
-  mediaType,
-  year,
-  posterUrl,
-  backdropUrl,
-  overview,
-  currentStatus,
-  onStatusChange,
-  className,
-}: MovieQuickCheckButtonProps) {
-  const [prevPropStatus, setPrevPropStatus] = useState(currentStatus ?? null);
-  const [status, setStatus] = useState<WatchStatusType | null>(currentStatus ?? null);
-  const [isPending, setIsPending] = useState(false);
-
-  if (prevPropStatus !== (currentStatus ?? null)) {
-    setPrevPropStatus(currentStatus ?? null);
-    setStatus(currentStatus ?? null);
-  }
-
-  const isWatched = status === "WATCHED";
-  const { showToast } = useToast();
-
-  const handleToggle = async () => {
-    const prevStatus = status;
-    const nextStatus: WatchStatusType = isWatched ? "PLAN_TO_WATCH" : "WATCHED";
-    const nextWatchedAt = isWatched ? null : new Date().toISOString();
-
-    setStatus(nextStatus);
-    onStatusChange?.(nextStatus);
-    setIsPending(true);
-
-    try {
-      const result = await updateTitleStatusAction({
-        titleExternalSource,
-        titleExternalId,
-        status: nextStatus,
-        watchedAt: nextWatchedAt,
-        titleName,
-        mediaType,
-        posterUrl,
-        backdropUrl,
-        year,
-        overview,
-      });
-
-      if (!result.success) {
-        throw new Error(result.error);
-      }
-    } catch (err) {
-      setStatus(prevStatus);
-      onStatusChange?.(prevStatus);
-      showToast({
-        type: "error",
-        message: (err instanceof Error && err.message) || "Failed to update watch status",
-      });
-    } finally {
-      setIsPending(false);
-    }
-  };
+export function MovieQuickCheckButton({ className, ...film }: MovieQuickCheckButtonProps) {
+  const { isWatched, isPending, toggle } = useWatched(film);
 
   return (
     <button
       type="button"
-      onClick={handleToggle}
-      disabled={isPending}
-      aria-label={isWatched ? `Mark ${titleName} as unwatched` : `Mark ${titleName} as watched`}
+      onClick={toggle}
+      aria-disabled={isPending}
+      aria-label={
+        isWatched
+          ? `Watched: ${film.titleName}. Mark as unwatched`
+          : `Mark Watched: ${film.titleName}`
+      }
       className={cn(
         "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all select-none cursor-pointer",
         isWatched

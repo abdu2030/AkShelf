@@ -324,7 +324,10 @@ export function SearchView({ initialQuery = "", className }: SearchViewProps) {
                   </span>
                 </div>
 
-                <div className="border-t border-b border-divider divide-y divide-divider">
+                <ul
+                  role="list"
+                  className="border-t border-b border-divider divide-y divide-divider"
+                >
                   {onShelf.map((item, idx) => (
                     <SearchResultRow
                       key={`shelf-${item.type}-${item.id}`}
@@ -333,7 +336,7 @@ export function SearchView({ initialQuery = "", className }: SearchViewProps) {
                       onQuickTrack={handleQuickTrack}
                     />
                   ))}
-                </div>
+                </ul>
               </section>
             )}
 
@@ -352,7 +355,10 @@ export function SearchView({ initialQuery = "", className }: SearchViewProps) {
                   </span>
                 </div>
 
-                <div className="border-t border-b border-divider divide-y divide-divider">
+                <ul
+                  role="list"
+                  className="border-t border-b border-divider divide-y divide-divider"
+                >
                   {results.map((item, idx) => {
                     const overallIndex = onShelf.length + idx;
                     return (
@@ -364,7 +370,7 @@ export function SearchView({ initialQuery = "", className }: SearchViewProps) {
                       />
                     );
                   })}
-                </div>
+                </ul>
               </section>
             )}
           </div>

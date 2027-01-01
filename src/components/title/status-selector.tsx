@@ -16,6 +16,7 @@ import {
 import { StatusBadge, WatchStatusType, statusConfig } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { updateTitleStatusAction } from "@/actions/tracking";
+import type { EntryExtras } from "@/lib/progress/extras";
 
 export interface StatusSelectorProps {
   currentStatus?: WatchStatusType | null;
@@ -39,6 +40,18 @@ const ALL_STATUSES: WatchStatusType[] = [
   "DROPPED",
 ];
 
+const listFormat = new Intl.ListFormat("en");
+
+/** For example "your note, its 2 tags, and 1 rewatch". */
+function describeExtras({ note, tags, rewatches }: EntryExtras): string {
+  const parts = [
+    note && "your note",
+    tags > 0 && (tags === 1 ? "its tag" : `its ${tags} tags`),
+    rewatches > 0 && `${rewatches} rewatch${rewatches === 1 ? "" : "es"}`,
+  ];
+  return listFormat.format(parts.filter((part) => part !== false));
+}
+
 export function StatusSelector({
   currentStatus,
   titleExternalSource,
@@ -57,6 +70,8 @@ export function StatusSelector({
   const [status, setStatus] = useState<WatchStatusType | null | undefined>(currentStatus);
   const [isPending, setIsPending] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
+  /** What is deleted with the title. Stays while the question fades out. */
+  const [extras, setExtras] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
   const { showToast } = useToast();
 
@@ -91,7 +106,7 @@ export function StatusSelector({
     };
   }, [isOpen]);
 
-  const handleSelect = async (newStatus: WatchStatusType | null, discardNote = false) => {
+  const handleSelect = async (newStatus: WatchStatusType | null, discardExtras = false) => {
     const previousStatus = status ?? null;
     const show = (value: WatchStatusType | null) => {
       setStatus(value);
@@ -99,7 +114,7 @@ export function StatusSelector({
     };
     const isSaved = Boolean(titleExternalSource && titleExternalId);
     // The answer to a removal may be a question, so it is not shown before it is done.
-    const waits = isSaved && newStatus === null && !discardNote;
+    const waits = isSaved && newStatus === null && !discardExtras;
 
     if (!waits) show(newStatus);
     setIsOpen(false);
@@ -112,7 +127,7 @@ export function StatusSelector({
           titleExternalSource,
           titleExternalId,
           status: newStatus,
-          discardNote,
+          discardExtras,
           titleName,
           mediaType,
           posterUrl,
@@ -121,8 +136,10 @@ export function StatusSelector({
           overview,
         });
 
-        if (result.hasNote) setIsConfirming(true);
-        else if (!result.success) throw new Error(result.error);
+        if (result.extras) {
+          setExtras(describeExtras(result.extras));
+          setIsConfirming(true);
+        } else if (!result.success) throw new Error(result.error);
         else if (waits) show(newStatus);
       } catch (err) {
         if (!waits) show(previousStatus);
@@ -274,18 +291,16 @@ export function StatusSelector({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete your note as well?</DialogTitle>
+            <DialogTitle>Remove it with everything you added?</DialogTitle>
             <DialogDescription>
               Removing {titleName ? <strong>{titleName}</strong> : "this title"} from your shelf
-              also deletes the note you wrote about it. This cannot be undone.
+              also deletes {extras}. This cannot be undone.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <DialogClose className={buttonVariants({ variant: "secondary" })}>
-              Keep both
-            </DialogClose>
+            <DialogClose className={buttonVariants({ variant: "secondary" })}>Keep it</DialogClose>
             <Button variant="danger" onClick={() => handleSelect(null, true)}>
-              Remove and delete note
+              Remove everything
             </Button>
           </DialogFooter>
         </DialogContent>

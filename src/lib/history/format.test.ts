@@ -18,7 +18,7 @@ describe("formatHistoryActionSentence", () => {
     expect(formatHistoryActionSentence("DATES_UPDATED")).toBe("Updated watch dates");
     expect(formatHistoryActionSentence("REWATCH_LOGGED")).toBe("Logged a rewatch");
     expect(formatHistoryActionSentence("REWATCH_REMOVED")).toBe("Removed a rewatch");
-    expect(formatHistoryActionSentence("PROGRESS_UNDONE")).toBe("Undid a change to the episodes");
+    expect(formatHistoryActionSentence("PROGRESS_UNDONE")).toBe("Undid a change");
   });
 
   it("formats rating actions", () => {

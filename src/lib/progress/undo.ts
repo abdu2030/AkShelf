@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
 import type { ProgressChange, UndoProgressInput } from "@/lib/validation/tracking";
+import { WITHOUT_EXTRAS } from "./extras";
 
 /** Unticks episodes. Returns those that were ticked, with the dates that an undo brings back. */
 export async function untickEpisodes(
@@ -20,8 +21,8 @@ export async function untickEpisodes(
 }
 
 /**
- * Takes a change of episodes back: which ones were ticked, their dates, and the status and dates of
- * the title. What was changed since then, such as on another device, stays. Doing it twice is the
+ * Takes a change back: which episodes were ticked, their dates, and the status and dates of the
+ * title. What was changed since then, such as on another device, stays. Doing it twice is the
  * same as doing it once, so a request whose answer got lost can be sent again.
  */
 export async function undoProgress(
@@ -68,13 +69,7 @@ export async function undoProgress(
         if (!before) {
           // The change put the title on the shelf. It stays there if it has been given anything.
           entries = await tx.userTitle.deleteMany({
-            where: {
-              ...where,
-              rating: null,
-              note: null,
-              tags: { none: {} },
-              watches: { none: { isRewatch: true } },
-            },
+            where: { ...where, ...WITHOUT_EXTRAS, rating: null },
           });
         }
         if (entries.count === 0) {

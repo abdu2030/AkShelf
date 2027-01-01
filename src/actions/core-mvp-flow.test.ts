@@ -54,9 +54,9 @@ vi.mock("@/lib/db", () => {
       findMany: vi.fn().mockResolvedValue([]),
       upsert: vi.fn(),
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       updateMany: vi.fn(),
       deleteMany: vi.fn(),
-      count: vi.fn(),
     },
     watchHistory: {
       create: vi.fn(),
@@ -652,6 +652,8 @@ describe("Core MVP End-to-End Workflow Verification", () => {
           userId: testUser.id,
           titleId: mockDbTitle.id,
           note: null,
+          tags: { none: {} },
+          watches: { none: { isRewatch: true } },
         },
       });
       expect(prisma.watchHistory.create).toHaveBeenCalledWith(
@@ -663,7 +665,7 @@ describe("Core MVP End-to-End Workflow Verification", () => {
       );
     });
 
-    it("keeps a title that has a note until told to delete the note as well", async () => {
+    it("keeps a title with a note, tags or rewatches until told to delete them as well", async () => {
       const entry = { userId: testUser.id, titleId: mockDbTitle.id };
       const removal = {
         titleExternalSource: movieMeta.externalSource,
@@ -675,15 +677,18 @@ describe("Core MVP End-to-End Workflow Verification", () => {
 
       vi.mocked(prisma.watchHistory.create).mockClear();
       vi.mocked(prisma.userTitle.deleteMany).mockResolvedValueOnce({ count: 0 });
-      vi.mocked(prisma.userTitle.count).mockResolvedValueOnce(1);
+      vi.mocked(prisma.userTitle.findFirst).mockResolvedValueOnce({
+        note: null,
+        _count: { tags: 2, watches: 1 },
+      } as never);
       expect(await updateTitleStatusAction(removal)).toMatchObject({
         success: false,
-        hasNote: true,
+        extras: { note: false, tags: 2, rewatches: 1 },
       });
       expect(prisma.watchHistory.create).not.toHaveBeenCalled();
 
       vi.mocked(prisma.userTitle.deleteMany).mockResolvedValueOnce({ count: 1 });
-      expect(await updateTitleStatusAction({ ...removal, discardNote: true })).toEqual({
+      expect(await updateTitleStatusAction({ ...removal, discardExtras: true })).toEqual({
         success: true,
         status: null,
       });
