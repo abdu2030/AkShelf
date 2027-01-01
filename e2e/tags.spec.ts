@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "playwright/test";
-import { addFilm } from "./helpers";
+import { addFilm, waitUntilReady } from "./helpers";
 
 const field = (page: Page) => page.getByRole("combobox", { name: /^Tags on/ });
 const chip = (page: Page, name: string) => page.getByRole("listitem").filter({ hasText: name });
@@ -77,6 +77,7 @@ test("tags of other titles are suggested while typing", async ({ page }) => {
   }
 
   await page.goto(second.url);
+  await waitUntilReady(page);
   await field(page).pressSequentially(`${run} rain`);
   // What was typed comes first, so that Enter never adds something else
   await expect(page.getByRole("option")).toHaveText([

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Mark Series Watched** works for very long series. A series with 1,100 episodes took at least 13 seconds, and failed if it needed more than 30. It now takes one or two.
+- Opening a season with very many episodes is quick. The list of a season with 1,100 episodes took 5 to 30 seconds to appear.
 
 ## [1.3.0] - 2027-01-01
 
