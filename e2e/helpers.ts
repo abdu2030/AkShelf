@@ -66,12 +66,13 @@ export async function addFilm(
   return { url: `/title/tmdb-${externalId}`, title };
 }
 
-/** Puts a series with two seasons of three episodes on the shelf. */
+/** Puts a series with two seasons on the shelf. Only the first three episodes of each are saved. */
 export async function addSeries(
   page: Page,
   entry: { status: string; startedAt?: string; watchedAt?: string },
   /** When each episode was watched, e.g. { "1:2": "2024-04-02T20:00:00.000Z" } */
   ticked: Record<string, string>,
+  episodeCount = 3,
 ) {
   const externalId = newId();
   const title = `Series ${externalId}`;
@@ -84,7 +85,7 @@ export async function addSeries(
       episodeNumber,
     })),
   );
-  const seasons = [1, 2].map((seasonNumber) => ({ seasonNumber, episodeCount: 3 }));
+  const seasons = [1, 2].map((seasonNumber) => ({ seasonNumber, episodeCount }));
   await restoreTitle(
     page,
     { externalId, title, type: "TV", seasons, ...entry },

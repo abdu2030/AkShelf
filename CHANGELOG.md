@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Mark Series Watched** works for very long series. A series with 1,100 episodes took at least 13 seconds, and failed if it needed more than 30. It now takes one or two.
+
 ## [1.3.0] - 2027-01-01
 
 This release makes the shelf yours: private notes, tags in your own words, and a timeline of every time you watched something.

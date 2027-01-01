@@ -6,14 +6,14 @@ import { SIGNED_OUT_MESSAGE } from "@/lib/auth/errors";
 import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
 import { ensureSeasonRecord, persistTitleSeasons } from "@/lib/season/storage";
-import { persistSeasonEpisodes } from "@/lib/episode/storage";
+import { addMissingEpisodes, persistSeasonEpisodes } from "@/lib/episode/storage";
 import {
   entryStateOf,
   loadCompletionSeasons,
   reconcileEpisodeStatus,
 } from "@/lib/progress/tracking-status";
 import { readExtras, WITHOUT_EXTRAS, type EntryExtras } from "@/lib/progress/extras";
-import { undoProgress, untickEpisodes } from "@/lib/progress/undo";
+import { tickEpisodes, undoProgress, untickEpisodes } from "@/lib/progress/undo";
 import { metadataService } from "@/lib/metadata/service";
 import { safeLogger, sanitizeErrorMessage } from "@/lib/security/sanitizer";
 import { keepOldDate } from "@/lib/watches/watch";
@@ -349,94 +349,23 @@ export async function batchSeasonProgressAction(
               },
             });
 
-            // 3. Upsert episodes: bulk create missing episodes if findMany & createMany exist, else fallback to upsert
-            const episodeIds: string[] = [];
-            if (
-              typeof tx.episode?.createMany === "function" &&
-              typeof tx.episode?.findMany === "function"
-            ) {
-              const existingEpisodes = await tx.episode.findMany({
-                where: {
-                  seasonId: season.id,
-                  episodeNumber: { in: episodeNumbers },
-                },
-                select: { id: true, episodeNumber: true },
-              });
-
-              const existingNumberSet = new Set(existingEpisodes.map((e) => e.episodeNumber));
-              const missingNumbers = episodeNumbers.filter((n) => !existingNumberSet.has(n));
-
-              if (missingNumbers.length > 0) {
-                await tx.episode.createMany({
-                  data: missingNumbers.map((epNum) => ({
-                    seasonId: season.id,
-                    episodeNumber: epNum,
-                    name: `Episode ${epNum}`,
-                  })),
-                  skipDuplicates: true,
-                });
-              }
-
-              const allEpisodes = await tx.episode.findMany({
-                where: {
-                  seasonId: season.id,
-                  episodeNumber: { in: episodeNumbers },
-                },
-                select: { id: true },
-              });
-              episodeIds.push(...allEpisodes.map((e) => e.id));
-            } else {
-              for (const epNum of episodeNumbers) {
-                const ep = await tx.episode.upsert({
-                  where: {
-                    seasonId_episodeNumber: {
-                      seasonId: season.id,
-                      episodeNumber: epNum,
-                    },
-                  },
-                  update: {},
-                  create: {
-                    seasonId: season.id,
-                    episodeNumber: epNum,
-                    name: `Episode ${epNum}`,
-                  },
-                });
-                episodeIds.push(ep.id);
-              }
-            }
+            // 3. Ensure the episodes exist
+            await addMissingEpisodes(
+              tx,
+              episodeNumbers.map((episodeNumber) => ({ seasonId: season.id, episodeNumber })),
+            );
+            const episodes = await tx.episode.findMany({
+              where: { seasonId: season.id, episodeNumber: { in: episodeNumbers } },
+              select: { id: true },
+            });
+            const episodeIds = episodes.map(({ id }) => id);
 
             // 4. Batch update UserEpisode records in bulk
             const now = new Date();
             let unticked: ProgressChange["unticked"] = [];
 
             if (watched) {
-              if (typeof tx.userEpisode?.createMany === "function") {
-                await tx.userEpisode.createMany({
-                  data: episodeIds.map((epId) => ({
-                    userId,
-                    episodeId: epId,
-                    watchedAt: now,
-                  })),
-                  skipDuplicates: true,
-                });
-              } else {
-                for (const epId of episodeIds) {
-                  await tx.userEpisode.upsert({
-                    where: {
-                      userId_episodeId: {
-                        userId,
-                        episodeId: epId,
-                      },
-                    },
-                    update: {},
-                    create: {
-                      userId,
-                      episodeId: epId,
-                      watchedAt: now,
-                    },
-                  });
-                }
-              }
+              await tickEpisodes(tx, userId, episodeIds, now);
 
               await tx.watchHistory.create({
                 data: {
@@ -1364,10 +1293,9 @@ export async function batchSeriesProgressAction(
 
         resolvedDbTitleId = title.id;
 
-        const targetSeasons = seasons && seasons.length > 0 ? seasons : [];
-        const allEpisodeIds: string[] = [];
+        const episodes: { seasonId: string; episodeNumber: number }[] = [];
 
-        for (const s of targetSeasons) {
+        for (const s of seasons ?? []) {
           const season = await tx.season.upsert({
             where: {
               titleId_seasonNumber: {
@@ -1391,43 +1319,19 @@ export async function batchSeriesProgressAction(
               ? s.episodeNumbers
               : Array.from({ length: s.episodeCount }, (_, i) => i + 1);
 
-          if (epNumbers.length > 0) {
-            for (const epNum of epNumbers) {
-              const ep = await tx.episode.upsert({
-                where: {
-                  seasonId_episodeNumber: {
-                    seasonId: season.id,
-                    episodeNumber: epNum,
-                  },
-                },
-                update: {},
-                create: {
-                  seasonId: season.id,
-                  episodeNumber: epNum,
-                  name: `Episode ${epNum}`,
-                },
-              });
-              allEpisodeIds.push(ep.id);
-            }
+          for (const episodeNumber of epNumbers) {
+            episodes.push({ seasonId: season.id, episodeNumber });
           }
         }
+        await addMissingEpisodes(tx, episodes);
 
-        // Also include any episodes already persisted for this title
-        const existingEpisodes = await tx.episode.findMany({
-          where: {
-            season: {
-              titleId: title.id,
-            },
-          },
+        // Also those that the page did not name, such as specials
+        const allEpisodes = await tx.episode.findMany({
+          where: { season: { titleId: title.id } },
           select: { id: true },
         });
-
-        const combinedEpisodeIdSet = new Set([
-          ...allEpisodeIds,
-          ...existingEpisodes.map((e) => e.id),
-        ]);
-        const combinedEpisodeIds = Array.from(combinedEpisodeIdSet);
-        totalEpisodesCount = combinedEpisodeIds.length;
+        const episodeIds = allEpisodes.map(({ id }) => id);
+        totalEpisodesCount = episodeIds.length;
 
         const now = new Date();
         const existing = await tx.userTitle.findUnique({
@@ -1435,21 +1339,8 @@ export async function batchSeriesProgressAction(
         });
         let unticked: ProgressChange["unticked"] = [];
 
-        if (watched) {
-          if (combinedEpisodeIds.length > 0) {
-            // Episodes that are ticked already keep their date.
-            await tx.userEpisode.createMany({
-              data: combinedEpisodeIds.map((epId) => ({
-                userId,
-                episodeId: epId,
-                watchedAt: now,
-              })),
-              skipDuplicates: true,
-            });
-          }
-        } else {
-          unticked = await untickEpisodes(tx, userId, combinedEpisodeIds);
-        }
+        if (watched) await tickEpisodes(tx, userId, episodeIds, now);
+        else unticked = await untickEpisodes(tx, userId, episodeIds);
 
         const after: EntryState = watched
           ? {

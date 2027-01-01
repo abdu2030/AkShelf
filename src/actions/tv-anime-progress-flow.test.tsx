@@ -34,9 +34,12 @@ vi.mock("@/lib/db", () => {
     },
     episode: {
       upsert: vi.fn(),
+      createMany: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
     },
     userEpisode: {
       upsert: vi.fn(),
+      createMany: vi.fn(),
       deleteMany: vi.fn(),
       findMany: vi.fn().mockResolvedValue([]),
     },
@@ -252,8 +255,6 @@ describe("Week 5 Day 35: TV & Anime Progress Stability & End-to-End Workflows", 
     it("marks entire season as watched via batchSeasonProgressAction and records SEASON_1_WATCHED", async () => {
       vi.mocked(prisma.title.upsert).mockResolvedValue({ id: "title-bb" } as unknown as never);
       vi.mocked(prisma.season.upsert).mockResolvedValue({ id: "season-s1" } as unknown as never);
-      vi.mocked(prisma.episode.upsert).mockResolvedValue({ id: "ep-1" } as unknown as never);
-      vi.mocked(prisma.userEpisode.upsert).mockResolvedValue({ id: "ue-1" } as unknown as never);
       vi.mocked(prisma.userTitle.upsert).mockResolvedValue({ id: "ut-1" } as unknown as never);
       vi.mocked(prisma.watchHistory.create).mockResolvedValue({ id: "wh-1" } as unknown as never);
 
