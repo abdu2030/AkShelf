@@ -84,6 +84,20 @@ export async function persistSeasonEpisodes(
 }
 
 /**
+ * Makes sure that these episodes exist, and leaves the ones that are there as they are. A thousand
+ * episodes take as many queries as one: each query waits for the database to answer.
+ */
+export async function addMissingEpisodes(
+  client: Prisma.TransactionClient | PrismaClient,
+  episodes: { seasonId: string; episodeNumber: number }[],
+): Promise<void> {
+  await client.episode.createMany({
+    data: episodes.map((episode) => ({ ...episode, name: `Episode ${episode.episodeNumber}` })),
+    skipDuplicates: true,
+  });
+}
+
+/**
  * Fetches all persisted episodes for a season from PostgreSQL, ordered by episodeNumber ascending.
  */
 export async function getPersistedEpisodesForSeason(

@@ -44,10 +44,13 @@ vi.mock("@/lib/db", () => {
     },
     episode: {
       upsert: vi.fn(),
+      createMany: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
     },
     userEpisode: {
       findMany: vi.fn().mockResolvedValue([]),
       upsert: vi.fn(),
+      createMany: vi.fn(),
       deleteMany: vi.fn(),
     },
     userTitle: {
@@ -493,20 +496,9 @@ describe("Core MVP End-to-End Workflow Verification", () => {
       vi.mocked(prisma.season.upsert).mockResolvedValueOnce(mockDbSeason as unknown as never);
 
       const epNumbers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-      for (const epNum of epNumbers) {
-        vi.mocked(prisma.episode.upsert).mockResolvedValueOnce({
-          id: `ep-db-got-s1e${epNum}`,
-          seasonId: mockDbSeason.id,
-          episodeNumber: epNum,
-          name: `Episode ${epNum}`,
-        } as unknown as never);
-        vi.mocked(prisma.userEpisode.upsert).mockResolvedValueOnce({
-          id: `ue-got-${epNum}`,
-          userId: testUser.id,
-          episodeId: `ep-db-got-s1e${epNum}`,
-          watchedAt: new Date(),
-        } as unknown as never);
-      }
+      vi.mocked(prisma.episode.findMany).mockResolvedValueOnce(
+        epNumbers.map((epNum) => ({ id: `ep-db-got-s1e${epNum}` })) as never,
+      );
 
       vi.mocked(prisma.userTitle.upsert).mockResolvedValueOnce({
         id: "ut-got",
@@ -534,6 +526,7 @@ describe("Core MVP End-to-End Workflow Verification", () => {
 
       expect(batchResult.success).toBe(true);
       expect(batchResult.count).toBe(10);
+      expect(vi.mocked(prisma.userEpisode.createMany).mock.lastCall?.[0]?.data).toHaveLength(10);
       expect(prisma.watchHistory.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({

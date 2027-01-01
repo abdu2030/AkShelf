@@ -67,6 +67,25 @@ for (const { name, entry, ticked, press } of [
   });
 }
 
+test("a series of 1,100 episodes can be marked as watched, and back", async ({ page }) => {
+  const entry = { status: "WATCHING", startedAt: at("2024-04-01") };
+  const { url, externalId } = await addSeries(page, entry, PARTLY, 550);
+  const before = await readSaved(page, externalId);
+  await page.goto(url);
+  await waitUntilReady(page);
+
+  await page.getByRole("button", { name: "Mark Series Watched" }).click();
+  const undo = page.getByRole("button", { name: "Undo" });
+  await undo.hover(SAVED);
+  const after = await readSaved(page, externalId);
+  expect(after.status).toBe("WATCHED");
+  expect(after.ticked).toHaveLength(1100);
+  expect(after.ticked).toEqual(expect.arrayContaining(before.ticked));
+
+  await undo.click();
+  await expect.poll(() => readSaved(page, externalId), SAVED).toEqual(before);
+});
+
 test("an undo that cannot be saved says so, and works when it is tried again", async ({
   page,
   context,

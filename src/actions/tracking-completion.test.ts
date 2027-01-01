@@ -33,6 +33,7 @@ const input = {
 // It also enforces the user/title scope of every progress read.
 function setup(counts = [25], initialStatus: WatchStatus = "WATCHING") {
   const progress = new Map<string, Date>();
+  const added = new Set<string>();
   let entry: EntryState | null = {
     status: initialStatus,
     startedAt: null,
@@ -65,17 +66,17 @@ function setup(counts = [25], initialStatus: WatchStatus = "WATCHING") {
         const { seasonId, episodeNumber } = where.seasonId_episodeNumber;
         return { id: `${seasonId}:${episodeNumber}` };
       }),
-      findMany: vi.fn().mockImplementation(({ where }) =>
-        where.id
-          ? where.id.in
-              .filter((id: string) => id.startsWith("1:") && where.season.titleId === "title")
-              .map((id: string) => ({ id }))
-          : (where.episodeNumber?.in ?? []).map((n: number) => ({
-              id: `${where.seasonId}:${n}`,
-              episodeNumber: n,
-            })),
-      ),
-      createMany: vi.fn(),
+      findMany: vi.fn().mockImplementation(({ where }) => {
+        if (where.seasonId) {
+          return where.episodeNumber.in.map((n: number) => ({ id: `${where.seasonId}:${n}` }));
+        }
+        expect(where.season).toEqual({ titleId: "title" });
+        const ids: string[] = where.id?.in ?? [...new Set([...added, ...progress.keys()])];
+        return ids.filter((id) => id.startsWith("1:")).map((id) => ({ id }));
+      }),
+      createMany: vi.fn().mockImplementation(({ data }) => {
+        for (const row of data) added.add(`${row.seasonId}:${row.episodeNumber}`);
+      }),
     },
     userEpisode: {
       upsert: vi.fn().mockImplementation(({ where, create, update }) => {
@@ -140,6 +141,10 @@ function setup(counts = [25], initialStatus: WatchStatus = "WATCHING") {
   return {
     tx,
     progress,
+    countQueries: () =>
+      Object.values(tx)
+        .flatMap((table): { mock: { calls: unknown[] } }[] => Object.values(table))
+        .reduce((sum, query) => sum + query.mock.calls.length, 0),
     state: () => ({ status: entry?.status, watchedAt: entry?.watchedAt }),
     /** Everything that an undo has to bring back. */
     saved: () => ({ entry: entry && { ...entry }, ticked: new Map([...progress].sort()) }),
@@ -302,6 +307,29 @@ describe("episode and season completion persistence", () => {
     expect(db.progress.get("1:2")).toEqual(expect.any(Date));
     expect(db.state()).toEqual({ status: "WATCHED", watchedAt: expect.any(Date) });
   });
+
+  it.each(["season", "series"])(
+    "needs no more queries for a %s of 1,100 episodes than for a short one",
+    async (kind) => {
+      const countQueries = async (episodeCount: number) => {
+        const db = setup([episodeCount]);
+        const result =
+          kind === "series"
+            ? await batchSeriesProgressAction({
+                ...input,
+                seasons: [{ seasonNumber: 1, episodeCount }],
+              })
+            : await batchSeasonProgressAction({
+                ...input,
+                episodeNumbers: Array.from({ length: episodeCount }, (_, i) => i + 1),
+              });
+        expect(result).toMatchObject({ success: true, status: "WATCHED", count: episodeCount });
+        expect(db.progress.size).toBe(episodeCount);
+        return db.countQueries();
+      };
+      expect(await countQueries(1100)).toBe(await countQueries(2));
+    },
+  );
 
   describe("undo", () => {
     const series = { ...input, seasons: [{ seasonNumber: 1, episodeCount: 3 }] };

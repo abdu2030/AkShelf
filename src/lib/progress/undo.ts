@@ -4,6 +4,19 @@ import { withDbRetry } from "@/lib/db/retry";
 import type { ProgressChange, UndoProgressInput } from "@/lib/validation/tracking";
 import { WITHOUT_EXTRAS } from "./extras";
 
+/** Ticks episodes. Those that are ticked already keep their date. */
+export async function tickEpisodes(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  episodeIds: string[],
+  watchedAt: Date,
+): Promise<void> {
+  await tx.userEpisode.createMany({
+    data: episodeIds.map((episodeId) => ({ userId, episodeId, watchedAt })),
+    skipDuplicates: true,
+  });
+}
+
 /** Unticks episodes. Returns those that were ticked, with the dates that an undo brings back. */
 export async function untickEpisodes(
   tx: Prisma.TransactionClient,

@@ -232,16 +232,8 @@ describe("Tracking Server Actions", () => {
         const tx = {
           title: { upsert: vi.fn().mockResolvedValue({ id: "title-1" }) },
           season: { upsert: vi.fn().mockResolvedValue({ id: "season-1" }) },
-          episode: {
-            upsert: vi.fn().mockImplementation(({ where }) => ({
-              id: `ep-${where.seasonId_episodeNumber.episodeNumber}`,
-            })),
-          },
-          userEpisode: {
-            findMany: vi.fn().mockResolvedValue([]),
-            upsert: vi.fn().mockResolvedValue({ id: "ue" }),
-            deleteMany: vi.fn(),
-          },
+          episode: { createMany: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
+          userEpisode: { createMany: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
           userTitle: {
             findUnique: vi.fn().mockResolvedValue(null),
             upsert: vi.fn().mockResolvedValue({ id: "ut" }),
@@ -278,16 +270,8 @@ describe("Tracking Server Actions", () => {
         const tx = {
           title: { upsert: vi.fn().mockResolvedValue({ id: "title-1" }) },
           season: { upsert: vi.fn().mockResolvedValue({ id: "season-1" }) },
-          episode: {
-            upsert: vi.fn().mockImplementation(({ where }) => ({
-              id: `ep-${where.seasonId_episodeNumber.episodeNumber}`,
-            })),
-          },
-          userEpisode: {
-            findMany: vi.fn().mockResolvedValue([]),
-            upsert: vi.fn().mockResolvedValue({ id: "ue" }),
-            deleteMany: vi.fn(),
-          },
+          episode: { createMany: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
+          userEpisode: { createMany: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
           userTitle: { findUnique: vi.fn().mockResolvedValue(null), upsert: userTitleUpsertMock },
           watchHistory: { create: vi.fn().mockResolvedValue({ id: "wh" }) },
         };
