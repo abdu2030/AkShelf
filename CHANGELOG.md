@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2027-01-01
+
+This release makes the shelf yours: private notes, tags in your own words, and a timeline of every time you watched something.
+
 **Before you update:** apply the new database migration `20261231180000_notes_tags_watches` (`npm run db:deploy`, or paste it into the Supabase SQL Editor, see `docs/DEPLOYMENT_GUIDE.md`). Without it, pages say that the shelf cannot be loaded.
 
 ### Added
@@ -22,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Quick find shows what is on your shelf at once. It used to wait until TMDB and AniList had answered, which can take seconds.
 - The filter and sort buttons of the library react at once. In a library of 600 titles they needed a second or more, because they waited for the cards.
-- Removing a title from your shelf asks first if you wrote a note about it, because the note is deleted too.
+- Removing a title from your shelf asks first if you wrote a note, added tags or logged a rewatch, and lists what would be deleted with it.
 - Restoring a backup changes the titles on your shelf in place. It used to delete each one and add it again, which would have taken its note, tags and rewatches along.
 - Changing or clearing the date on which you finished a title can be undone.
 
@@ -36,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - "Today" beside a watch date could be yesterday or tomorrow, depending on your time zone.
 - **Undo** after marking or resetting an episode, a season or a series brings back exactly what was there: which episodes were ticked, when you watched them, and the status of the title. It used to untick or tick every episode, which the page only showed after a reload. If an undo cannot be saved, it says so and offers to try again.
 - The menu of an episode, with "Mark episodes 1 to 4 as watched", opened behind the next episode and could not be clicked. Other parts of the page could cover the **Undo** button as well.
+- **Undo** after marking a film as watched or unwatched brings back its status and dates. If it could not be saved, the page showed the old state although nothing was undone. Now it says so and offers to try again.
+- On a small phone, the button of a film covered its name.
+- Screen readers announce the status dots and the search results correctly, and the names of buttons match what is written on them, for voice control. Ratings in the search results are easier to read in the light theme.
 
 ## [1.2.0] - 2026-12-31
 

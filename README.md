@@ -4,7 +4,7 @@
 > A private, distraction-free tracker for Movies, TV Shows, and Anime built to answer one question with zero friction: _"Did I watch this?"_
 
 [![CI](https://github.com/abdu2030/AkShelf/actions/workflows/ci.yml/badge.svg)](https://github.com/abdu2030/AkShelf/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/Version-v1.2.0-emerald.svg)](https://github.com/abdu2030/AkShelf/releases)
+[![Version](https://img.shields.io/badge/Version-v1.3.0-emerald.svg)](https://github.com/abdu2030/AkShelf/releases)
 [![Next.js](https://img.shields.io/badge/Next.js-16.4-black.svg?logo=next.js)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue.svg?logo=typescript)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-3.4-38B2AC.svg?logo=tailwind-css)](https://tailwindcss.com/)
@@ -58,6 +58,13 @@ Unified Search ───► Instant Status Badge ───► Track / Episode Ch
 ### 🎬 Dedicated Feature Film Tracking
 
 - Movies feature a streamlined one-click **"Mark as Watched"** button and quick date pickers (`startedAt`, `watchedAt`).
+
+### 📝 Notes, Tags & Rewatches
+
+- A private **note** on every title, saved while you type.
+- Your own **tags** in eight colours, with a tag filter in the library.
+- A **viewing timeline** with the date and rating of every rewatch.
+- **Ctrl K** finds a title by a word from its note.
 
 ### ⭐ Personal 1–10 Rating Scale
 
