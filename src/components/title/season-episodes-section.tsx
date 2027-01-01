@@ -8,6 +8,7 @@ import { SeasonSelector } from "./season-selector";
 import { EpisodeRow } from "./episode-row";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
+import { needsDetails, withDetails } from "@/lib/episode/details";
 import { computeSeriesProgress } from "@/lib/progress/compute";
 import {
   batchSeasonProgressAction,
@@ -109,13 +110,9 @@ export function SeasonEpisodesSection({
   const seasonsState = useMemo(() => {
     return seasons.map((season) => {
       const dynamicEpisodes = dynamicEpisodesBySeason[season.seasonNumber];
-      if (dynamicEpisodes && dynamicEpisodes.length >= (season.episodes?.length ?? 0)) {
-        return {
-          ...season,
-          episodes: dynamicEpisodes,
-        };
-      }
-      return season;
+      return dynamicEpisodes
+        ? { ...season, episodes: withDetails(season.episodes, dynamicEpisodes) }
+        : season;
     });
   }, [seasons, dynamicEpisodesBySeason]);
 
@@ -232,9 +229,10 @@ export function SeasonEpisodesSection({
     setSelectedSeasonNumber(seasonNum);
     const targetSeason = seasonsState.find((s) => s.seasonNumber === seasonNum);
 
-    // If target season has no episodes and external provider info is present, fetch dynamically
+    // Ask the catalogue once in a visit. It may not know the name of every episode either.
     if (
-      (!targetSeason?.episodes || targetSeason.episodes.length < targetSeason.episodeCount) &&
+      !dynamicEpisodesBySeason[seasonNum] &&
+      (!targetSeason || needsDetails(targetSeason)) &&
       titleExternalSource &&
       titleExternalId
     ) {

@@ -1,12 +1,10 @@
 import { expect, Page, test } from "playwright/test";
-import { addFilm } from "./helpers";
+import { addFilm, openDialog } from "./helpers";
 
-/** Opens Quick find from the keyboard. A key pressed before the page listens is lost: try again. */
+/** Opens Quick find from the keyboard. */
 async function openWithKeyboard(page: Page) {
-  await expect(async () => {
-    await page.keyboard.press("Control+k");
-    await expect(page.getByRole("dialog").getByRole("combobox")).toBeFocused({ timeout: 2000 });
-  }).toPass({ timeout: 15_000 });
+  const dialog = await openDialog(page, () => page.keyboard.press("Control+k"));
+  await expect(dialog.getByRole("combobox")).toBeFocused();
 }
 
 const found = (title: string) => ({
@@ -25,8 +23,8 @@ test.describe("Quick find", () => {
 
   test("returns focus to the button that opened it", async ({ page }) => {
     const button = page.getByRole("button", { name: /quick find/i }).first();
-    await button.click();
-    await expect(page.getByRole("dialog").getByRole("combobox")).toBeFocused();
+    const dialog = await openDialog(page, () => button.click({ timeout: 2000 }));
+    await expect(dialog.getByRole("combobox")).toBeFocused();
 
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -146,7 +144,9 @@ test.describe("Quick find", () => {
   });
 
   test("shows notes also when the catalogues fail, whichever answer is first", async ({ page }) => {
-    const { title } = await addFilm(page, { note: "The one with the ostrich" });
+    // A new word every time: only the first few notes with a word are listed.
+    const word = `ostrich${Date.now()}`;
+    const { title } = await addFilm(page, { note: `The one with the ${word}` });
     let isShelfFirst = true;
     await page.route("**/api/search?**", async (route) => {
       const isShelf = route.request().url().endsWith("&scope=shelf");
@@ -157,11 +157,11 @@ test.describe("Quick find", () => {
     const note = page.getByRole("group", { name: "In your notes" }).getByText(title);
     const problem = page.getByText("Title search is unavailable right now.");
 
-    await page.keyboard.type("ostrich");
+    await page.keyboard.type(word);
     await expect(note).toBeVisible();
     await expect(problem).toBeVisible();
     isShelfFirst = false;
-    await page.getByRole("dialog").getByRole("combobox").fill("the ostrich");
+    await page.getByRole("dialog").getByRole("combobox").fill(`the ${word}`);
     await expect(problem).toBeHidden();
     await expect(problem).toBeVisible();
     await expect(note).toBeVisible();

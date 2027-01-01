@@ -1,6 +1,6 @@
 import { expect, test, type Browser } from "playwright/test";
 import { codeAt } from "../src/lib/auth/totp";
-import { AUTH_FILE, OWNER_EMAIL, OWNER_PASSWORD } from "./helpers";
+import { AUTH_FILE, openDialog, OWNER_EMAIL, OWNER_PASSWORD } from "./helpers";
 
 /** The bytes of a secret as an authenticator app reads it. */
 function fromBase32(text: string): Buffer {
@@ -33,11 +33,10 @@ test("two-factor sign-in, from setting it up to turning it off", async ({ page, 
 
   const dialog = page.getByRole("dialog");
   const password = dialog.getByLabel("Current password");
-  // Repeated, because the button does nothing until the page is interactive
-  await expect(async () => {
-    await page.getByRole("button", { name: "Set up" }).click({ timeout: 2000 });
-    await expect(password).toBeFocused({ timeout: 2000 });
-  }).toPass();
+  await openDialog(page, () =>
+    page.getByRole("button", { name: "Set up" }).click({ timeout: 2000 }),
+  );
+  await expect(password).toBeFocused();
   await password.fill(OWNER_PASSWORD);
   await dialog.getByRole("button", { name: "Continue" }).click();
 
@@ -90,10 +89,10 @@ test("two-factor sign-in, from setting it up to turning it off", async ({ page, 
 
   await page.reload();
   await expect(page.getByText("9 recovery codes are left.")).toBeVisible();
-  await expect(async () => {
-    await page.getByRole("button", { name: "Turn off" }).click({ timeout: 2000 });
-    await expect(password).toBeFocused({ timeout: 2000 });
-  }).toPass();
+  await openDialog(page, () =>
+    page.getByRole("button", { name: "Turn off" }).click({ timeout: 2000 }),
+  );
+  await expect(password).toBeFocused();
   await password.fill(OWNER_PASSWORD);
   await dialog.getByRole("button", { name: "Turn off" }).click();
   await expect(dialog).toBeHidden();

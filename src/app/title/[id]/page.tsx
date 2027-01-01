@@ -27,6 +27,7 @@ import { repairCompletedTitle } from "@/lib/progress/repair-completion";
 import { readTags } from "@/lib/tags/title-tags";
 import { readRewatches } from "@/lib/watches/rewatches";
 import { persistTitleSeasons } from "@/lib/season/storage";
+import { needsDetails, withDetails } from "@/lib/episode/details";
 import { MovieWatchSection, MovieQuickCheckButton } from "@/components/title/movie-watch-section";
 
 type DbTitleRecord = Prisma.TitleGetPayload<{
@@ -452,7 +453,7 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
     !isMovie &&
     titleData.externalSource === "tmdb" &&
     targetSeason &&
-    (targetSeason.episodes?.length ?? 0) < targetSeason.episodeCount
+    needsDetails(targetSeason)
   ) {
     try {
       const loaded = await metadataService.getTvSeason(
@@ -460,7 +461,9 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
         targetSeason.seasonNumber,
       );
       titleData.seasons = titleData.seasons?.map((s) =>
-        s.seasonNumber === loaded.seasonNumber ? loaded : s,
+        s.seasonNumber === loaded.seasonNumber
+          ? { ...loaded, episodes: withDetails(s.episodes, loaded.episodes) }
+          : s,
       );
     } catch {
       /* Season tabs and batch tracking remain available if episode names cannot load. */

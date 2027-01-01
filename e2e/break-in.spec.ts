@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { expect, test, type APIRequestContext } from "playwright/test";
 import { LOGIN_THROTTLED_CODE } from "../src/lib/auth/errors";
-import { AUTH_FILE, OWNER_EMAIL, OWNER_PASSWORD } from "./helpers";
+import { AUTH_FILE, openDialog, OWNER_EMAIL, OWNER_PASSWORD } from "./helpers";
 
 // Attempts to get in, against the running app. docs/ARCHITECTURE.md lists them all, with the tests
 // of those that need no server.
@@ -96,12 +96,9 @@ test("a copied cookie stops working when the owner signs out all others", async 
   expect(await open(phone)).toBe(200);
 
   await page.goto("/settings/security");
-  const dialog = page.getByRole("dialog");
-  // Repeated, because the button does nothing until the page is interactive
-  await expect(async () => {
-    await page.getByRole("button", { name: "Sign out all others" }).click({ timeout: 2000 });
-    await expect(dialog).toBeVisible({ timeout: 2000 });
-  }).toPass();
+  const dialog = await openDialog(page, () =>
+    page.getByRole("button", { name: "Sign out all others" }).click({ timeout: 2000 }),
+  );
   await dialog.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page.getByText("Every other device has been signed out.")).toBeVisible();
 
