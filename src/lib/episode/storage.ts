@@ -24,11 +24,9 @@ export interface PersistEpisodesOptions {
 }
 
 /**
- * Persists episodes for a selected season in PostgreSQL (Day 31).
- * Strictly respects Day 31 architecture:
- * - Upserts episode metadata (episodeNumber, name, airDate, runtime, externalId).
- * - Avoids importing unnecessary seasons or episodes until selected.
- * - Idempotent across multiple syncs.
+ * Saves the episodes of a season: adds the missing ones, and updates the details of the others.
+ * Details that are left out (`undefined`) stay as they are. Like `addMissingEpisodes`, it takes as
+ * many queries for a thousand episodes as for one.
  */
 export async function persistSeasonEpisodes(
   client: Prisma.TransactionClient | PrismaClient,
@@ -42,36 +40,27 @@ export async function persistSeasonEpisodes(
     ? episodes.filter((ep) => options.selectiveEpisodeNumbers!.includes(ep.episodeNumber))
     : episodes;
 
-  const results: Episode[] = [];
-
-  for (const ep of targetEpisodes) {
-    const defaultName = ep.name?.trim() || `Episode ${ep.episodeNumber}`;
-
-    const persisted = await client.episode.upsert({
-      where: {
-        seasonId_episodeNumber: {
-          seasonId,
-          episodeNumber: ep.episodeNumber,
-        },
-      },
-      create: {
-        seasonId,
-        episodeNumber: ep.episodeNumber,
-        name: defaultName,
-        airDate: ep.airDate ?? null,
-        runtime: ep.runtime ?? null,
-        externalId: ep.externalId ?? null,
-      },
-      update: {
-        name: defaultName,
-        ...(ep.airDate !== undefined ? { airDate: ep.airDate ?? null } : {}),
-        ...(ep.runtime !== undefined ? { runtime: ep.runtime ?? null } : {}),
-        ...(ep.externalId !== undefined ? { externalId: ep.externalId ?? null } : {}),
-      },
-    });
-
-    results.push(persisted);
-  }
+  const details = targetEpisodes.map(({ episodeNumber, name, airDate, runtime, externalId }) => ({
+    episodeNumber,
+    name: name?.trim() || `Episode ${episodeNumber}`,
+    airDate,
+    runtime,
+    externalId,
+  }));
+  await addMissingEpisodes(
+    client,
+    details.map(({ episodeNumber }) => ({ seasonId, episodeNumber })),
+  );
+  // In SQL, because Prisma would need a query for each episode. JSON has no key for `undefined`.
+  await client.$executeRaw`
+    UPDATE "episodes" SET
+      "name" = "new"->>'name',
+      "air_date" = CASE WHEN "new" ? 'airDate' THEN "new"->>'airDate' ELSE "air_date" END,
+      "runtime" = CASE WHEN "new" ? 'runtime' THEN ("new"->>'runtime')::int ELSE "runtime" END,
+      "external_id" =
+        CASE WHEN "new" ? 'externalId' THEN "new"->>'externalId' ELSE "external_id" END
+    FROM jsonb_array_elements(${JSON.stringify(details)}::jsonb) AS "new"
+    WHERE "season_id" = ${seasonId} AND "episode_number" = ("new"->>'episodeNumber')::int`;
 
   if (options.updateSeasonCount && episodes.length > 0) {
     await client.season.update({
@@ -80,7 +69,10 @@ export async function persistSeasonEpisodes(
     });
   }
 
-  return results;
+  return client.episode.findMany({
+    where: { seasonId, episodeNumber: { in: details.map((episode) => episode.episodeNumber) } },
+    orderBy: { episodeNumber: "asc" },
+  });
 }
 
 /**

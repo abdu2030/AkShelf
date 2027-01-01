@@ -849,23 +849,15 @@ describe("Tracking Server Actions", () => {
         createdAt: new Date(),
       });
       const seasonUpdateMock = vi.fn().mockResolvedValue({ id: "season-got-1" });
-      const episodeUpsertMock = vi.fn().mockImplementation((args) =>
-        Promise.resolve({
-          id: `ep-${args.create.episodeNumber}`,
-          seasonId: "season-got-1",
-          episodeNumber: args.create.episodeNumber,
-          name: args.create.name,
-          airDate: args.create.airDate,
-          runtime: args.create.runtime,
-          createdAt: new Date(),
-        }),
-      );
+      const episode = { createMany: vi.fn(), findMany: vi.fn().mockResolvedValue([{}, {}]) };
+      const executeRaw = vi.fn();
 
       vi.mocked(prisma.$transaction).mockImplementationOnce(async (callback) => {
         const tx = {
           title: { upsert: titleUpsertMock },
           season: { upsert: seasonUpsertMock, update: seasonUpdateMock },
-          episode: { upsert: episodeUpsertMock },
+          episode,
+          $executeRaw: executeRaw,
         };
         return callback(tx as unknown as Parameters<Parameters<typeof prisma.$transaction>[0]>[0]);
       });
@@ -898,7 +890,10 @@ describe("Tracking Server Actions", () => {
         }),
       );
       expect(seasonUpsertMock).toHaveBeenCalled();
-      expect(episodeUpsertMock).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(executeRaw.mock.calls[0][1])).toEqual([
+        { episodeNumber: 1, name: "Winter Is Coming", airDate: "2011-04-17", runtime: 62 },
+        { episodeNumber: 2, name: "The Kingsroad", airDate: "2011-04-24", runtime: 56 },
+      ]);
       expect(revalidatePath).toHaveBeenCalledWith("/title/tmdb:1399");
     });
 
@@ -908,15 +903,7 @@ describe("Tracking Server Actions", () => {
         expires: "2099-01-01",
       });
 
-      const episodeUpsertMock = vi.fn().mockImplementation((args) =>
-        Promise.resolve({
-          id: `ep-${args.create.episodeNumber}`,
-          seasonId: "season-got-1",
-          episodeNumber: args.create.episodeNumber,
-          name: args.create.name,
-          createdAt: new Date(),
-        }),
-      );
+      const episode = { createMany: vi.fn(), findMany: vi.fn().mockResolvedValue([{}]) };
 
       vi.mocked(prisma.$transaction).mockImplementationOnce(async (callback) => {
         const tx = {
@@ -929,7 +916,8 @@ describe("Tracking Server Actions", () => {
             }),
             update: vi.fn(),
           },
-          episode: { upsert: episodeUpsertMock },
+          episode,
+          $executeRaw: vi.fn(),
         };
         return callback(tx as unknown as Parameters<Parameters<typeof prisma.$transaction>[0]>[0]);
       });
@@ -948,15 +936,9 @@ describe("Tracking Server Actions", () => {
 
       expect(result.success).toBe(true);
       expect(result.count).toBe(1);
-      expect(episodeUpsertMock).toHaveBeenCalledTimes(1);
-      expect(episodeUpsertMock).toHaveBeenCalledWith(
+      expect(episode.createMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: {
-            seasonId_episodeNumber: {
-              seasonId: "season-got-1",
-              episodeNumber: 2,
-            },
-          },
+          data: [{ seasonId: "season-got-1", episodeNumber: 2, name: "Episode 2" }],
         }),
       );
     });
@@ -1053,21 +1035,15 @@ describe("Tracking Server Actions", () => {
         episodeCount: 2,
       });
       const seasonUpdateMock = vi.fn().mockResolvedValue({ id: "season-bb-1" });
-      const episodeUpsertMock = vi.fn().mockImplementation((args) =>
-        Promise.resolve({
-          id: `ep-${args.create.episodeNumber}`,
-          seasonId: "season-bb-1",
-          episodeNumber: args.create.episodeNumber,
-          name: args.create.name,
-          createdAt: new Date(),
-        }),
-      );
+      const episode = { createMany: vi.fn(), findMany: vi.fn().mockResolvedValue([{}, {}]) };
+      const executeRaw = vi.fn();
 
       vi.mocked(prisma.$transaction).mockImplementationOnce(async (callback) => {
         const tx = {
           title: { upsert: titleUpsertMock },
           season: { upsert: seasonUpsertMock, update: seasonUpdateMock },
-          episode: { upsert: episodeUpsertMock },
+          episode,
+          $executeRaw: executeRaw,
         };
         return callback(tx as unknown as Parameters<Parameters<typeof prisma.$transaction>[0]>[0]);
       });
@@ -1085,7 +1061,10 @@ describe("Tracking Server Actions", () => {
       expect(result.episodes).toHaveLength(2);
       expect(titleUpsertMock).toHaveBeenCalled();
       expect(seasonUpsertMock).toHaveBeenCalled();
-      expect(episodeUpsertMock).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(executeRaw.mock.calls[0][1])).toMatchObject([
+        { episodeNumber: 1, name: "Pilot", runtime: 58 },
+        { episodeNumber: 2, name: "Cat's in the Bag...", runtime: 48 },
+      ]);
     });
   });
 });

@@ -18,8 +18,10 @@ vi.mock("@/lib/db", () => {
     },
     episode: {
       upsert: vi.fn(),
+      createMany: vi.fn(),
       findMany: vi.fn(),
     },
+    $executeRaw: vi.fn(),
   };
   return { prisma: mockPrisma };
 });
@@ -33,6 +35,13 @@ describe("Episode Storage Module (Day 31)", () => {
   });
 
   describe("persistSeasonEpisodes", () => {
+    /** The details that are sent to the database, which has no stand-in for the SQL itself. */
+    const sentDetails = () => JSON.parse(vi.mocked(prisma.$executeRaw).mock.calls[0][1]);
+    const addedNumbers = () =>
+      [vi.mocked(prisma.episode.createMany).mock.calls[0][0]?.data]
+        .flat()
+        .map((episode) => episode?.episodeNumber);
+
     const mockEpisodes: EpisodeInput[] = [
       {
         episodeNumber: 1,
@@ -60,125 +69,50 @@ describe("Episode Storage Module (Day 31)", () => {
     it("returns empty array when episodes array is empty", async () => {
       const result = await persistSeasonEpisodes(prisma, mockSeasonId, []);
       expect(result).toEqual([]);
-      expect(prisma.episode.upsert).not.toHaveBeenCalled();
+      expect(prisma.episode.createMany).not.toHaveBeenCalled();
+      expect(prisma.$executeRaw).not.toHaveBeenCalled();
     });
 
-    it("persists all episode metadata for the selected season", async () => {
-      vi.mocked(prisma.episode.upsert).mockImplementation(
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (async (args: any) => {
-          return {
-            id: `ep-${args.create.episodeNumber}`,
-            seasonId: args.create.seasonId,
-            episodeNumber: args.create.episodeNumber,
-            name: args.create.name ?? null,
-            airDate: args.create.airDate ?? null,
-            runtime: args.create.runtime ?? null,
-            externalId: args.create.externalId ?? null,
-            createdAt: new Date(),
-          };
-        }) as unknown as never,
-      );
+    it("adds missing episodes and saves the details of all, in one query each", async () => {
+      const saved = [{ id: "ep-1" }, { id: "ep-2" }, { id: "ep-3" }];
+      vi.mocked(prisma.episode.findMany).mockResolvedValueOnce(saved as never);
+      expect(await persistSeasonEpisodes(prisma, mockSeasonId, mockEpisodes)).toEqual(saved);
 
-      const persisted = await persistSeasonEpisodes(prisma, mockSeasonId, mockEpisodes);
-
-      expect(persisted).toHaveLength(3);
-      expect(prisma.episode.upsert).toHaveBeenCalledTimes(3);
-
-      expect(prisma.episode.upsert).toHaveBeenCalledWith({
-        where: {
-          seasonId_episodeNumber: {
-            seasonId: mockSeasonId,
-            episodeNumber: 1,
-          },
-        },
-        create: {
+      // Episodes that exist are left alone here: deleting them would delete the watch dates.
+      expect(prisma.episode.createMany).toHaveBeenCalledExactlyOnceWith({
+        data: [1, 2, 3].map((episodeNumber) => ({
           seasonId: mockSeasonId,
-          episodeNumber: 1,
-          name: "Winter Is Coming",
-          airDate: "2011-04-17",
-          runtime: 62,
-          externalId: "ep-tmdb-1",
-        },
-        update: {
-          name: "Winter Is Coming",
-          airDate: "2011-04-17",
-          runtime: 62,
-          externalId: "ep-tmdb-1",
-        },
+          episodeNumber,
+          name: `Episode ${episodeNumber}`,
+        })),
+        skipDuplicates: true,
       });
+      expect(prisma.$executeRaw).toHaveBeenCalledOnce();
+      expect(vi.mocked(prisma.$executeRaw).mock.calls[0][2]).toBe(mockSeasonId);
+      expect(sentDetails()).toEqual(mockEpisodes);
     });
 
     it("supports selective episode persistence (persists only specified episode numbers)", async () => {
-      vi.mocked(prisma.episode.upsert).mockImplementation(
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (async (args: any) => {
-          return {
-            id: `ep-${args.create.episodeNumber}`,
-            seasonId: args.create.seasonId,
-            episodeNumber: args.create.episodeNumber,
-            name: args.create.name ?? null,
-            airDate: args.create.airDate ?? null,
-            runtime: args.create.runtime ?? null,
-            externalId: args.create.externalId ?? null,
-            createdAt: new Date(),
-          };
-        }) as unknown as never,
-      );
-
-      const persisted = await persistSeasonEpisodes(prisma, mockSeasonId, mockEpisodes, {
+      await persistSeasonEpisodes(prisma, mockSeasonId, mockEpisodes, {
         selectiveEpisodeNumbers: [2],
       });
-
-      expect(persisted).toHaveLength(1);
-      expect(prisma.episode.upsert).toHaveBeenCalledTimes(1);
-      expect(prisma.episode.upsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: {
-            seasonId_episodeNumber: {
-              seasonId: mockSeasonId,
-              episodeNumber: 2,
-            },
-          },
-        }),
-      );
+      expect(addedNumbers()).toEqual([2]);
+      expect(sentDetails()).toEqual([mockEpisodes[1]]);
     });
 
-    it("falls back to default episode name when name is empty or missing", async () => {
-      vi.mocked(prisma.episode.upsert).mockResolvedValueOnce({
-        id: "ep-5",
-        seasonId: mockSeasonId,
-        episodeNumber: 5,
-        name: "Episode 5",
-        airDate: null,
-        runtime: null,
-        externalId: null,
-        createdAt: new Date(),
-      } as unknown as never);
-
-      await persistSeasonEpisodes(prisma, mockSeasonId, [{ episodeNumber: 5 }]);
-
-      expect(prisma.episode.upsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          create: expect.objectContaining({
-            name: "Episode 5",
-          }),
-        }),
-      );
+    it("names an episode without a name, and sends only the details that are known", async () => {
+      await persistSeasonEpisodes(prisma, mockSeasonId, [
+        { episodeNumber: 5 },
+        { episodeNumber: 6, name: " ", airDate: null },
+      ]);
+      // `null` deletes an air date, and one that is left out keeps it.
+      expect(sentDetails()).toEqual([
+        { episodeNumber: 5, name: "Episode 5" },
+        { episodeNumber: 6, name: "Episode 6", airDate: null },
+      ]);
     });
 
     it("updates season episodeCount when updateSeasonCount option is true", async () => {
-      vi.mocked(prisma.episode.upsert).mockResolvedValue({
-        id: "ep-1",
-        seasonId: mockSeasonId,
-        episodeNumber: 1,
-        name: "Episode 1",
-        airDate: null,
-        runtime: null,
-        externalId: null,
-        createdAt: new Date(),
-      } as unknown as never);
-
       await persistSeasonEpisodes(prisma, mockSeasonId, mockEpisodes, {
         updateSeasonCount: true,
       });
@@ -327,16 +261,7 @@ describe("Episode Storage Module (Day 31)", () => {
         createdAt: new Date(),
       } as unknown as never);
 
-      vi.mocked(prisma.episode.upsert).mockResolvedValueOnce({
-        id: "ep-1",
-        seasonId: "s-created",
-        episodeNumber: 1,
-        name: "Pilot",
-        airDate: "2008-01-20",
-        runtime: 58,
-        externalId: null,
-        createdAt: new Date(),
-      } as unknown as never);
+      vi.mocked(prisma.episode.findMany).mockResolvedValueOnce([{ id: "ep-1" }] as never);
 
       const result = await persistTitleSeasonEpisodes(prisma, mockTitleId, 1, [
         { episodeNumber: 1, name: "Pilot", airDate: "2008-01-20", runtime: 58 },
@@ -345,7 +270,7 @@ describe("Episode Storage Module (Day 31)", () => {
       expect(result.season.id).toBe("s-created");
       expect(result.episodes).toHaveLength(1);
       expect(prisma.season.upsert).toHaveBeenCalled();
-      expect(prisma.episode.upsert).toHaveBeenCalled();
+      expect(prisma.episode.createMany).toHaveBeenCalled();
     });
   });
 });
