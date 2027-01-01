@@ -401,6 +401,8 @@ describe("Week 5 Day 35: TV & Anime Progress Stability & End-to-End Workflows", 
       vi.mocked(prisma.title.upsert).mockResolvedValue({ id: "title-bb" } as unknown as never);
       vi.mocked(prisma.season.upsert).mockResolvedValue({ id: "season-s1" } as unknown as never);
       vi.mocked(prisma.episode.upsert).mockResolvedValue({ id: "ep-3" } as unknown as never);
+      const ticked = { episodeId: "ep-3", watchedAt: new Date("2026-10-01") };
+      vi.mocked(prisma.userEpisode.findMany).mockResolvedValueOnce([ticked] as unknown as never);
       vi.mocked(prisma.userEpisode.deleteMany).mockResolvedValue({ count: 1 } as unknown as never);
       vi.mocked(prisma.userTitle.findUnique).mockResolvedValue({
         status: "WATCHING",
@@ -425,9 +427,10 @@ describe("Week 5 Day 35: TV & Anime Progress Stability & End-to-End Workflows", 
       expect(prisma.userEpisode.deleteMany).toHaveBeenCalledWith({
         where: {
           userId: testUser.id,
-          episodeId: "ep-3",
+          episodeId: { in: ["ep-3"] },
         },
       });
+      expect(res.change?.unticked).toEqual([ticked]);
 
       expect(prisma.watchHistory.create).toHaveBeenCalledWith(
         expect.objectContaining({

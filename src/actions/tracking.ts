@@ -7,7 +7,12 @@ import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
 import { ensureSeasonRecord, persistTitleSeasons } from "@/lib/season/storage";
 import { persistSeasonEpisodes } from "@/lib/episode/storage";
-import { loadCompletionSeasons, reconcileEpisodeStatus } from "@/lib/progress/tracking-status";
+import {
+  entryStateOf,
+  loadCompletionSeasons,
+  reconcileEpisodeStatus,
+} from "@/lib/progress/tracking-status";
+import { undoProgress, untickEpisodes } from "@/lib/progress/undo";
 import { metadataService } from "@/lib/metadata/service";
 import { safeLogger, sanitizeErrorMessage } from "@/lib/security/sanitizer";
 import { keepOldDate } from "@/lib/watches/watch";
@@ -18,15 +23,19 @@ import {
   syncSeasonEpisodesSchema,
   syncTitleSeasonsSchema,
   toggleEpisodeSchema,
+  undoProgressSchema,
   updateTitleDatesSchema,
   updateTitleRatingSchema,
   updateTitleStatusSchema,
   BatchSeasonInput,
   BatchSeriesInput,
+  EntryState,
   FetchSeasonEpisodesInput,
+  ProgressChange,
   SyncSeasonEpisodesInput,
   SyncTitleSeasonsInput,
   ToggleEpisodeInput,
+  UndoProgressInput,
   UpdateTitleDatesInput,
   UpdateTitleRatingInput,
   UpdateTitleStatusInput,
@@ -42,6 +51,8 @@ export type TrackingActionResult = {
   status?: string | null;
   statusTransitioned?: boolean;
   previousStatus?: string | null;
+  /** What a change of episodes replaced, for `undoProgressAction`. */
+  change?: ProgressChange;
   /** The title was not removed, because it has a note. */
   hasNote?: boolean;
   rating?: number | null;
@@ -92,7 +103,6 @@ export async function toggleEpisodeProgressAction(
     titleName,
     mediaType,
     episodeName,
-    revertStatus,
   } = parsed.data;
 
   // Derive authenticated user ID securely from server session
@@ -111,8 +121,12 @@ export async function toggleEpisodeProgressAction(
     let statusTransitioned = false;
     let previousStatus: string | null = null;
     let currentStatus: string | null = null;
+    let change: ProgressChange | undefined;
 
     await prisma.$transaction(async (tx) => {
+      const now = new Date();
+      let unticked: ProgressChange["unticked"] = [];
+
       // 1. Ensure Title exists in database
       const title = await tx.title.upsert({
         where: {
@@ -179,7 +193,7 @@ export async function toggleEpisodeProgressAction(
           create: {
             userId,
             episodeId: episode.id,
-            watchedAt: new Date(),
+            watchedAt: now,
           },
         });
 
@@ -190,16 +204,11 @@ export async function toggleEpisodeProgressAction(
             titleId: title.id,
             episodeId: episode.id,
             action: "EPISODE_WATCHED",
-            occurredAt: new Date(),
+            occurredAt: now,
           },
         });
       } else {
-        await tx.userEpisode.deleteMany({
-          where: {
-            userId,
-            episodeId: episode.id,
-          },
-        });
+        unticked = await untickEpisodes(tx, userId, [episode.id]);
 
         await tx.watchHistory.create({
           data: {
@@ -207,7 +216,7 @@ export async function toggleEpisodeProgressAction(
             titleId: title.id,
             episodeId: episode.id,
             action: "EPISODE_UNWATCHED",
-            occurredAt: new Date(),
+            occurredAt: now,
           },
         });
       }
@@ -217,8 +226,9 @@ export async function toggleEpisodeProgressAction(
         title.id,
         watched,
         completionSeasons,
-        revertStatus,
+        now,
       );
+      change = { changedAt: now, unticked, before: result.before, after: result.after };
       currentStatus = result.status;
       previousStatus = result.previousStatus;
       statusTransitioned = result.statusTransitioned;
@@ -244,6 +254,7 @@ export async function toggleEpisodeProgressAction(
       statusTransitioned,
       previousStatus,
       status: currentStatus,
+      change,
     };
   } catch (error) {
     safeLogger.error("[TrackingAction] Failed to update episode progress:", error);
@@ -278,7 +289,6 @@ export async function batchSeasonProgressAction(
     episodeNumbers,
     titleName,
     mediaType,
-    allSeasonsWatched,
   } = parsed.data;
 
   const session = await auth();
@@ -294,6 +304,7 @@ export async function batchSeasonProgressAction(
       : null;
     let resolvedDbTitleId: string | null = null;
     let resolvedStatus: string = watched ? "WATCHING" : "PLAN_TO_WATCH";
+    let change: ProgressChange | undefined;
 
     await withDbRetry(
       () =>
@@ -395,6 +406,7 @@ export async function batchSeasonProgressAction(
 
             // 4. Batch update UserEpisode records in bulk
             const now = new Date();
+            let unticked: ProgressChange["unticked"] = [];
 
             if (watched) {
               if (typeof tx.userEpisode?.createMany === "function") {
@@ -434,12 +446,7 @@ export async function batchSeasonProgressAction(
                 },
               });
             } else {
-              await tx.userEpisode.deleteMany({
-                where: {
-                  userId,
-                  episodeId: { in: episodeIds },
-                },
-              });
+              unticked = await untickEpisodes(tx, userId, episodeIds);
 
               await tx.watchHistory.create({
                 data: {
@@ -457,7 +464,9 @@ export async function batchSeasonProgressAction(
               title.id,
               watched,
               completionSeasons,
+              now,
             );
+            change = { changedAt: now, unticked, before: result.before, after: result.after };
             resolvedStatus = result.status;
 
             return title;
@@ -487,6 +496,7 @@ export async function batchSeasonProgressAction(
       seasonNumber,
       count: episodeNumbers.length,
       status: resolvedStatus,
+      change,
     };
   } catch (error) {
     safeLogger.error("[TrackingAction] Failed to batch update season:", error);
@@ -1345,6 +1355,7 @@ export async function batchSeriesProgressAction(
   try {
     let resolvedDbTitleId: string | null = null;
     let totalEpisodesCount = 0;
+    let change: ProgressChange | undefined;
 
     await prisma.$transaction(
       async (tx) => {
@@ -1438,6 +1449,7 @@ export async function batchSeriesProgressAction(
         const existing = await tx.userTitle.findUnique({
           where: { userId_titleId: { userId, titleId: title.id } },
         });
+        let unticked: ProgressChange["unticked"] = [];
 
         if (watched) {
           if (combinedEpisodeIds.length > 0) {
@@ -1451,75 +1463,35 @@ export async function batchSeriesProgressAction(
               skipDuplicates: true,
             });
           }
-
-          await tx.userTitle.upsert({
-            where: {
-              userId_titleId: {
-                userId,
-                titleId: title.id,
-              },
-            },
-            update: {
-              status: "WATCHED",
-              watchedAt: existing?.watchedAt ?? now,
-              updatedAt: now,
-            },
-            create: {
-              userId,
-              titleId: title.id,
-              status: "WATCHED",
-              watchedAt: now,
-              startedAt: now,
-            },
-          });
-
-          await tx.watchHistory.create({
-            data: {
-              userId,
-              titleId: title.id,
-              action: "SERIES_WATCHED",
-              occurredAt: now,
-            },
-          });
         } else {
-          if (combinedEpisodeIds.length > 0) {
-            await tx.userEpisode.deleteMany({
-              where: {
-                userId,
-                episodeId: { in: combinedEpisodeIds },
-              },
-            });
-          }
-
-          await tx.userTitle.upsert({
-            where: {
-              userId_titleId: {
-                userId,
-                titleId: title.id,
-              },
-            },
-            update: {
-              status: "PLAN_TO_WATCH",
-              watchedAt: keepOldDate(existing?.watchedAt, null, now),
-              startedAt: keepOldDate(existing?.startedAt, null, now),
-              updatedAt: now,
-            },
-            create: {
-              userId,
-              titleId: title.id,
-              status: "PLAN_TO_WATCH",
-            },
-          });
-
-          await tx.watchHistory.create({
-            data: {
-              userId,
-              titleId: title.id,
-              action: "SERIES_UNWATCHED",
-              occurredAt: now,
-            },
-          });
+          unticked = await untickEpisodes(tx, userId, combinedEpisodeIds);
         }
+
+        const after: EntryState = watched
+          ? {
+              status: "WATCHED",
+              startedAt: existing ? existing.startedAt : now,
+              watchedAt: existing?.watchedAt ?? now,
+            }
+          : {
+              status: "PLAN_TO_WATCH",
+              startedAt: keepOldDate(existing?.startedAt, null, now),
+              watchedAt: keepOldDate(existing?.watchedAt, null, now),
+            };
+        await tx.userTitle.upsert({
+          where: { userId_titleId: { userId, titleId: title.id } },
+          update: { ...after, updatedAt: now },
+          create: { userId, titleId: title.id, ...after },
+        });
+        await tx.watchHistory.create({
+          data: {
+            userId,
+            titleId: title.id,
+            action: watched ? "SERIES_WATCHED" : "SERIES_UNWATCHED",
+            occurredAt: now,
+          },
+        });
+        change = { changedAt: now, unticked, before: entryStateOf(existing), after };
       },
       { maxWait: 10000, timeout: 30000 },
     );
@@ -1539,6 +1511,7 @@ export async function batchSeriesProgressAction(
       watched,
       count: totalEpisodesCount,
       status: watched ? "WATCHED" : "PLAN_TO_WATCH",
+      change,
     };
   } catch (error) {
     safeLogger.error("[TrackingAction] Failed to batch update series:", error);
@@ -1549,4 +1522,40 @@ export async function batchSeriesProgressAction(
       ),
     };
   }
+}
+
+/** Takes back what one of the episode actions above changed, with the `change` it returned. */
+export async function undoProgressAction(
+  rawInput: UndoProgressInput,
+): Promise<TrackingActionResult> {
+  const parsed = undoProgressSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return { success: false, error: "This change cannot be undone. Reload the page." };
+  }
+
+  const session = await auth();
+  const userId = session?.user?.id;
+
+  if (!userId) {
+    return SIGNED_OUT;
+  }
+
+  try {
+    await undoProgress(userId, parsed.data);
+  } catch (error) {
+    safeLogger.error("[TrackingAction] Failed to undo a change of episodes:", error);
+    return {
+      success: false,
+      error: sanitizeErrorMessage(
+        error instanceof Error ? error.message : "Database mutation failed",
+      ),
+    };
+  }
+
+  revalidatePath("/title/[id]", "page");
+  revalidatePath("/");
+  revalidatePath("/library");
+  revalidatePath("/watchlist");
+  revalidatePath("/history");
+  return { success: true };
 }

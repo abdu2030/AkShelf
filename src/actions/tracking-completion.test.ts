@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Prisma, WatchStatus } from "@prisma/client";
+import type { EntryState } from "@/lib/validation/tracking";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { metadataService } from "@/lib/metadata/service";
@@ -8,6 +9,7 @@ import {
   batchSeasonProgressAction,
   batchSeriesProgressAction,
   toggleEpisodeProgressAction,
+  undoProgressAction,
 } from "./tracking";
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn() }));
@@ -31,8 +33,16 @@ const input = {
 // It also enforces the user/title scope of every progress read.
 function setup(counts = [25], initialStatus: WatchStatus = "WATCHING") {
   const progress = new Map<string, Date>();
-  let status = initialStatus;
-  let watchedAt: Date | null = initialStatus === "WATCHED" ? oldDate : null;
+  let entry: EntryState | null = {
+    status: initialStatus,
+    startedAt: null,
+    watchedAt: initialStatus === "WATCHED" ? oldDate : null,
+  };
+  const isEntry = (where: Partial<EntryState>) =>
+    entry !== null &&
+    (["status", "startedAt", "watchedAt"] as const).every(
+      (key) => String(where[key]) === String(entry?.[key]),
+    );
   const seasons = counts.map((episodeCount, index) => ({
     seasonNumber: index + 1,
     name: `Season ${index + 1}`,
@@ -40,7 +50,10 @@ function setup(counts = [25], initialStatus: WatchStatus = "WATCHING") {
   }));
   vi.mocked(metadataService.getTitleSeasons).mockResolvedValue(seasons);
   const tx = {
-    title: { upsert: vi.fn().mockResolvedValue({ id: "title" }) },
+    title: {
+      upsert: vi.fn().mockResolvedValue({ id: "title" }),
+      findUnique: vi.fn().mockResolvedValue({ id: "title" }),
+    },
     season: {
       upsert: vi.fn().mockImplementation(({ where }) => {
         const number = where.titleId_seasonNumber.seasonNumber;
@@ -53,10 +66,14 @@ function setup(counts = [25], initialStatus: WatchStatus = "WATCHING") {
         return { id: `${seasonId}:${episodeNumber}` };
       }),
       findMany: vi.fn().mockImplementation(({ where }) =>
-        (where.episodeNumber?.in ?? []).map((n: number) => ({
-          id: `${where.seasonId}:${n}`,
-          episodeNumber: n,
-        })),
+        where.id
+          ? where.id.in
+              .filter((id: string) => id.startsWith("1:") && where.season.titleId === "title")
+              .map((id: string) => ({ id }))
+          : (where.episodeNumber?.in ?? []).map((n: number) => ({
+              id: `${where.seasonId}:${n}`,
+              episodeNumber: n,
+            })),
       ),
       createMany: vi.fn(),
     },
@@ -69,14 +86,28 @@ function setup(counts = [25], initialStatus: WatchStatus = "WATCHING") {
         );
       }),
       createMany: vi.fn().mockImplementation(({ data }) => {
-        for (const row of data)
-          if (!progress.has(row.episodeId)) progress.set(row.episodeId, row.watchedAt);
+        let count = 0;
+        for (const row of data) {
+          if (progress.has(row.episodeId)) continue;
+          progress.set(row.episodeId, row.watchedAt);
+          count++;
+        }
+        return { count };
       }),
       deleteMany: vi.fn().mockImplementation(({ where }) => {
-        const keys = typeof where.episodeId === "string" ? [where.episodeId] : where.episodeId.in;
-        keys.forEach((key: string) => progress.delete(key));
+        expect(where.userId).toBe("owner");
+        const keys: string[] =
+          where.episodeId?.in ??
+          [...progress.keys()].filter((key) => +progress.get(key)! === +where.watchedAt);
+        return { count: keys.filter((key) => progress.delete(key)).length };
       }),
       findMany: vi.fn().mockImplementation(({ where }) => {
+        if (where.episodeId) {
+          expect(where.userId).toBe("owner");
+          return where.episodeId.in
+            .filter((id: string) => progress.has(id))
+            .map((episodeId: string) => ({ episodeId, watchedAt: progress.get(episodeId) }));
+        }
         expect(where).toEqual({ userId: "owner", episode: { season: { titleId: "title" } } });
         return [...progress.keys()].map((key) => {
           const [seasonNumber, episodeNumber] = key.split(":").map(Number);
@@ -85,10 +116,20 @@ function setup(counts = [25], initialStatus: WatchStatus = "WATCHING") {
       }),
     },
     userTitle: {
-      findUnique: vi.fn().mockImplementation(() => ({ status, watchedAt })),
-      upsert: vi.fn().mockImplementation(({ update }) => {
-        status = update.status;
-        watchedAt = update.watchedAt;
+      findUnique: vi.fn().mockImplementation(() => entry && { ...entry }),
+      upsert: vi.fn().mockImplementation(({ create, update }) => {
+        const { status, startedAt, watchedAt } = entry ? { ...entry, ...update } : create;
+        entry = { status, startedAt, watchedAt };
+      }),
+      updateMany: vi.fn().mockImplementation(({ where, data }) => {
+        if (!isEntry(where)) return { count: 0 };
+        entry = { ...entry, ...data };
+        return { count: 1 };
+      }),
+      deleteMany: vi.fn().mockImplementation(({ where }) => {
+        if (!isEntry(where)) return { count: 0 };
+        entry = null;
+        return { count: 1 };
       }),
     },
     watchHistory: { create: vi.fn() },
@@ -96,7 +137,14 @@ function setup(counts = [25], initialStatus: WatchStatus = "WATCHING") {
   vi.mocked(prisma.$transaction).mockImplementation(async (callback) =>
     callback(tx as unknown as Prisma.TransactionClient),
   );
-  return { tx, progress, state: () => ({ status, watchedAt }) };
+  return {
+    tx,
+    progress,
+    state: () => ({ status: entry?.status, watchedAt: entry?.watchedAt }),
+    /** Everything that an undo has to bring back. */
+    saved: () => ({ entry: entry && { ...entry }, ticked: new Map([...progress].sort()) }),
+    setEntry: (value: EntryState | null) => (entry = value),
+  };
 }
 
 describe("episode and season completion persistence", () => {
@@ -108,7 +156,6 @@ describe("episode and season completion persistence", () => {
     const result = await batchSeasonProgressAction({
       ...input,
       episodeNumbers: [1, 2],
-      allSeasonsWatched: true,
     });
     expect(result).toMatchObject({ success: true, status: "WATCHING" });
   });
@@ -158,7 +205,6 @@ describe("episode and season completion persistence", () => {
       titleExternalSource: "tmdb",
       mediaType: "TV",
       episodeNumbers: [1, 2, 3],
-      allSeasonsWatched: true,
     });
     expect(result).toMatchObject({ success: true, status: "WATCHING" });
     expect(db.state().watchedAt).toBeNull();
@@ -257,18 +303,118 @@ describe("episode and season completion persistence", () => {
     expect(db.state()).toEqual({ status: "WATCHED", watchedAt: expect.any(Date) });
   });
 
-  it("honors an undo status and clears the automatic completion date", async () => {
-    const db = setup([2]);
-    db.progress.set("1:1", oldDate);
-    await toggleEpisodeProgressAction({ ...input, episodeNumber: 2 });
-    const result = await toggleEpisodeProgressAction({
-      ...input,
-      episodeNumber: 2,
-      watched: false,
-      revertStatus: "ON_HOLD",
+  describe("undo", () => {
+    const series = { ...input, seasons: [{ seasonNumber: 1, episodeCount: 3 }] };
+    const season = { ...input, episodeNumbers: [1, 2, 3] };
+    const changes = {
+      "the whole season": (watched: boolean) => batchSeasonProgressAction({ ...season, watched }),
+      "the whole series": (watched: boolean) => batchSeriesProgressAction({ ...series, watched }),
+      "one episode": (watched: boolean) =>
+        toggleEpisodeProgressAction({ ...input, episodeNumber: 2, watched }),
+    };
+    const undo = (change: unknown) =>
+      undoProgressAction({ ...input, change: structuredClone(change) } as never);
+
+    const startedAt = new Date("2026-09-01T10:00:00.000Z");
+    const anEntry = (status: WatchStatus): EntryState => ({
+      status,
+      startedAt,
+      watchedAt: status === "WATCHED" ? oldDate : null,
     });
-    expect(result.status).toBe("ON_HOLD");
-    expect(db.state().watchedAt).toBeNull();
+    const day = (n: number) => new Date(+oldDate - n * 24 * 60 * 60 * 1000);
+
+    describe.each(Object.entries(changes))("of %s", (_name, act) => {
+      it.each([
+        ["marked as watched", true, anEntry("ON_HOLD"), { "1:1": day(3), "1:3": day(1) }],
+        ["marked as watched again", true, anEntry("WATCHED"), { "1:1": day(3) }],
+        ["added to the shelf", true, null, {}],
+        ["unticked", false, anEntry("WATCHED"), { "1:1": day(3), "1:2": day(2), "1:3": day(1) }],
+        ["unticked in part", false, anEntry("DROPPED"), { "1:2": day(2) }],
+      ] as const)("brings back a title that was %s", async (_case, watched, entry, ticked) => {
+        const db = setup([3]);
+        db.setEntry(entry);
+        for (const [id, date] of Object.entries(ticked)) db.progress.set(id, date);
+        const before = db.saved();
+
+        const { change } = await act(watched);
+        expect(db.saved()).not.toEqual(before);
+        expect(await undo(change)).toEqual({ success: true });
+        expect(db.saved()).toEqual(before);
+
+        // Sent again, because the answer got lost
+        db.tx.watchHistory.create.mockClear();
+        expect(await undo(change)).toEqual({ success: true });
+        expect(db.saved()).toEqual(before);
+      });
+
+      it("leaves what was changed since then on another device", async () => {
+        const db = setup([3]);
+        db.setEntry(anEntry("ON_HOLD"));
+        const { change } = await act(true);
+        db.progress.set("1:99", day(0));
+        db.setEntry(anEntry("DROPPED"));
+
+        await undo(change);
+        expect(db.saved()).toEqual({
+          entry: anEntry("DROPPED"),
+          ticked: new Map([["1:99", day(0)]]),
+        });
+      });
+    });
+
+    it("keeps a title on the shelf that has been given a note, a tag or a rating", async () => {
+      const db = setup([3]);
+      db.setEntry(null);
+      const { change } = await changes["the whole season"](true);
+      db.tx.userTitle.deleteMany.mockReturnValueOnce({ count: 0 });
+      await undo(change);
+      expect(db.saved()).toEqual({
+        entry: { status: "PLAN_TO_WATCH", startedAt: null, watchedAt: null },
+        ticked: new Map(),
+      });
+      expect(db.tx.userTitle.deleteMany.mock.lastCall?.[0].where).toMatchObject({
+        userId: "owner",
+        rating: null,
+        note: null,
+        tags: { none: {} },
+        watches: { none: { isRewatch: true } },
+      });
+    });
+
+    it("does not tick episodes of another title", async () => {
+      const db = setup([3]);
+      const { change } = await changes["one episode"](true);
+      const unticked = [{ episodeId: "another-title:1", watchedAt: oldDate }];
+      await undo({ ...change, unticked });
+      expect(db.progress.size).toBe(0);
+    });
+
+    it("refuses what no change can have returned, and says when it could not be saved", async () => {
+      const db = setup([3]);
+      const { change } = await changes["one episode"](true);
+      const saved = db.saved();
+      for (const wrong of [
+        undefined,
+        {},
+        { ...change, changedAt: "2026-01-01" },
+        { ...change, changedAt: new Date(NaN) },
+        { ...change, after: { ...change!.after, status: "FINISHED" } },
+        { ...change, after: { ...change!.after, watchedAt: undefined } },
+        { ...change, unticked: [{ episodeId: { not: "" }, watchedAt: oldDate }] },
+      ]) {
+        expect(await undo(wrong)).toEqual({
+          success: false,
+          error: "This change cannot be undone. Reload the page.",
+        });
+      }
+
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.mocked(revalidatePath).mockClear();
+      vi.mocked(prisma.$transaction).mockRejectedValue(new Error("Disk full"));
+      expect(await undo(change)).toMatchObject({ success: false });
+      expect(revalidatePath).not.toHaveBeenCalled();
+      expect(db.saved()).toEqual(saved);
+    });
   });
 
   it.each([{ seasons: [] }, { seasons: [{ seasonNumber: 1, name: "Unknown", episodeCount: 0 }] }])(

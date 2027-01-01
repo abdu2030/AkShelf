@@ -24,10 +24,8 @@ export async function loginAsOwner(page: Page) {
   await page.waitForURL((url) => !url.pathname.includes("/login"), { timeout: 15000 });
 }
 
-/** Puts a film on the shelf that no catalogue has, so that the other tests are not affected. */
-export async function addFilm(page: Page, entry: { watchedAt?: string } = {}) {
-  const id = `8${Date.now()}${Math.floor(Math.random() * 1000)}`;
-  const film = { externalSource: "tmdb", externalId: id, title: `Film ${id}`, type: "MOVIE" };
+/** Restores a backup with one title that no catalogue has, so the other tests are not affected. */
+async function restoreTitle(page: Page, entry: object, rest: object = {}) {
   const response = await page.request.post("/api/restore", {
     data: {
       app: "AkShelf",
@@ -36,11 +34,59 @@ export async function addFilm(page: Page, entry: { watchedAt?: string } = {}) {
       exportedAt: "2026-12-31T12:00:00.000Z",
       user: { email: "someone-else@example.com" },
       stats: { totalTitles: 1, totalEpisodes: 0, totalHistory: 0 },
-      titles: [{ ...film, genres: [], status: "WATCHED", ...entry }],
+      titles: [{ externalSource: "tmdb", genres: [], status: "WATCHED", ...entry }],
       episodes: [],
       history: [],
+      ...rest,
     },
   });
   expect(response.ok()).toBe(true);
-  return { url: `/title/tmdb-${id}`, title: film.title };
+}
+
+const newId = () => `8${Date.now()}${Math.floor(Math.random() * 1000)}`;
+
+/** Puts a film on the shelf. */
+export async function addFilm(page: Page, entry: { watchedAt?: string } = {}) {
+  const externalId = newId();
+  const title = `Film ${externalId}`;
+  await restoreTitle(page, { externalId, title, type: "MOVIE", ...entry });
+  return { url: `/title/tmdb-${externalId}`, title };
+}
+
+/** Puts a series with two seasons of three episodes on the shelf. */
+export async function addSeries(
+  page: Page,
+  entry: { status: string; startedAt?: string; watchedAt?: string },
+  /** When each episode was watched, e.g. { "1:2": "2024-04-02T20:00:00.000Z" } */
+  ticked: Record<string, string>,
+) {
+  const externalId = newId();
+  const title = `Series ${externalId}`;
+  const episodes = [1, 2].flatMap((seasonNumber) =>
+    [1, 2, 3].map((episodeNumber) => ({
+      externalSource: "tmdb",
+      externalId,
+      titleName: title,
+      seasonNumber,
+      episodeNumber,
+    })),
+  );
+  const seasons = [1, 2].map((seasonNumber) => ({ seasonNumber, episodeCount: 3 }));
+  await restoreTitle(
+    page,
+    { externalId, title, type: "TV", seasons, ...entry },
+    {
+      episodes: episodes.flatMap((episode) => {
+        const watchedAt = ticked[`${episode.seasonNumber}:${episode.episodeNumber}`];
+        return watchedAt ? [{ ...episode, watchedAt }] : [];
+      }),
+      // So that the episodes that are not ticked exist as well
+      history: episodes.map((episode) => ({
+        ...episode,
+        action: "EPISODE_UNWATCHED",
+        occurredAt: "2024-01-01T00:00:00.000Z",
+      })),
+    },
+  );
+  return { url: `/title/tmdb-${externalId}?type=TV`, externalId };
 }

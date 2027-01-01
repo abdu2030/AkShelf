@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Changing one watch date in a tab that was open for a while no longer puts back an older version of the other one.
 - Marking a whole series as watched keeps the dates of the episodes you had ticked already.
 - "Today" beside a watch date could be yesterday or tomorrow, depending on your time zone.
+- **Undo** after marking or resetting an episode, a season or a series brings back exactly what was there: which episodes were ticked, when you watched them, and the status of the title. It used to untick or tick every episode, which the page only showed after a reload. If an undo cannot be saved, it says so and offers to try again.
+- The menu of an episode, with "Mark episodes 1 to 4 as watched", opened behind the next episode and could not be clicked. Other parts of the page could cover the **Undo** button as well.
 
 ## [1.2.0] - 2026-12-31
 

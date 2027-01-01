@@ -82,7 +82,8 @@ export function EpisodeRow({
         "glass-1 border border-divider hover:border-divider",
         // Next-up marker: 3px accent bar on left edge
         isNextUp && "border-l-[3px] border-l-accent bg-accent/5",
-        isWatched && "opacity-90",
+        // The menu lies over the next rows.
+        menuOpen ? "z-20" : isWatched && "opacity-90",
         className,
       )}
     >

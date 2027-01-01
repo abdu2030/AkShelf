@@ -140,7 +140,7 @@ For episodic series, AkShelf remembers the exact episode you left off on:
 
 - **Mark Season Watched**: Click the button in the season header to mark all episodes in that season completed in 1 click.
 - **Watch up to Episode N**: Click the context menu on any episode to mark all preceding episodes watched up to that point.
-- **Undo Toast**: A floating notification appears for 6 seconds after any episode action, allowing an instant 1-click **Undo** rollback.
+- **Undo Toast**: A floating notification appears for 6 seconds after any episode action, with a 1-click **Undo**. It brings back exactly what was there: the ticked episodes, the dates on which you watched them, and the status of the title.
 
 ---
 

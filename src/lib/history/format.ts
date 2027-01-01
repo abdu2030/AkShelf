@@ -34,6 +34,8 @@ export function formatHistoryActionSentence(
       return "Logged a rewatch";
     case "REWATCH_REMOVED":
       return "Removed a rewatch";
+    case "PROGRESS_UNDONE":
+      return "Undid a change to the episodes";
   }
 
   // 2. Rating actions: RATED_{x}

@@ -207,55 +207,6 @@ describe("Tracking Server Actions", () => {
         }),
       );
     });
-
-    it("restores title status when undoing episode toggle with revertStatus", async () => {
-      mockAuth.mockResolvedValueOnce({
-        user: { id: "user-123" },
-        expires: "2099-01-01",
-      });
-
-      const upsertUserTitleMock = vi
-        .fn()
-        .mockResolvedValue({ id: "ut-ptw", status: "PLAN_TO_WATCH" });
-
-      vi.mocked(prisma.$transaction).mockImplementationOnce(async (callback) => {
-        const tx = {
-          title: { upsert: vi.fn().mockResolvedValue({ id: "title-1" }) },
-          season: { upsert: vi.fn().mockResolvedValue({ id: "season-1" }) },
-          episode: { upsert: vi.fn().mockResolvedValue({ id: "ep-1" }) },
-          userEpisode: {
-            findMany: vi.fn().mockResolvedValue([]),
-            upsert: vi.fn(),
-            deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
-          },
-          userTitle: {
-            findUnique: vi.fn().mockResolvedValue({ id: "ut-ptw", status: "WATCHING" }),
-            upsert: upsertUserTitleMock,
-          },
-          watchHistory: { create: vi.fn().mockResolvedValue({ id: "wh-1" }) },
-        };
-        return callback(tx as unknown as Parameters<Parameters<typeof prisma.$transaction>[0]>[0]);
-      });
-
-      const result = await toggleEpisodeProgressAction({
-        titleExternalSource: "tmdb",
-        titleExternalId: "1399",
-        seasonNumber: 1,
-        episodeNumber: 1,
-        watched: false,
-        revertStatus: "PLAN_TO_WATCH",
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.status).toBe("PLAN_TO_WATCH");
-      expect(upsertUserTitleMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          update: expect.objectContaining({
-            status: "PLAN_TO_WATCH",
-          }),
-        }),
-      );
-    });
   });
 
   describe("batchSeasonProgressAction", () => {
@@ -315,7 +266,7 @@ describe("Tracking Server Actions", () => {
       expect(revalidatePath).toHaveBeenCalled();
     });
 
-    it("does not trust the client completion hint without verified progress", async () => {
+    it("does not complete a series whose episodes are not known", async () => {
       mockAuth.mockResolvedValueOnce({
         user: { id: "user-123" },
         expires: "2099-01-01",
@@ -350,7 +301,6 @@ describe("Tracking Server Actions", () => {
         watched: true,
         episodeNumbers: [1, 2, 3],
         titleName: "Chernobyl",
-        allSeasonsWatched: true,
       });
 
       expect(result.success).toBe(true);
