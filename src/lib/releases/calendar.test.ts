@@ -25,9 +25,9 @@ const release = (titleId: string, season: number, episode: number, when: string)
 });
 
 /** Such as { "2027-01-04": ["a 1x1-3", "b 1x7 7:30 PM"] } */
-const read = (releases: Releases, timeZone = "UTC", today = "2027-01-01") =>
+const read = (releases: Releases, timeZone = "UTC", first = "2027-01-01") =>
   Object.fromEntries(
-    groupByDay(releases, timeZone, today).map(({ day, entries }) => [
+    groupByDay(releases, timeZone, first).map(({ day, entries }) => [
       day,
       entries.map(({ title, season, firstEpisode, lastEpisode, time }) =>
         [
@@ -57,7 +57,7 @@ describe("groupByDay", () => {
     }
   });
 
-  it("starts with today where the owner is", () => {
+  it("starts with the first day where the owner is", () => {
     const releases = [
       release("a", 1, 1, "2027-01-03"),
       release("b", 1, 1, "2027-01-04"),
@@ -104,22 +104,25 @@ describe("groupByDay", () => {
 });
 
 describe("getCalendar", () => {
-  const now = new Date("2027-01-03T21:30:00Z");
+  const now = new Date("2027-01-31T21:30:00Z");
 
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(prisma.release.findMany).mockResolvedValue([release("a", 1, 1, "2027-01-04")]);
+    vi.mocked(prisma.release.findMany).mockResolvedValue([
+      release("a", 1, 1, "2027-01-31"),
+      release("a", 1, 2, "2027-02-01"),
+    ]);
   });
 
-  it("uses the time zone of the owner for today, and reads one day more", async () => {
+  it("starts with the month of today where the owner is, and reads one day more", async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ timeZone: "Asia/Tokyo" } as never);
     const calendar = await getCalendar("owner", now);
-    expect(calendar).toMatchObject({ timeZone: "Asia/Tokyo", today: "2027-01-04" });
-    expect(calendar.days).toHaveLength(1);
+    expect(calendar).toMatchObject({ timeZone: "Asia/Tokyo", today: "2027-02-01" });
+    expect(calendar.days.map(({ day }) => day)).toEqual(["2027-02-01"]);
     expect(prisma.release.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          airsOn: { gte: new Date("2027-01-03") },
+          airsOn: { gte: new Date("2027-01-31") },
           title: {
             userTitles: {
               some: { userId: "owner", status: { in: ["WATCHING", "PLAN_TO_WATCH"] } },
@@ -132,6 +135,8 @@ describe("getCalendar", () => {
 
   it("starts with UTC, and says that it does not know the time zone", async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ timeZone: null } as never);
-    expect(await getCalendar("owner", now)).toMatchObject({ timeZone: null, today: "2027-01-03" });
+    const calendar = await getCalendar("owner", now);
+    expect(calendar).toMatchObject({ timeZone: null, today: "2027-01-31" });
+    expect(calendar.days).toHaveLength(2);
   });
 });

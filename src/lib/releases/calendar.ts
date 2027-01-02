@@ -2,6 +2,7 @@ import type { MediaType, Release, Title } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
 import { clockIn } from "@/lib/utils/time-zone";
+import { monthOf } from "./month";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -35,17 +36,18 @@ export interface Calendar {
   /** Null until the browser has told where the owner is. Days and times are in UTC then. */
   timeZone: string | null;
   today: string;
+  /** From the start of this month on */
   days: CalendarDay[];
 }
 
 /**
- * Sorts releases into the days of a time zone, from `today` on. With a time, that is the day on which
+ * Sorts releases into the days of a time zone, from the day `first` on. With a time, that is the day on which
  * the owner's clock shows it. A date without a time is that day everywhere.
  */
 export function groupByDay(
   releases: ReleaseWithTitle[],
   timeZone: string,
-  today: string,
+  first: string,
 ): CalendarDay[] {
   const clock = clockIn(timeZone);
   const days = new Map<string, CalendarEntry[]>();
@@ -61,7 +63,7 @@ export function groupByDay(
   );
   for (const { titleId, season, episode, airsOn, airsAt, title } of inOrder) {
     const day = airsAt ? clock.day(airsAt) : airsOn.toISOString().slice(0, 10);
-    if (day < today) continue;
+    if (day < first) continue;
 
     const entries = days.get(day) ?? [];
     days.set(day, entries);
@@ -96,7 +98,7 @@ export function groupByDay(
     .sort((a, b) => a.day.localeCompare(b.day));
 }
 
-/** What comes out from today on, of the titles that the owner is watching or plans to watch. */
+/** What comes out from this month on, of the titles that the owner is watching or plans to watch. */
 export async function getCalendar(userId: string, now = new Date()): Promise<Calendar> {
   return withDbRetry(
     async () => {
@@ -106,11 +108,12 @@ export async function getCalendar(userId: string, now = new Date()): Promise<Cal
       });
       const timeZone = owner?.timeZone ?? null;
       const today = clockIn(timeZone ?? "UTC").day(now);
+      const first = `${monthOf(today)}-01`;
 
       const releases = await prisma.release.findMany({
         where: {
           // The day in UTC can be one earlier than where the owner is.
-          airsOn: { gte: new Date(Date.parse(today) - DAY_MS) },
+          airsOn: { gte: new Date(Date.parse(first) - DAY_MS) },
           title: {
             userTitles: { some: { userId, status: { in: ["WATCHING", "PLAN_TO_WATCH"] } } },
           },
@@ -127,7 +130,7 @@ export async function getCalendar(userId: string, now = new Date()): Promise<Cal
           },
         },
       });
-      return { timeZone, today, days: groupByDay(releases, timeZone ?? "UTC", today) };
+      return { timeZone, today, days: groupByDay(releases, timeZone ?? "UTC", first) };
     },
     { label: "getCalendar" },
   );

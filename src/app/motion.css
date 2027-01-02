@@ -593,6 +593,90 @@
     transform: scale(0.9);
   }
 
+  /* ---------------------------------------------------------------- Calendar */
+
+  /* The days of a new month arrive as a wave, from the side to which the owner moves. */
+  .month-grid td {
+    --from: 0px;
+    --wave: var(--column, 0);
+    animation: month-day 420ms var(--glide) both;
+    animation-delay: calc((var(--wave) + var(--row, 0)) * 16ms);
+  }
+  .month-grid[data-direction="next"] td {
+    --from: 48px;
+  }
+  .month-grid[data-direction="previous"] td {
+    --from: -48px;
+    --wave: 6 - var(--column, 0);
+  }
+  @keyframes month-day {
+    from {
+      opacity: 0;
+      transform: translateX(var(--from)) scale(0.9);
+    }
+  }
+  .month-releases {
+    animation: rise 380ms var(--glide) both;
+  }
+
+  /* The posters of a day lie on each other, and fan out under the pointer. */
+  .month-poster {
+    transition: transform 420ms var(--spring);
+  }
+  .month-day:is(:hover, :focus-visible) .month-poster:nth-child(1) {
+    transform: translateY(-3px) rotate(-5deg);
+  }
+  .month-day:is(:hover, :focus-visible) .month-poster:nth-child(2) {
+    transform: translate(3px, -5px);
+  }
+  .month-day:is(:hover, :focus-visible) .month-poster:nth-child(3) {
+    transform: translate(6px, -3px) rotate(5deg);
+  }
+
+  /* The highlight slides between the two views. */
+  .view-switch {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 3px;
+    border: 1px solid var(--divider);
+    border-radius: 999px;
+    background: var(--panel);
+  }
+  .view-switch::before {
+    content: "";
+    position: absolute;
+    inset: 3px 50% 3px 3px;
+    border-radius: 999px;
+    background: var(--accent-fill);
+    transition: transform 460ms var(--spring);
+  }
+  .view-switch[data-view="month"]::before {
+    transform: translateX(100%);
+  }
+  .view-switch > button {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 38px;
+    padding: 0 16px;
+    border-radius: 999px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: color 200ms ease;
+  }
+  .view-switch > button[aria-pressed="true"] {
+    color: var(--accent-ink);
+  }
+  .view-switch > button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
   /* Filter chips wrap on wide screens and become one swipeable edge-to-edge row on phones. */
   .chip-row {
     display: flex;
