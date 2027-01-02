@@ -4,7 +4,7 @@
 > A private, distraction-free tracker for Movies, TV Shows, and Anime built to answer one question with zero friction: _"Did I watch this?"_
 
 [![CI](https://github.com/abdu2030/AkShelf/actions/workflows/ci.yml/badge.svg)](https://github.com/abdu2030/AkShelf/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/Version-v1.3.0-emerald.svg)](https://github.com/abdu2030/AkShelf/releases)
+[![Version](https://img.shields.io/badge/Version-v1.4.0-emerald.svg)](https://github.com/abdu2030/AkShelf/releases)
 [![Next.js](https://img.shields.io/badge/Next.js-16.4-black.svg?logo=next.js)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue.svg?logo=typescript)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-3.4-38B2AC.svg?logo=tailwind-css)](https://tailwindcss.com/)
@@ -65,6 +65,14 @@ Unified Search ───► Instant Status Badge ───► Track / Episode Ch
 - Your own **tags** in eight colours, with a tag filter in the library.
 - A **viewing timeline** with the date and rating of every rewatch.
 - **Ctrl K** finds a title by a word from its note.
+
+### 🗓️ Release Calendar
+
+- A **calendar** of new episodes and films, as a list or a month with posters, in your own time zone.
+- **Out now** on Home: unwatched episodes of what you are watching, marked with one click.
+- An offer to **resume** a series you finished when a new season comes out.
+- A private link for the **calendar of your phone**, Google Calendar or Outlook.
+- Keeps working when TMDB or AniList are away.
 
 ### ⭐ Personal 1–10 Rating Scale
 

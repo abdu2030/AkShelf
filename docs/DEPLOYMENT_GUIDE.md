@@ -1,7 +1,7 @@
 # AkShelf Production Deployment Guide 🚀
 
 **Target Architecture**: Next.js (Render web service) + PostgreSQL (Supabase with Connection Pooling)  
-**Edition**: v1.3.0 / January 2027
+**Edition**: v1.4.0 / January 2027
 
 ---
 
@@ -225,7 +225,7 @@ A free service goes to sleep after 15 minutes without visitors, and the next vis
    {
      "status": "ok",
      "app": "AkShelf",
-     "version": "1.3.0",
+     "version": "1.4.0",
      "services": {
        "database": {
          "status": "connected"

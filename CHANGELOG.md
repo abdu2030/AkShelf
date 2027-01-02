@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Before you update:** apply the new database migrations `20270102090000_release_calendar` and `20270102150000_new_seasons_and_calendar_link` (`npm run db:deploy`, or paste them into the Supabase SQL Editor, see `docs/DEPLOYMENT_GUIDE.md`). Without it, pages say that the shelf cannot be loaded. Then set `CRON_SECRET` and the daily job up, see "Daily jobs" in the same guide. Without them, release dates stay empty.
+## [1.4.0] - 2027-01-02
+
+This release tells you what comes out and when: a calendar, new episodes on Home, and your dates in the calendar of your phone.
+
+**Before you update:** apply the new database migrations `20270102090000_release_calendar` and `20270102150000_new_seasons_and_calendar_link` (`npm run db:deploy`, or paste them into the Supabase SQL Editor, see `docs/DEPLOYMENT_GUIDE.md`). Without them, pages say that the shelf cannot be loaded. Then set `CRON_SECRET` and the daily job up, see "Daily jobs" in the same guide. Without these two, release dates stay empty.
 
 ### Added
 
@@ -16,10 +20,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Back with new episodes** on Home: when a new season of a series that you finished comes out, AkShelf offers to move it back to Watching, or to skip that season. Nothing changes until you choose, and both can be undone. AniList has a title of its own for every season of an anime, so add those as before.
 - **Calendar on your phone**: a private link in Settings shows your releases in the calendar of your phone, in Google Calendar or in Outlook, and keeps them up to date. You can turn it off or replace it at any time.
 
+### Changed
+
+- AkShelf keeps working when TMDB or AniList are away. A title on your shelf opens with what AkShelf knows, and a line says which catalogue does not answer. This took 8 to 13 seconds. Now it waits three seconds for the first title, and one for the next.
+- The library no longer waits nine seconds for missing posters while a catalogue is away.
+- Search and quick find say which catalogue does not answer and what may be missing. They said "No matches found".
+
 ### Fixed
 
+- A title that is not on your shelf no longer says "Title Not Found" when the catalogue is only away. The page says so and offers to try again.
+- An anime no longer looks like a film while AniList is away.
+- **Continue** on the page of a series saves the episode at once. It waited for the names of the next season.
+- The episodes of a season stay in view while another season loads.
 - Screen readers say what the Copy buttons in Settings copy. They only said "button".
-- A series that you marked as watched without ticking its episodes, and then moved back to Watching, no longer starts at its first episode in "Out now".
 - **Mark Series Watched** works for very long series. A series with 1,100 episodes took at least 13 seconds, and failed if it needed more than 30. It now takes one or two.
 - Opening a season with very many episodes is quick. The list of a season with 1,100 episodes took 5 to 30 seconds to appear.
 - A season that was marked as watched before it was opened kept names such as "Episode 7" for good. It now shows the real names and air dates, also for series that you marked earlier.
