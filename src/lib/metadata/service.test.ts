@@ -177,6 +177,16 @@ describe("MetadataService", () => {
       const results = await service.search("Demon Slayer", { type: "ALL" });
       expect(results).toHaveLength(1);
       expect(results[0].title).toBe("Demon Slayer");
+
+      // A failure is not remembered as "nothing found"
+      vi.mocked(mockTmdb.searchMovies).mockResolvedValue({
+        page: 1,
+        totalPages: 1,
+        totalResults: 1,
+        results: [{ id: 1, title: "Demon Slayer: The Movie", popularity: 10 }],
+      } as never);
+      expect(await service.search("Demon Slayer", { type: "ALL" })).toHaveLength(2);
+      expect(mockAniList.searchAnime).toHaveBeenCalledTimes(1);
     });
   });
 

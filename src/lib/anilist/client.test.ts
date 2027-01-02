@@ -151,27 +151,67 @@ describe("AniList GraphQL Client", () => {
   });
 
   describe("getAiringSchedule", () => {
-    const answer = (data: unknown) => {
-      global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data }) });
+    const answer = (...answers: unknown[]) => {
+      const fetch = vi.fn();
+      for (const data of answers) {
+        fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ data }) });
+      }
+      global.fetch = fetch;
       return new AniListClient({
         rateLimiter: new RateLimiter({ maxRequests: 50, perWindowMs: 1000 }),
       }).getAiringSchedule(21);
     };
-    const startDate = { year: 1999, month: 10, day: 20 };
+    const media = { format: "TV", startDate: { year: 1999, month: 10, day: 20 } };
 
-    it("fetches the airing times with the start date", async () => {
-      const episodes = [{ episode: 1181, airingAt: 1806840000 }];
-      expect(
-        await answer({ Media: { format: "TV", startDate }, Page: { airingSchedules: episodes } }),
-      ).toEqual({ format: "TV", startDate, episodes });
+    it("fetches the airing times with the start date in one request", async () => {
+      const time = { episode: 1181, airingAt: 1806840000 };
+      expect(await answer({ Page: { airingSchedules: [{ ...time, media }] } })).toEqual({
+        ...media,
+        episodes: [time],
+      });
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not keep the owner waiting, who may search in the meantime", async () => {
+      vi.useFakeTimers();
+      try {
+        const pageInfo = { total: 0, currentPage: 1, lastPage: 1, hasNextPage: false, perPage: 20 };
+        global.fetch = vi.fn().mockImplementation(async (_url, { body }) => ({
+          ok: true,
+          json: async () => ({
+            data: {
+              Page: body.includes("airingSchedules")
+                ? { airingSchedules: [{ episode: 1, airingAt: 1806840000, media }] }
+                : { pageInfo, media: [] },
+            },
+          }),
+        }));
+        const client = new AniListClient();
+        const refresh = Promise.all(Array.from({ length: 30 }, () => client.getAiringSchedule(21)));
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(global.fetch).toHaveBeenCalledTimes(18);
+
+        for (let i = 0; i < 10; i++) await client.searchAnime("one piece");
+        await expect(client.searchAnime("one piece")).rejects.toThrow("waiting");
+        expect(global.fetch).toHaveBeenCalledTimes(28);
+
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(await refresh).toHaveLength(30);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("asks for the start date if there are no airing times", async () => {
+      expect(await answer({ Page: { airingSchedules: [] } }, { Media: media })).toEqual({
+        ...media,
+        episodes: [],
+      });
     });
 
     it("throws when the times cannot be read", async () => {
       await expect(
-        answer({
-          Media: { format: "TV", startDate },
-          Page: { airingSchedules: [{ episode: 1, airingAt: "soon" }] },
-        }),
+        answer({ Page: { airingSchedules: [{ episode: 1, airingAt: "soon", media }] } }),
       ).rejects.toThrow("Failed to parse AniList airing schedule");
     });
   });
