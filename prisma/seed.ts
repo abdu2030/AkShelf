@@ -20,6 +20,34 @@ async function withRetry<T>(operation: () => Promise<T>, retries = 5, delayMs = 
   throw lastError;
 }
 
+/** Made-up dates, so that the calendar has something to show. They are counted from today. */
+const comingUp: Record<string, { season: number; episode: number; inDays: number; at?: string }[]> =
+  {
+    Severance: [
+      { season: 3, episode: 1, inDays: 4 },
+      { season: 3, episode: 2, inDays: 4 },
+      { season: 3, episode: 3, inDays: 11 },
+    ],
+    // Half past one at night in Tokyo, which is still the day before in most other places
+    "Jujutsu Kaisen": [
+      { season: 1, episode: 25, inDays: 2, at: "16:30" },
+      { season: 1, episode: 26, inDays: 9, at: "16:30" },
+    ],
+  };
+
+function getReleases(titleId: string, title: string) {
+  return (comingUp[title] ?? []).map(({ season, episode, inDays, at }) => {
+    const day = new Date(Date.now() + inDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    return {
+      titleId,
+      season,
+      episode,
+      airsOn: new Date(day),
+      airsAt: at ? new Date(`${day}T${at}:00Z`) : null,
+    };
+  });
+}
+
 async function seed() {
   const isCleanMode =
     process.env.SEED_MODE === "clean" ||
@@ -175,6 +203,9 @@ async function seed() {
         }
       }
     }
+
+    await prisma.release.deleteMany({ where: { titleId: titleRecord.id } });
+    await prisma.release.createMany({ data: getReleases(titleRecord.id, item.title) });
 
     // Upsert UserTitle relationship
     await prisma.userTitle.upsert({

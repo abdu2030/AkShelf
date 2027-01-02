@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   Bookmark,
+  CalendarDays,
   CornerDownLeft,
   Download,
   Film,
@@ -213,6 +214,13 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
         keywords: "plan to watch later backlog",
         icon: <Bookmark className={icon} />,
         run: go("/watchlist"),
+      },
+      {
+        key: "calendar",
+        label: "Calendar",
+        keywords: "upcoming releases episodes dates schedule",
+        icon: <CalendarDays className={icon} />,
+        run: go("/calendar"),
       },
       {
         key: "history",
