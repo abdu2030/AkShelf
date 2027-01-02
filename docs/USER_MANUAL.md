@@ -249,6 +249,12 @@ Choose **All time** or a year above the numbers, also with the arrow keys. The y
 - On a touch screen, tap a day to choose it, and then **Show**. Swipe to see the rest of the year. The two arrows lead to the day before and after on which you watched something.
 - With the keyboard, the arrow keys move by a day or a week, Page Up and Page Down by a month, and Home and End to the first and the last day. Enter opens the list.
 
+Below are three charts. **Table** shows the numbers of a chart as a table, and press it again for the chart.
+
+- **Films and episodes per month**: the months of the year, or the last twelve months for **All time**. Films and episodes each have a scale of their own, so compare the numbers and not the heights of the two.
+- **Genres**: how many of the titles you watched have a genre. A title can have several, so the shares add up to more than 100%. The chart shows the eight most frequent ones, and the table all of them.
+- **Your ratings**: how often you gave each rating. A rating of 8.9 is part of 8. A year has the ratings of what you watched in it, and **All time** has all of them.
+
 **Good to know** lists what the numbers leave out:
 
 - What has no date counts for all time, but in no year and no streak. Add a date on the page of the title.

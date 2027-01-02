@@ -22,6 +22,8 @@ const period = (year: number | null, changes: Partial<Period> = {}): Period => (
   currentStreak: null,
   undated: 0,
   untickedSeries: [],
+  genres: { genres: [], titles: 0, withoutGenre: 0 },
+  ratings: { counts: Array(10).fill(0), rated: 0, average: null },
   ...changes,
 });
 const streak = (days: number, from: string, to: string) => ({ days, from, to });

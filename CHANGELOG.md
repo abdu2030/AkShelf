@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Insights**: a new page with the hours you watched, your films and episodes, and your longest and current streak of days in a row. Choose a year, or all time. Films and episodes of unknown length are named, and add no time. On a phone, the page is at the top, next to Settings.
 - **Activity** on Insights: a square for every day of a year, larger and stronger the more you watched. A day opens a list of the films and episodes that you watched then. It works with the mouse, by touch and with the arrow keys, and a screen reader names every day.
+- **Charts** on Insights: your films and episodes per month, your genres and your ratings, for a year or all time. **Table** shows the numbers of a chart as a table, which a screen reader always finds.
 - AkShelf saves how long your films and episodes are. The daily job fetches the lengths of everything you have watched. Backups contain them.
 
 ### Changed

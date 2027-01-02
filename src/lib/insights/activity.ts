@@ -1,8 +1,10 @@
 import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
 import type { MediaType } from "@/lib/metadata/types";
+import { yearOf } from "@/lib/releases/month";
 import { watchDayOf } from "@/lib/releases/release-day";
 import { clockIn } from "@/lib/utils/time-zone";
+import { nameGenres } from "./genres";
 import { withViewings } from "./viewings";
 
 /** The films, or the episodes, that were watched on a day. */
@@ -26,12 +28,25 @@ export interface UntickedSeries {
   day: string | null;
 }
 
+/** What the catalogue and the owner say about a title that was watched or rated. */
+export interface ShelfTitle {
+  /** By one name each, see `nameGenres` */
+  genres: string[];
+  /** From 1 to 10 */
+  rating: number | null;
+  /** Whether something of it was watched, also if nobody knows how many episodes */
+  isWatched: boolean;
+  /** Those in which it was watched */
+  years: number[];
+}
+
 export interface Activity {
   /** Where the owner is. Null until the first visit has told. */
   timeZone: string | null;
   today: string;
   viewings: Viewings[];
   untickedSeries: UntickedSeries[];
+  titles: ShelfTitle[];
 }
 
 /** The database adds up, because sending every episode of a big shelf takes several times as long. */
@@ -46,44 +61,64 @@ const readViewings = (userId: string, timeZone: string | null, now: Date) =>
     FROM viewings
     GROUP BY is_film, rewatch_id IS NOT NULL, viewings.day`;
 
-/** Nobody knows how many of their episodes were watched, so they are named and not counted. */
-const readUntickedSeries = (userId: string) =>
-  prisma.userTitle.findMany({
-    where: {
-      userId,
-      status: "WATCHED",
-      title: {
-        type: { not: "MOVIE" },
-        // Not `not: true`, which leaves out those of which nobody knows yet
-        OR: [{ isFilm: false }, { isFilm: null }],
-        seasons: { none: { episodes: { some: { userEpisodes: { some: { userId } } } } } },
-      },
-    },
-    select: { watchedAt: true, title: { select: { id: true, title: true, type: true } } },
-    orderBy: { title: { title: "asc" } },
-  });
+interface TitleRow extends Omit<UntickedSeries, "day">, Pick<ShelfTitle, "genres" | "rating"> {
+  isMarked: boolean;
+  watchedAt: Date | null;
+  /** Whether it is part of the viewings, and in which years. Null stands for no date. */
+  isCounted: boolean;
+  years: (number | null)[] | null;
+}
+
+/** All titles that were watched or rated, also those that are no longer on the shelf. */
+const readTitles = (userId: string, timeZone: string | null, now: Date) =>
+  prisma.$queryRaw<TitleRow[]>`
+    ${withViewings(userId, timeZone, now)},
+    counted AS (
+      SELECT title_id, array_agg(year) AS years
+      FROM (SELECT DISTINCT title_id, date_part('year', day)::int AS year FROM viewings) AS each
+      GROUP BY title_id
+    )
+    SELECT t.id, t.title, t.type, t.genres, ut.rating, ut.watched_at AS "watchedAt",
+      ut.status IS NOT DISTINCT FROM 'WATCHED' AS "isMarked",
+      c.title_id IS NOT NULL AS "isCounted", c.years
+    FROM (SELECT * FROM user_titles WHERE user_id = ${userId}) ut
+    FULL JOIN counted c ON c.title_id = ut.title_id
+    JOIN titles t ON t.id = COALESCE(c.title_id, ut.title_id)
+    WHERE c.title_id IS NOT NULL OR ut.rating IS NOT NULL OR ut.status = 'WATCHED'
+    ORDER BY t.title`;
 
 /** What the owner watched on which day, by the rules in `withViewings`. Fails if it cannot be read: zeros would be wrong. */
 export async function readActivity(userId: string, now = new Date()): Promise<Activity> {
-  const [timeZone, viewings, unticked] = await withDbRetry(
+  const [timeZone, viewings, rows] = await withDbRetry(
     async () => {
       const owner = await prisma.user.findUnique({
         where: { id: userId },
         select: { timeZone: true },
       });
       const zone = owner?.timeZone ?? null;
-      return Promise.all([zone, readViewings(userId, zone, now), readUntickedSeries(userId)]);
+      return Promise.all([zone, readViewings(userId, zone, now), readTitles(userId, zone, now)]);
     },
     { label: "readActivity" },
   );
   const clock = clockIn(timeZone ?? "UTC");
+  const titles = rows.map((row) => ({
+    ...row,
+    // Nobody knows how many of its episodes were watched, so it is named and not counted.
+    isUnticked: row.isMarked && !row.isCounted,
+    day: row.watchedAt && watchDayOf(row.watchedAt, clock),
+  }));
   return {
     timeZone,
     today: clock.day(now),
     viewings,
-    untickedSeries: unticked.map(({ watchedAt, title }) => ({
-      ...title,
-      day: watchedAt && watchDayOf(watchedAt, clock),
+    untickedSeries: titles
+      .filter(({ isUnticked }) => isUnticked)
+      .map(({ id, title, type, day }) => ({ id, title, type, day })),
+    titles: titles.map(({ genres, rating, isCounted, isUnticked, years, day }) => ({
+      genres: nameGenres(genres),
+      rating,
+      isWatched: isCounted || isUnticked,
+      years: (years ?? [isUnticked && day ? yearOf(day) : null]).filter((year) => year !== null),
     })),
   };
 }

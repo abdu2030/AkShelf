@@ -16,8 +16,8 @@ import {
   weeksIn,
   type Span,
 } from "@/lib/insights/heatmap";
-import { yearOf, type DayCounts } from "@/lib/insights/statistics";
-import { isRealDay } from "@/lib/releases/month";
+import type { DayCounts } from "@/lib/insights/statistics";
+import { isRealDay, yearOf } from "@/lib/releases/month";
 import { cn } from "@/lib/utils/cn";
 import { plural } from "@/lib/utils/format";
 

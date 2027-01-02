@@ -8,10 +8,17 @@ import { RollingNumber } from "@/components/motion/rolling-number";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { UntickedSeries } from "@/lib/insights/activity";
 import { nameViewings } from "@/lib/insights/describe";
-import type { Count, DayCounts, Statistics, Streak } from "@/lib/insights/statistics";
+import {
+  countByMonth,
+  type Count,
+  type DayCounts,
+  type Statistics,
+  type Streak,
+} from "@/lib/insights/statistics";
 import { cn } from "@/lib/utils/cn";
-import { formatDay, plural } from "@/lib/utils/format";
+import { formatDay, formatNumber, plural } from "@/lib/utils/format";
 import { showInAddress } from "@/lib/utils/show-in-address";
+import { GenreChart, MonthChart, RatingChart } from "./charts";
 import { Heatmap } from "./heatmap";
 import { InsightsHeader } from "./insights-header";
 import { YearSwitch, nameOf } from "./year-switch";
@@ -60,7 +67,7 @@ function Figure({ value, unit }: { value: number | string; unit?: string }) {
   return (
     <span className="inline-flex items-baseline gap-2">
       <RollingNumber
-        value={typeof value === "number" ? value.toLocaleString("en-US") : value}
+        value={typeof value === "number" ? formatNumber(value) : value}
         className="text-5xl font-semibold tabular-nums tracking-tight text-ink sm:text-6xl"
       />
       {unit && <span className="text-base font-medium text-ink-muted sm:text-lg">{unit}</span>}
@@ -317,6 +324,12 @@ export function InsightsView({ periods, days, today, timeZone }: InsightsViewPro
             startDay={address.get("day")}
             onChoose={(day) => show(period.year, day)}
           />
+          {/* Without a key, so that the bars glide from year to year */}
+          <MonthChart months={countByMonth(days, period.year, today)} year={period.year} />
+          <div className="grid gap-4 sm:gap-5 lg:grid-cols-2">
+            <GenreChart counts={period.genres} year={period.year} />
+            <RatingChart counts={period.ratings} year={period.year} />
+          </div>
         </>
       )}
       <LeftOut undated={undated} series={untickedSeries} />

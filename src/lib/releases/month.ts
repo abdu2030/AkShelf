@@ -3,6 +3,7 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 const write = (time: number) => new Date(time).toISOString().slice(0, 10);
 
+export const yearOf = (day: string) => Number(day.slice(0, 4));
 export const monthOf = (day: string) => day.slice(0, 7);
 
 /** Whether a text from outside is a day that exists. */

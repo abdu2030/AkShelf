@@ -19,7 +19,7 @@ export function withViewings(userId: string, timeZone: string | null, now: Date)
     SELECT id, NULLIF(runtime, 0) AS runtime, type = 'MOVIE' OR is_film IS TRUE AS is_film
     FROM titles
   ),
-  ticked AS (
+  ticked AS NOT MATERIALIZED (
     SELECT t.id AS title_id, s.season_number, e.episode_number, ue.watched_at, e.air_date,
       COALESCE(NULLIF(e.runtime, 0), t.runtime) AS runtime
     FROM user_episodes ue
