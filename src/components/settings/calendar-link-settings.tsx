@@ -30,6 +30,8 @@ export type CalendarLinkState =
       lastRead: string | null;
     };
 
+const PANEL_ID = "calendar-link";
+
 const QUESTIONS = {
   renew: {
     title: "Make a new link?",
@@ -58,10 +60,20 @@ export function CalendarLinkSettings({ state }: { state: CalendarLinkState }) {
     if (removals > 0) headingRef.current?.focus();
   }, [removals]);
 
+  // This panel appears after the page, so the browser does not find it when a link leads here.
+  useEffect(() => {
+    if (window.location.hash === `#${PANEL_ID}`) {
+      document.getElementById(PANEL_ID)?.scrollIntoView();
+    }
+  }, []);
+
   const run = (action: () => Promise<string | undefined>) =>
     startTransition(async () => {
       const error = await action().catch((thrown) =>
-        describeActionError(thrown, "Nothing was changed. Check your connection."),
+        describeActionError(
+          thrown,
+          "AkShelf did not answer. Check your connection, then reload this page to see whether the link has changed.",
+        ),
       );
       setIsAsking(false);
       if (error) showToast({ type: "error", message: error });
@@ -90,7 +102,7 @@ export function CalendarLinkSettings({ state }: { state: CalendarLinkState }) {
 
   const isOn = state.status === "on";
   return (
-    <section id="calendar-link" className="panel scroll-mt-24 space-y-4 p-6">
+    <section id={PANEL_ID} className="panel scroll-mt-24 space-y-4 p-6">
       <div className="flex items-center gap-2.5 text-accent">
         <CalendarPlus className="h-5 w-5" aria-hidden="true" />
         <h2

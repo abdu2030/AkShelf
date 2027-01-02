@@ -30,7 +30,7 @@ test("marking a film as unwatched can be undone, also after the connection was l
   await expect(page.getByText("Could not undo. Check your connection.")).toBeVisible();
   await expect(box(page)).not.toBeChecked();
   await context.setOffline(false);
-  await page.getByRole("button", { name: "Try again" }).click();
+  await page.getByRole("alert").getByRole("button", { name: "Try again" }).click();
   await expect(box(page)).toBeChecked();
   await expect(status(page)).toHaveAccessibleName(/Watched$/, SAVED);
 

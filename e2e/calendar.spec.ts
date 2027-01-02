@@ -81,6 +81,30 @@ test.describe("in Addis Ababa", () => {
     await expect(link).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { name: "Jujutsu Kaisen", level: 1 })).toBeVisible();
+
+    // The way back leads to the same day.
+    await page.goBack();
+    await expect(day).toHaveAccessibleName(/Jujutsu Kaisen/);
+  });
+
+  test("a page that stays open overnight asks for the new day, once", async ({ page }) => {
+    await page.clock.install({ time: new Date() });
+    await openIn(page, "Addis Ababa");
+    await page.waitForLoadState("networkidle");
+    let asked = 0;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && request.url().endsWith("/calendar")) asked += 1;
+    });
+    await page.clock.runFor("24:00:00");
+    await expect.poll(() => asked).toBe(1);
+    await page.clock.runFor("10:00");
+    expect(asked).toBe(1);
+  });
+
+  test("the way to the calendar of the phone leads to the right place", async ({ page }) => {
+    await openIn(page, "Addis Ababa");
+    await page.getByRole("link", { name: "in the calendar of your phone" }).click();
+    await expect(page.getByRole("heading", { name: "Calendar on your phone" })).toBeInViewport();
   });
 
   test.describe("on a small phone", () => {

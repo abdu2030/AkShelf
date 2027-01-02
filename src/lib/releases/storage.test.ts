@@ -30,7 +30,9 @@ describe("refreshReleases", () => {
     await refreshReleases(title);
 
     expect(ask).toHaveBeenCalledExactlyOnceWith("anilist", "21", "ANIME");
-    expect(prisma.release.deleteMany).toHaveBeenCalledWith({ where: { titleId: "t1" } });
+    expect(prisma.release.deleteMany).toHaveBeenCalledWith({
+      where: { titleId: "t1", season: { gte: 1 } },
+    });
     expect(prisma.release.createMany).toHaveBeenCalledWith({
       data: [
         { titleId: "t1", season: 1, episode: 1, airsOn: new Date("2027-01-01"), airsAt },
@@ -39,9 +41,23 @@ describe("refreshReleases", () => {
     });
   });
 
+  it("keeps the dates of the seasons before the ones that the catalogue tells about", async () => {
+    vi.spyOn(metadataService, "getReleases").mockResolvedValue([
+      { season: 4, episode: 1, airsOn: "2027-05-01", airsAt: null },
+      { season: 3, episode: 8, airsOn: "2026-12-30", airsAt: null },
+    ]);
+    await refreshReleases(title);
+    expect(prisma.release.deleteMany).toHaveBeenCalledWith({
+      where: { titleId: "t1", season: { gte: 3 } },
+    });
+  });
+
   it("remembers that a title was checked, also if nothing is announced", async () => {
     vi.spyOn(metadataService, "getReleases").mockResolvedValue([]);
     await refreshReleases(title);
+    expect(prisma.release.deleteMany).toHaveBeenCalledWith({
+      where: { titleId: "t1", season: { gte: 0 } },
+    });
     expect(prisma.title.update).toHaveBeenCalledWith({
       where: { id: "t1" },
       data: { releasesCheckedAt: expect.any(Date) },

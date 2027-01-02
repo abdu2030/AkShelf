@@ -1,4 +1,5 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma, WatchStatus } from "@prisma/client";
+import { answerInTime } from "@/lib/metadata/outage";
 import { metadataService } from "@/lib/metadata/service";
 import type { ExternalSource, MediaType, NormalizedSeason } from "@/lib/metadata/types";
 import type { EntryState } from "@/lib/validation/tracking";
@@ -11,10 +12,11 @@ export async function loadCompletionSeasons(
   type?: MediaType,
 ): Promise<NormalizedSeason[] | null> {
   try {
-    return await metadataService.getTitleSeasons(source, id, type);
-  } catch {
     // Recording progress must still work during a provider outage. Unknown
     // season totals cannot establish that a whole series is complete.
+    const seasons = metadataService.getTitleSeasons(source, id, type);
+    return (await answerInTime(source, seasons)) ?? null;
+  } catch {
     return null;
   }
 }
@@ -22,6 +24,10 @@ export async function loadCompletionSeasons(
 /** The status and dates of a shelf entry, as an undo brings them back. */
 export const entryStateOf = (entry: EntryState | null): EntryState | null =>
   entry && { status: entry.status, startedAt: entry.startedAt, watchedAt: entry.watchedAt };
+
+/** Who goes on with a series wants to hear about its new seasons again, also if they skipped one. */
+export const wantsNewSeasons = (status: WatchStatus) =>
+  status === "WATCHING" ? { skippedSeason: null } : {};
 
 /** Reconcile the parent status after writing this user's episode progress at `now`. */
 export async function reconcileEpisodeStatus(
@@ -68,7 +74,7 @@ export async function reconcileEpisodeStatus(
   };
   await tx.userTitle.upsert({
     where: { userId_titleId: { userId, titleId } },
-    update: { status, watchedAt: after.watchedAt },
+    update: { status, watchedAt: after.watchedAt, ...wantsNewSeasons(status) },
     create: { userId, titleId, ...after },
   });
   return {

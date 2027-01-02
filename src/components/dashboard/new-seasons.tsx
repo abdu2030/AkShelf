@@ -20,7 +20,7 @@ import { failed, titleOf, useNeighbourFocus } from "./card-rail";
 const hasSeasons = (item: NewSeason) => item.externalSource === "tmdb";
 
 function describeNews(item: NewSeason) {
-  if (!hasSeasons(item)) return "New episodes are out";
+  if (!hasSeasons(item)) return "There is more to watch";
   return item.episodesOut === null
     ? `More of season ${item.season} is out`
     : `Season ${item.season} has started`;
@@ -181,7 +181,9 @@ export function NewSeasons({ items, today }: { items: NewSeason[]; today: string
   const skip = (item: NewSeason) =>
     answer(
       item,
-      `Skipped ${describeSkipped(item)}.`,
+      hasSeasons(item)
+        ? `Skipped ${describeSkipped(item)}.`
+        : `You will not be asked about ${item.title} again.`,
       () => skipSeasonAction({ titleId: item.id, season: item.season }),
       () => skipSeasonAction({ titleId: item.id, season: null }),
     );

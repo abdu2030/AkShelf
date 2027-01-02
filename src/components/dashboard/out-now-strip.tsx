@@ -23,11 +23,13 @@ function OutNowCard({
   item,
   today,
   isMarked,
+  isBusy,
   onWatched,
 }: {
   item: OutNowItem;
   today: string;
   isMarked: boolean;
+  isBusy: boolean;
   onWatched: () => void;
 }) {
   const position = formatEpisodePosition(item.season, item.episode);
@@ -64,7 +66,7 @@ function OutNowCard({
       <button
         type="button"
         aria-label={`Mark ${position} of ${item.title} as watched`}
-        aria-disabled={isMarked}
+        aria-disabled={isBusy}
         data-marked={isMarked}
         onClick={onWatched}
         className="out-now-button"
@@ -75,9 +77,16 @@ function OutNowCard({
   );
 }
 
+/** What is being saved, by the id of the title */
+type Busy = Record<string, "marked" | "undone">;
+
 /** What is out of the series that the owner is watching, each with a button for the next episode. */
 export function OutNowStrip({ items, today }: { items: OutNowItem[]; today: string }) {
-  const [marked, mark] = useOptimistic<string[], string>([], (ids, id) => [...ids, id]);
+  // While it is undone, its button must not mark the episode after it.
+  const [busy, setBusy] = useOptimistic<Busy, Busy>({}, (current, next) => ({
+    ...current,
+    ...next,
+  }));
   const [, startTransition] = useTransition();
   const { showToast, dismissToast } = useToast();
   const toastId = useRef("");
@@ -94,6 +103,7 @@ export function OutNowStrip({ items, today }: { items: OutNowItem[]; today: stri
 
   const undo = (item: OutNowItem, change: ProgressChange) =>
     startTransition(async () => {
+      setBusy({ [item.id]: "undone" });
       const result = await undoProgressAction({ ...titleOf(item), change }).catch(failed);
       if (!result.success) showError("Could not undo", result.error, () => undo(item, change));
     });
@@ -102,7 +112,7 @@ export function OutNowStrip({ items, today }: { items: OutNowItem[]; today: stri
     // An undo of an earlier change would mix with this one.
     dismissToast(toastId.current);
     startTransition(async () => {
-      mark(item.id);
+      setBusy({ [item.id]: "marked" });
       const { success, error, status, change } = await toggleEpisodeProgressAction({
         ...titleOf(item),
         titleName: item.title,
@@ -166,9 +176,10 @@ export function OutNowStrip({ items, today }: { items: OutNowItem[]; today: stri
             <OutNowCard
               item={item}
               today={today}
-              isMarked={marked.includes(item.id)}
+              isMarked={busy[item.id] === "marked"}
+              isBusy={item.id in busy}
               onWatched={() => {
-                if (marked.includes(item.id)) return;
+                if (item.id in busy) return;
                 focusedRef.current = index;
                 markWatched(item);
               }}

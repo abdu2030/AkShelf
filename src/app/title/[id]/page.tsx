@@ -7,6 +7,8 @@ import { WatchStatusType } from "@/components/ui/status-badge";
 import { MediaType } from "@/components/title/media-card";
 import { formatRating } from "@/lib/utils/format";
 import { metadataService } from "@/lib/metadata";
+import { answerInTime, isMissingTitle } from "@/lib/metadata/outage";
+import { CatalogueAwayNotice, TitleOutOfReach } from "@/components/title/catalogue-away";
 import { CastMemberItem, CastPreview } from "@/components/title/cast-preview";
 import { MetadataPanel } from "@/components/title/metadata-panel";
 import { TitleHero } from "@/components/title/title-hero";
@@ -69,6 +71,8 @@ interface ResolvedTitleData {
   cast?: CastMemberItem[];
   totalEpisodes?: number | null;
   catalogVerified?: boolean;
+  /** The catalogue did not answer, so this is only what the shelf knows. */
+  isCatalogueAway?: boolean;
   userStatus?: WatchStatusType | null;
   userRating?: number | null;
   startedAt?: string | null;
@@ -94,12 +98,13 @@ interface ResolvedTitleData {
 
 // Unified resolver for database titles, external IDs, and search navigation.
 // A failed shelf query throws: going on without it would show a tracked title as untracked.
+// Gives the name of the catalogue if only that could tell whether there is such a title.
 async function resolveTitleDetails(
   id: string,
   userId: string,
   hintType?: MediaType,
   hintSeason?: number,
-): Promise<ResolvedTitleData | null> {
+): Promise<ResolvedTitleData | "tmdb" | "anilist" | null> {
   const decodedId = decodeURIComponent(id).trim();
   const readAt = Date.now();
 
@@ -190,9 +195,13 @@ async function resolveTitleDetails(
   const watchedAt = userTitle?.watchedAt ? userTitle.watchedAt.toISOString() : null;
   const userNote = userTitle?.note ?? null;
 
+  let isCatalogueAway = false;
   if (source && externalId) {
     try {
-      const mediaResult = await metadataService.getTitleDetails(source, externalId, effectiveType);
+      const details = metadataService.getTitleDetails(source, externalId, effectiveType);
+      // A title on the shelf can be shown without them.
+      const mediaResult = await (dbTitle ? answerInTime(source, details) : details);
+      isCatalogueAway = !mediaResult;
       if (mediaResult) {
         if (dbTitle && mediaResult.seasons) {
           const missingOrChanged = mediaResult.seasons.filter((season) => {
@@ -272,12 +281,12 @@ async function resolveTitleDetails(
                   ? hintSeason
                   : seasons[0].seasonNumber;
               try {
-                const seasonDetails = await metadataService.getTvSeason(
-                  externalId,
-                  targetSeasonNum,
+                const seasonDetails = await answerInTime(
+                  source,
+                  metadataService.getTvSeason(externalId, targetSeasonNum),
                 );
                 seasons = seasons.map((s) =>
-                  s.seasonNumber === targetSeasonNum ? seasonDetails : s,
+                  s.seasonNumber === targetSeasonNum && seasonDetails ? seasonDetails : s,
                 );
               } catch {
                 // Keep season summaries if season details unavailable
@@ -316,6 +325,7 @@ async function resolveTitleDetails(
         };
       }
     } catch (err) {
+      isCatalogueAway = !isMissingTitle(err);
       console.warn(
         "[TitleDetailPage] External metadata fetch unavailable:",
         err instanceof Error ? err.message : err,
@@ -336,6 +346,7 @@ async function resolveTitleDetails(
       posterUrl: dbTitle.posterUrl,
       backdropUrl: dbTitle.backdropUrl,
       genres: dbTitle.genres,
+      isCatalogueAway,
       userStatus,
       userRating,
       startedAt,
@@ -356,7 +367,7 @@ async function resolveTitleDetails(
     };
   }
 
-  return null;
+  return isCatalogueAway ? source : null;
 }
 
 export default async function TitleDetailPage({ params, searchParams }: TitleDetailPageProps) {
@@ -397,12 +408,20 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
     );
   }
 
+  if (typeof titleData === "string") {
+    return (
+      <AppShell>
+        <TitleOutOfReach source={titleData} />
+      </AppShell>
+    );
+  }
+
   const isMovie =
     titleData.type === "MOVIE" ||
     (titleData.type === "ANIME" &&
-      (!titleData.seasons ||
-        titleData.seasons.length === 0 ||
-        (titleData.seasons.length === 1 &&
+      // An anime without seasons is a film if AniList says so. The shelf may just not know them yet.
+      ((titleData.catalogVerified && !titleData.seasons?.length) ||
+        (titleData.seasons?.length === 1 &&
           titleData.seasons[0].episodeCountKnown !== false &&
           titleData.seasons[0].episodeCount <= 1)));
 
@@ -452,16 +471,17 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
   if (
     !isMovie &&
     titleData.externalSource === "tmdb" &&
+    !titleData.isCatalogueAway &&
     targetSeason &&
     needsDetails(targetSeason)
   ) {
     try {
-      const loaded = await metadataService.getTvSeason(
-        titleData.externalId,
-        targetSeason.seasonNumber,
+      const loaded = await answerInTime(
+        titleData.externalSource,
+        metadataService.getTvSeason(titleData.externalId, targetSeason.seasonNumber),
       );
       titleData.seasons = titleData.seasons?.map((s) =>
-        s.seasonNumber === loaded.seasonNumber
+        loaded && s.seasonNumber === loaded.seasonNumber
           ? { ...loaded, episodes: withDetails(s.episodes, loaded.episodes) }
           : s,
       );
@@ -484,6 +504,8 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
             Back to Library
           </Link>
         </div>
+
+        {titleData.isCatalogueAway && <CatalogueAwayNotice source={titleData.externalSource} />}
 
         {/* 1. Hero Title Section (Section 8.3 & Page 38) */}
         <TitleHero

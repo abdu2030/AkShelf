@@ -102,7 +102,7 @@ export function SeasonEpisodesSection({
   const [dynamicEpisodesBySeason, setDynamicEpisodesBySeason] = useState<
     Record<number, EpisodeItem[]>
   >({});
-  const [isLoadingEpisodes, setIsLoadingEpisodes] = useState<boolean>(false);
+  const [loadingSeasons, setLoadingSeasons] = useState<number[]>([]);
   const { showToast, dismissToast } = useToast();
   const toastId = useRef("");
 
@@ -232,11 +232,12 @@ export function SeasonEpisodesSection({
     // Ask the catalogue once in a visit. It may not know the name of every episode either.
     if (
       !dynamicEpisodesBySeason[seasonNum] &&
+      !loadingSeasons.includes(seasonNum) &&
       (!targetSeason || needsDetails(targetSeason)) &&
       titleExternalSource &&
       titleExternalId
     ) {
-      setIsLoadingEpisodes(true);
+      setLoadingSeasons((loading) => [...loading, seasonNum]);
       try {
         const res = await fetchSeasonEpisodesAction({
           titleExternalSource,
@@ -263,7 +264,7 @@ export function SeasonEpisodesSection({
       } catch (err) {
         console.warn("[SeasonEpisodesSection] Failed to dynamically load season episodes:", err);
       } finally {
-        setIsLoadingEpisodes(false);
+        setLoadingSeasons((loading) => loading.filter((number) => number !== seasonNum));
       }
     }
   };
@@ -505,10 +506,12 @@ export function SeasonEpisodesSection({
             onClick={() => {
               const targetSeason = seriesProgress.nextUp!.seasonNumber;
               const targetEp = seriesProgress.nextUp!.episodeNumber;
+              // First, because one action waits for the other, and the names of the episodes can
+              // take seconds.
+              handleToggle(targetEp, targetSeason);
               if (selectedSeasonNumber !== targetSeason) {
                 handleSelectSeason(targetSeason);
               }
-              handleToggle(targetEp, targetSeason);
             }}
             className="self-start sm:self-auto shadow-md"
           >
@@ -598,7 +601,7 @@ export function SeasonEpisodesSection({
 
       {/* 4. Episode List Breakdown (Loading, Episodes, or Spec Empty State) */}
       <div className="space-y-2">
-        {isLoadingEpisodes ? (
+        {activeEpisodes.length === 0 && loadingSeasons.includes(activeSeason.seasonNumber) ? (
           <div className="space-y-2">
             {[1, 2, 3, 4].map((i) => (
               <div

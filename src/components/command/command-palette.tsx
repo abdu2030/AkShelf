@@ -25,6 +25,8 @@ import { ExcerptText } from "@/components/search/excerpt-text";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { statusConfig } from "@/components/ui/status-badge";
 import { tagHref } from "@/lib/library/filters";
+import { describeOutage } from "@/lib/metadata/outage";
+import type { ExternalSource } from "@/lib/metadata/types";
 import { findTags, toTagName } from "@/lib/tags/tag";
 import { cn } from "@/lib/utils/cn";
 import { findExcerpt, type Excerpt } from "@/lib/utils/excerpt";
@@ -59,6 +61,8 @@ interface TitleSearch {
   onShelf: SearchResultItem[];
   tags: FoundTag[];
   results: SearchResultItem[];
+  /** The catalogues that did not answer. */
+  away: ExternalSource[];
   /** False while only the shelf has answered, and not the catalogues. */
   isComplete: boolean;
   failed: boolean;
@@ -69,6 +73,7 @@ const NO_SEARCH: TitleSearch = {
   onShelf: [],
   tags: [],
   results: [],
+  away: [],
   isComplete: true,
   failed: false,
 };
@@ -142,13 +147,15 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     if (!canSearch) return;
     const controller = new AbortController();
-    const load = async (scope = ""): Promise<Pick<TitleSearch, "onShelf" | "tags" | "results">> => {
+    const load = async (
+      scope = "",
+    ): Promise<Omit<TitleSearch, "query" | "isComplete" | "failed">> => {
       const response = await fetch(`/api/search?q=${encodeURIComponent(query)}${scope}`, {
         signal: controller.signal,
       });
       if (!response.ok) throw new Error(`Search failed with status ${response.status}`);
-      const { onShelf = [], tags = [], results = [] } = await response.json();
-      return { onShelf, tags, results };
+      const { onShelf = [], tags = [], results = [], away = [] } = await response.json();
+      return { onShelf, tags, results, away };
     };
     const timer = setTimeout(() => {
       // The shelf answers at once, the catalogues may take seconds. The second answer has both.
@@ -372,6 +379,7 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
   let status = "";
   if (canSearch && !isSearching) {
     if (search.failed) status = "Title search is unavailable right now.";
+    else if (search.away.length > 0) status = describeOutage(search.away);
     else if (titles.length === 0 && !hasOwn) status = "No titles match. Try the full search.";
   }
 

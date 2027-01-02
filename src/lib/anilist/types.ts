@@ -77,6 +77,9 @@ export const AniListScheduleSchema = AniListMediaSchema.pick({
   format: true,
   startDate: true,
 }).extend({
+  /** Only asked for if there are no airing times */
+  endDate: AniListFuzzyDateSchema.nullable().optional(),
+  total: z.number().int().nullable().optional(),
   episodes: z.array(z.object({ episode: z.number().int(), airingAt: z.number().int() })),
 });
 export type AniListSchedule = z.infer<typeof AniListScheduleSchema>;

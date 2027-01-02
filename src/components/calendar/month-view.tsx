@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import type { CalendarDay, CalendarEntry } from "@/lib/releases/calendar";
-import { addMonths, monthOf, moveByKey, weeksOf } from "@/lib/releases/month";
+import { addMonths, isRealDay, monthOf, moveByKey, weeksOf } from "@/lib/releases/month";
 import { cn } from "@/lib/utils/cn";
 import { CalendarPoster, CalendarRow } from "./calendar-row";
 import { describeDay, writeDay, writeMonth } from "./describe";
@@ -69,13 +69,14 @@ interface Chosen {
 export function MonthView({
   days,
   today,
-  startMonth,
-  onMonthChange,
+  startDay,
+  onChoose,
 }: {
   days: CalendarDay[];
   today: string;
-  startMonth: string | null;
-  onMonthChange: (month: string) => void;
+  /** From the address, so it can be anything */
+  startDay: string | null;
+  onChoose: (day: string) => void;
 }) {
   const firstMonth = monthOf(today);
   const lastMonth = monthOf(days.at(-1)?.day ?? today);
@@ -85,7 +86,8 @@ export function MonthView({
     month === firstMonth ? today : (firstReleaseIn(month) ?? `${month}-01`);
 
   const [chosen, setChosen] = useState<Chosen>({});
-  const day = chosen.day ?? (startMonth && isListed(startMonth) ? startOf(startMonth) : today);
+  const hasStart = startDay && isRealDay(startDay) && isListed(monthOf(startDay));
+  const day = chosen.day ?? (hasStart ? startDay : today);
   const month = monthOf(day);
   const entriesOf = new Map(days.map((other) => [other.day, other.entries]));
 
@@ -107,7 +109,7 @@ export function MonthView({
       direction: nextMonth === month ? chosen.direction : nextMonth > month ? "next" : "previous",
       reveal,
     });
-    if (nextMonth !== month) onMonthChange(nextMonth);
+    onChoose(next);
   };
 
   const turnPage = (count: number) => {

@@ -11,6 +11,7 @@ vi.mock("@/components/layout/app-shell", () => ({
 vi.mock("@/lib/auth", () => ({ auth: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
   redirect: vi.fn((path: string) => {
     throw new Error(`redirect ${path}`);
   }),
@@ -291,6 +292,12 @@ describe("TitleDetailPage Component", () => {
       })),
       userTitles: [{ id: "entry", status: "WATCHING", rating: null }],
     } as never);
+    vi.mocked(metadataService.getTitleDetails).mockResolvedValue({
+      ...catalogTitle("27205"),
+      externalId: "1411",
+      type: "TV",
+      seasons,
+    });
     // Only the last episode is not watched, so the page opens on season 2.
     vi.mocked(prisma.userEpisode.findMany).mockResolvedValue(
       ["1:1", "1:2", "2:1"].map((episodeId) => ({ episodeId })) as never,
@@ -306,13 +313,69 @@ describe("TitleDetailPage Component", () => {
     const open = async () =>
       renderToStaticMarkup(await TitleDetailPage({ params: Promise.resolve({ id: "db-series" }) }));
     const html = await open();
-    expect(metadataService.getTvSeason).toHaveBeenCalledExactlyOnceWith("1411", 2);
+    expect(metadataService.getTvSeason).toHaveBeenLastCalledWith("1411", 2);
     expect(html).toContain("Real name");
     expect(html).toContain("Episode 2");
     expect(html).toContain("3 / 4");
 
     vi.mocked(metadataService.getTvSeason).mockRejectedValue(new Error("offline"));
     expect(await open()).toContain("Episode 1");
+  });
+
+  describe("while the catalogue is away", () => {
+    const onShelf = (entry: object) =>
+      vi.mocked(prisma.title.findUnique).mockResolvedValue({
+        ...catalogTitle("16498"),
+        id: "titan",
+        seasons: [],
+        userTitles: [{ status: "WATCHING" }],
+        ...entry,
+      } as never);
+    const open = async (id: string) =>
+      renderToStaticMarkup(await TitleDetailPage({ params: Promise.resolve({ id }) }));
+
+    it("shows what the shelf knows, says so, and does not take an anime for a film", async () => {
+      onShelf({});
+      const html = await open("db-titan");
+      expect(html).toContain("Attack on Titan");
+      expect(html).toContain("AniList is not answering");
+      expect(html).not.toContain("Feature Film");
+      expect(html).toContain("No episode details yet");
+
+      // A film that was opened before is known to be one
+      onShelf({ seasons: [{ seasonNumber: 1, episodeCount: 1, episodes: [] }] });
+      expect(await open("db-titan")).toContain("Feature Film");
+    });
+
+    it("does not wait longer than a few seconds for a title on the shelf", async () => {
+      vi.useFakeTimers();
+      try {
+        onShelf({ externalSource: "tmdb", externalId: "1399", type: "TV" });
+        vi.mocked(metadataService.getTitleDetails).mockReturnValue(new Promise(() => {}));
+        const html = open("tmdb-1399");
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(await html).toContain("TMDB is not answering");
+        // It would only be waited for once more.
+        expect(metadataService.getTvSeason).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("does not say that a title does not exist if nobody can tell", async () => {
+      const html = await open("tmdb-603");
+      expect(html).toContain("This title could not load");
+      expect(html).toContain("TMDB is not answering right now");
+      expect(html).not.toContain("Title Not Found");
+
+      vi.mocked(metadataService.getTitleDetails).mockRejectedValue(new Error("TMDB error (404)"));
+      expect(await open("tmdb-603")).toContain("Title Not Found");
+      // Taken out of the catalogue, but still on the shelf
+      onShelf({});
+      const kept = await open("db-titan");
+      expect(kept).toContain("Attack on Titan");
+      expect(kept).not.toContain("is not answering");
+    });
   });
 
   it("renders movie detail view with synopsis, cast preview, and metadata panel", async () => {

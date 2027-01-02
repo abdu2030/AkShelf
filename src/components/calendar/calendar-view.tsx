@@ -16,7 +16,13 @@ const views = [
 ];
 
 /** In the address, so that a reload or a bookmark shows the same. Next.js notices the change. */
-const showInAddress = (href: string) => window.history.replaceState(null, "", href);
+function showInAddress(href: string) {
+  try {
+    window.history.replaceState(null, "", href);
+  } catch {
+    // Safari refuses more than 100 changes in 30 seconds, as from a key that is held down.
+  }
+}
 
 export interface CalendarViewProps {
   /** From the start of this month on */
@@ -50,7 +56,7 @@ export function CalendarView({ days, today, timeZone }: CalendarViewProps) {
                     key={name}
                     type="button"
                     aria-pressed={view === name}
-                    onClick={() => showInAddress(href)}
+                    onClick={() => view !== name && showInAddress(href)}
                   >
                     <Icon className="h-4 w-4" aria-hidden="true" />
                     {label}
@@ -65,8 +71,11 @@ export function CalendarView({ days, today, timeZone }: CalendarViewProps) {
         <MonthView
           days={days}
           today={today}
-          startMonth={params.get("month")}
-          onMonthChange={(month) => showInAddress(`/calendar?view=month&month=${month}`)}
+          startDay={params.get("day")}
+          onChoose={(day) =>
+            // Without a day, so that a bookmark of today is one of every day
+            showInAddress(`/calendar?view=month${day === today ? "" : `&day=${day}`}`)
+          }
         />
       ) : upcoming.length > 0 ? (
         <CalendarList days={upcoming} today={today} />

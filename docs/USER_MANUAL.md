@@ -155,7 +155,54 @@ For episodic series, AkShelf remembers the exact episode you left off on:
 
 ---
 
-## 6. Organizing Your Library
+## 6. Seeing What Comes Out
+
+AkShelf looks up once a day when the next episodes and films come out, for everything you are watching or plan to watch.
+
+### The Calendar
+
+Open **Calendar** (`/calendar`) and choose between two views:
+
+- **List**: every day with what comes out on it, starting with today.
+- **Month**: a whole month with posters. Choose a day to see what comes out. This also works with the arrow keys, and **Page Up** and **Page Down** change the month.
+
+Times are in the time zone of the device that you use, which is named at the top. If TMDB or AniList only know the day, no time is shown. A title that you have just added gets its dates with the next daily update.
+
+### Out Now
+
+On the **Dashboard**, this strip has every series that you are watching with episodes you have not watched yet, the newest first. Press the button on a card to mark its next episode as watched, and **Undo** to take it back.
+
+If you once marked a whole series as watched without ticking its episodes, the strip starts with what came out after that day.
+
+### Back with New Episodes
+
+When a new season of a series that you finished comes out, the Dashboard asks what to do:
+
+- **Resume** moves the series back to _Watching_.
+- **Skip** leaves it as it is. You are asked again when the season after that comes out, or if you go on with the series yourself.
+
+Nothing changes until you choose, and both can be undone. AniList has a title of its own for every season of an anime, so search for the new season and add it.
+
+### Calendar on Your Phone
+
+In **Settings**, under **Calendar on your phone**, press **Make a link**. With this link, the calendar of your phone, Google Calendar or Outlook shows your releases and keeps them up to date. The page says what to press in each of them.
+
+- The link is shown only once. Copy it right away, or make a new one later.
+- Whoever has the link can see what comes out for you, and nothing else. **Make a new link** ends the old one, and **Turn off** ends it without a new one.
+- Google can take a day to show a change.
+
+### When TMDB or AniList Is Away
+
+Your shelf is in your own database, so it works without them. The calendar, the Dashboard, the library and your history open as always, and you can tick episodes, rate and write notes.
+
+- A title on your shelf shows what AkShelf knows, and a line at the top names the catalogue that does not answer. **Try again** asks it once more.
+- Search says which catalogue is away, and what may be missing because of that.
+- A title that is not on your shelf cannot open until the catalogue is back.
+- The dates in the calendar stay as they were at the last update.
+
+---
+
+## 7. Organizing Your Library
 
 The **Library** view (`/library`) displays your complete personal collection:
 
@@ -173,7 +220,7 @@ Filters work together, for example _Movies_ + _Plan to Watch_ + _Rainy day_. The
 
 ---
 
-## 7. Reviewing Watch History
+## 8. Reviewing Watch History
 
 Visit **History** (`/history`) to inspect your personal activity feed:
 
@@ -183,7 +230,7 @@ Visit **History** (`/history`) to inspect your personal activity feed:
 
 ---
 
-## 8. Customizing Appearance & Backups
+## 9. Customizing Appearance & Backups
 
 Navigate to **Settings** (`/settings`):
 

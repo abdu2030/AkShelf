@@ -156,7 +156,8 @@ describe("MetadataService", () => {
         ],
       });
 
-      const combined = await service.search("hero", { type: "ALL" });
+      const { results: combined, away } = await service.search("hero", { type: "ALL" });
+      expect(away).toEqual([]);
       expect(combined).toHaveLength(3);
       // Ranked order: High Pop TV (90) -> Mid Pop Anime (50) -> Low Pop Movie (10)
       expect(combined[0].title).toBe("High Pop TV");
@@ -174,7 +175,9 @@ describe("MetadataService", () => {
         ],
       });
 
-      const results = await service.search("Demon Slayer", { type: "ALL" });
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const { results, away } = await service.search("Demon Slayer", { type: "ALL" });
+      expect(away).toEqual(["tmdb"]);
       expect(results).toHaveLength(1);
       expect(results[0].title).toBe("Demon Slayer");
 
@@ -185,8 +188,34 @@ describe("MetadataService", () => {
         totalResults: 1,
         results: [{ id: 1, title: "Demon Slayer: The Movie", popularity: 10 }],
       } as never);
-      expect(await service.search("Demon Slayer", { type: "ALL" })).toHaveLength(2);
+      expect((await service.search("Demon Slayer", { type: "ALL" })).results).toHaveLength(2);
       expect(mockAniList.searchAnime).toHaveBeenCalledTimes(1);
+      // Only who was asked can be away
+      expect(await service.search("Demon Slayer", { type: "TV" })).toEqual({
+        results: [],
+        away: ["tmdb"],
+      });
+      expect((await service.search("Demon Slayer", { type: "ANIME" })).away).toEqual([]);
+    });
+
+    it("does not let a provider that never answers hold up the other one", async () => {
+      vi.useFakeTimers();
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const film = { id: 1, title: "Akira", popularity: 10 };
+        const found = { page: 1, totalPages: 1, totalResults: 1 };
+        vi.mocked(mockTmdb.searchMovies).mockResolvedValue({ ...found, results: [film] } as never);
+        vi.mocked(mockTmdb.searchTv).mockResolvedValue({ ...found, results: [] });
+        vi.mocked(mockAniList.searchAnime).mockReturnValue(new Promise(() => {}));
+
+        const search = service.search("Akira");
+        await vi.advanceTimersByTimeAsync(5000);
+        const { results, away } = await search;
+        expect(results.map(({ title }) => title)).toEqual(["Akira"]);
+        expect(away).toEqual(["anilist"]);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
@@ -207,6 +236,20 @@ describe("MetadataService", () => {
         { season: 2, episode: 1, airsOn: "2027-03-01", airsAt: null },
       ]);
       expect(mockTmdb.getTvSeason).toHaveBeenCalledExactlyOnceWith("9", 2);
+    });
+
+    it("asks for both seasons while the next one is announced", async () => {
+      const last = { id: 2, season_number: 1, episode_number: 8, air_date: "2026-12-30" };
+      vi.mocked(mockTmdb.getTvDetails).mockResolvedValue({
+        next_episode_to_air: next,
+        last_episode_to_air: last,
+      } as never);
+      vi.mocked(mockTmdb.getTvSeason).mockImplementation(
+        async (_, season) => ({ episodes: [season === 2 ? next : last] }) as never,
+      );
+      expect(
+        (await service.getReleases("tmdb", "9", "TV")).map((r) => `${r.season}:${r.episode}`),
+      ).toEqual(["2:1", "1:8"]);
     });
 
     it("has nothing for a series without dates", async () => {
@@ -235,6 +278,17 @@ describe("MetadataService", () => {
   });
 
   describe("getTitleDetails & getTvSeason", () => {
+    it("looks for a series only if there is no such film, and not if TMDB is away", async () => {
+      const series = { id: 7, name: "Dark", genres: [], seasons: [] };
+      vi.mocked(mockTmdb.getTvDetails).mockResolvedValue(series as never);
+      vi.mocked(mockTmdb.getMovieDetails).mockRejectedValue(new Error("fetch failed"));
+      await expect(service.getTitleDetails("tmdb", 7)).rejects.toThrow("fetch failed");
+      expect(mockTmdb.getTvDetails).not.toHaveBeenCalled();
+
+      vi.mocked(mockTmdb.getMovieDetails).mockRejectedValue(new Error("TMDB error (404): No"));
+      expect((await service.getTitleDetails("tmdb", 7)).title).toBe("Dark");
+    });
+
     it("routes TMDB movie details appropriately and caches", async () => {
       vi.mocked(mockTmdb.getMovieDetails).mockResolvedValue({
         id: 27205,

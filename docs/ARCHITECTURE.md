@@ -1,7 +1,7 @@
 # AkShelf System Architecture & Technical Specification 🏛️
 
 **Application**: AkShelf (Personal Watch Tracker)  
-**Edition**: v1.3.0 / January 2027  
+**Edition**: v1.4.0 / January 2027  
 **License**: MIT
 
 ---
@@ -123,13 +123,15 @@ The PostgreSQL database is managed via Prisma ORM (`prisma/schema.prisma`):
 
 A job refreshes `releases` in batches of five titles (`src/lib/releases/refresh.ts`). Every answer says where the next batch starts, so a title that fails does not hold up the others, and the next run tries it again. Titles that are being watched, or that have a date still to come, are checked every day. The rest of the watchlist, and series that are finished, are checked once a week. Pages only read what was saved.
 
+TMDB is asked for the season that airs and, once the next one is announced, for that one too. Saved dates of earlier seasons stay, so the history of a series grows. AniList has no airing times of older anime. They get their first and their last day, so that "Out now" knows how many episodes are out.
+
 AniList allows 30 requests a minute. The job leaves ten of them free, so that searching stays quick while it runs.
 
 `/calendar` sorts the saved dates into days on the server (`src/lib/releases/calendar.ts`). A release with a time belongs to the day on which the owner's clock shows it, so an episode at 1:30 at night in Tokyo is on the evening before in Addis Ababa. A date without a time is that day everywhere, and no time is shown. Only the browser knows the time zone: `TimeZoneSync` saves it in `users.time_zone` when it differs from what the page was made for, and the page is made again. Until the first visit it is UTC, which the page says.
 
-Both views get everything from the start of this month on, so turning a page in the month view asks nothing from the server. The view and the month are in the address (`?view=month&month=2027-02`). The month is an ARIA grid in which only the chosen day is in the tab order; `src/lib/releases/month.ts` says where a key leads. Until the owner chooses a day, it is today, also when the time zone changes what today is.
+Both views get everything from the start of this month on, so turning a page in the month view asks nothing from the server. The view and the chosen day are in the address (`?view=month&day=2027-02-10`), so the way back from a title leads to the same day. A page that stays open overnight asks for the new day itself (`TimeZoneSync`). The month is an ARIA grid in which only the chosen day is in the tab order; `src/lib/releases/month.ts` says where a key leads. Until the owner chooses a day, it is today, also when the time zone changes what today is.
 
-"Out now" on Home (`src/lib/releases/out-now.ts`) has every series that is being watched and has episodes out after the last watched one. The saved dates only reach back to the current season, so they give the newest episode that is out, and everything between the two follows from the lengths of the seasons. An episode that was skipped earlier does not count as new. If the length of a season is not known, no number is shown. Home also opens when this cannot be read.
+"Out now" on Home (`src/lib/releases/out-now.ts`) has every series that is being watched and has episodes out after the last watched one. Where the owner is follows from what they did last: tick an episode, or finish the whole series. Who finished it has seen all that was out on that day, also what they did not tick. The saved dates may not reach back to the first season, so they give the newest episode that is out, and everything between the two follows from the lengths of the seasons. An episode that was skipped earlier does not count as new. If the length of a season is not known, no number is shown. Home also opens when this cannot be read.
 
 "Back with new episodes" (`src/lib/releases/new-seasons.ts`) has the finished series with episodes that came out after the owner was done with them and are not ticked. When that was is the latest of the watch date, the day on which the title was added, and the last "Watched" in the history: the watch date alone stays the same when a series is finished again. Nothing changes until the owner chooses. Resume is the same change of status as on the page of the title. Skip saves the season in `user_titles.skipped_season`, and the next one is offered again. A backup does not contain it.
 
@@ -195,6 +197,14 @@ A date without a time is stored as midnight UTC and is the same day everywhere. 
 The page does not know when an episode was watched, or which status a title had on another device. So each action that ticks or unticks episodes, or marks a film, returns a `change`: the episodes that it unticked with their dates, and the status and dates of the title before and after. Episodes that it ticked all have the time of the change as their date, which no other episode of the title has. **Undo** sends the `change` back to `undoProgressAction`, and `undoProgress` in `src/lib/progress/undo.ts` reverses it in one transaction.
 
 An undo touches nothing else. Episodes that were ticked elsewhere in the meantime stay, and the status only goes back if it is still the one that the change left. A title that the change put on the shelf is taken off again, unless it has been given a note, tags, a rating or a rewatch. Doing it twice has no further effect, so an undo whose answer got lost can be tried again.
+
+### When a catalogue is away
+
+Everything that the owner has saved is in the database, so TMDB and AniList can only add to a page. `src/lib/metadata/outage.ts` says how long a page or a click waits for them: three seconds, and one second while a catalogue is known to be away. The request goes on in the background, and its answer is in the cache for whoever asks next.
+
+- A title on the shelf opens with what is saved and a line that names the catalogue. Only a 404 means that a title does not exist. Everything else means that nobody knows, and the page says that.
+- `/api/search` answers with the catalogues that did not (`away`), and waits five seconds at most.
+- The release job counts a title whose catalogue is away as failed and keeps its dates.
 
 ### Quick find
 

@@ -4,6 +4,7 @@ import { MediaCardProps } from "@/components/title/media-card";
 import { WatchStatusType } from "@/components/ui/status-badge";
 import { MediaType } from "@/lib/metadata/types";
 import { metadataService } from "@/lib/metadata";
+import { answerWithin } from "@/lib/metadata/outage";
 import { loadCompletionSeasons } from "@/lib/progress/tracking-status";
 import { computeSeriesProgress } from "@/lib/progress/service";
 import { repairCompletedTitle } from "@/lib/progress/repair-completion";
@@ -52,8 +53,9 @@ export async function getLibraryItems(
     return [];
   }
 
-  // Auto-heal missing posters and basic metadata for library titles
-  await Promise.all(
+  // Auto-heal missing posters and basic metadata for library titles. One that takes longer is there
+  // on the next visit.
+  const healing = Promise.all(
     userTitles.map(async (ut) => {
       const title = ut.title;
       if (!title.posterUrl && title.externalSource && title.externalId) {
@@ -91,6 +93,7 @@ export async function getLibraryItems(
       }
     }),
   );
+  await answerWithin(1000, healing);
 
   const userEpisodes = await withDbRetry(
     () =>

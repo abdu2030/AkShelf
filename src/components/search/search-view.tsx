@@ -24,6 +24,7 @@ import {
   getRecentSearchesServerSnapshot,
 } from "@/lib/search/recent-searches";
 import { SearchResultItem } from "@/app/api/search/route";
+import { describeOutage } from "@/lib/metadata/outage";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -45,6 +46,7 @@ export function SearchView({ initialQuery = "", className }: SearchViewProps) {
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
   const [hasSearched, setHasSearched] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [outage, setOutage] = useState("");
   const [retryCount, setRetryCount] = useState(0);
   const lastRequestKey = useRef("");
 
@@ -80,6 +82,7 @@ export function SearchView({ initialQuery = "", className }: SearchViewProps) {
         }
         lastRequestKey.current = requestKey;
         setSearchError(null);
+        setOutage("");
         setIsLoading(true);
         setHasSearched(true);
         setHighlightedIndex(-1);
@@ -96,6 +99,7 @@ export function SearchView({ initialQuery = "", className }: SearchViewProps) {
         if (!isMounted) return;
         setOnShelf(data.onShelf || []);
         setResults(data.results || []);
+        setOutage(describeOutage(data.away || []));
         setIsLoading(false);
 
         // Add to recent searches if search returned results
@@ -253,12 +257,14 @@ export function SearchView({ initialQuery = "", className }: SearchViewProps) {
 
       {/* Main Content Area */}
       <div className="space-y-6">
-        {searchError && isQueryActive && (
+        {(searchError || outage) && isQueryActive && (
           <div
-            role="alert"
+            role={searchError ? "alert" : "status"}
             className="surface-1 p-4 flex flex-wrap items-center justify-between gap-3"
           >
-            <p className="text-sm text-error">{searchError}</p>
+            <p className={cn("text-sm", searchError ? "text-error" : "text-ink-soft")}>
+              {searchError || outage}
+            </p>
             <button
               type="button"
               className="archive-action"
@@ -377,15 +383,20 @@ export function SearchView({ initialQuery = "", className }: SearchViewProps) {
         )}
 
         {/* State 4: No Matches Found */}
-        {!isLoading && !searchError && isQueryActive && hasSearched && flatResults.length === 0 && (
-          <EmptyState
-            icon={<Search className="w-8 h-8 text-ink-muted" />}
-            headline="No matches found"
-            body={`We couldn't find anything matching "${debouncedQuery}". Check the spelling, try different keywords, or switch the media filter.`}
-            actionLabel="Clear search"
-            onAction={handleClear}
-          />
-        )}
+        {!isLoading &&
+          !searchError &&
+          !outage &&
+          isQueryActive &&
+          hasSearched &&
+          flatResults.length === 0 && (
+            <EmptyState
+              icon={<Search className="w-8 h-8 text-ink-muted" />}
+              headline="No matches found"
+              body={`We couldn't find anything matching "${debouncedQuery}". Check the spelling, try different keywords, or switch the media filter.`}
+              actionLabel="Clear search"
+              onAction={handleClear}
+            />
+          )}
       </div>
     </div>
   );

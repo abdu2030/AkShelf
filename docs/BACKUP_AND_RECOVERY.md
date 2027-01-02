@@ -1,7 +1,7 @@
 # AkShelf Backup & Disaster Recovery Procedures 🛡️
 
 **Application**: AkShelf (My Watch Tracker)  
-**Edition**: v1.3.0 / January 2027
+**Edition**: v1.4.0 / January 2027
 
 ---
 

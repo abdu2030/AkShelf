@@ -14,7 +14,7 @@ export default async function CalendarPage() {
 
   return (
     <AppShell>
-      <TimeZoneSync saved={timeZone} />
+      <TimeZoneSync saved={timeZone} today={today} />
       <CalendarView
         days={days}
         today={today}
