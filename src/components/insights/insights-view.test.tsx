@@ -37,7 +37,7 @@ const allTime = period(null, {
 });
 const show = (...periods: Period[]) => {
   const html = renderToStaticMarkup(
-    <InsightsView periods={periods} today="2027-01-09" timeZone="Addis Ababa (GMT+3)" />,
+    <InsightsView periods={periods} days={{}} today="2027-01-09" timeZone="Addis Ababa (GMT+3)" />,
   );
   return html.replaceAll(/<[^>]+>/g, " ").replaceAll(/\s+/g, " ");
 };

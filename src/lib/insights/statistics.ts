@@ -31,6 +31,17 @@ export interface Statistics {
   untickedSeries: UntickedSeries[];
 }
 
+/** How many films and episodes were watched on the days that have any: "2026-12-31" → [1, 3] */
+export type DayCounts = Record<string, [films: number, episodes: number]>;
+
+export function countByDay({ viewings }: Activity): DayCounts {
+  const days: DayCounts = {};
+  for (const { day, isFilm, count } of viewings) {
+    if (day) (days[day] ??= [0, 0])[isFilm ? 0 : 1] += count;
+  }
+  return days;
+}
+
 export const yearOf = (day: string) => Number(day.slice(0, 4));
 
 /** This year and those in which something was watched, the newest first. */

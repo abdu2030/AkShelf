@@ -95,6 +95,7 @@ Unified Search ───► Instant Status Badge ───► Track / Episode Ch
 
 - **Hours, films and episodes** you watched, for a year or all time.
 - Your **longest and current streak** of days in a row.
+- A **heatmap** with a square for every day, which opens what you watched then.
 - Unknown lengths are named, never guessed.
 
 ### 📜 Chronological Watch History

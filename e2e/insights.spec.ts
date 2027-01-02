@@ -93,6 +93,63 @@ test("a film that is marked as watched counts at once", async ({ page }) => {
   );
 });
 
+const square = (page: Page, day: string) => page.locator(`[data-day="${day}"]`);
+const nameOf = (day: string) =>
+  new Date(day).toLocaleDateString("en-US", { dateStyle: "full", timeZone: "UTC" });
+
+test("a square opens what was watched on that day, and is still chosen on the way back", async ({
+  page,
+}) => {
+  const year = newYear();
+  const day = `${year}-05-17`;
+  const first = await addFilm(page, { watchedAt: `${day}T00:00:00.000Z`, runtime: 125 });
+  const second = await addFilm(page, { watchedAt: `${day}T00:00:00.000Z` });
+  const other = await addFilm(page, { watchedAt: `${year}-05-18T00:00:00.000Z` });
+  await page.goto(`/insights?year=${year}`);
+
+  const activity = card(page, "Activity");
+  await expect(activity).toContainText(`You watched something on 2 days in ${year}.`);
+  await expect(square(page, day)).toHaveAccessibleName(`${nameOf(day)}: 2 films`);
+  await expect(square(page, `${year}-05-16`)).toHaveAccessibleName(
+    `${nameOf(`${year}-05-16`)}: nothing watched`,
+  );
+  await square(page, day).click();
+
+  await expect(page).toHaveURL(`/history?day=${day}`);
+  await expect(page.getByRole("heading", { name: nameOf(day) })).toBeVisible();
+  await expect(page.getByText("2 films, 2 h 5 min, 1 of unknown length")).toBeVisible();
+  await expect(page.getByRole("link", { name: first.title })).toBeVisible();
+  await expect(page.getByRole("link", { name: second.title })).toBeVisible();
+  await expect(page.getByText(other.title)).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page).toHaveURL(`/insights?year=${year}&day=${day}`);
+  await expect(square(page, day)).toHaveAttribute("tabindex", "0");
+});
+
+test("the heatmap is used with the keyboard", async ({ page }) => {
+  const year = await addYear(page);
+  await page.goto(`/insights?year=${year}`);
+  // It starts on the last day with something, which is the only one that Tab reaches.
+  await expect(page.locator('.heat-grid [tabindex="0"]')).toHaveCount(1);
+  const press = async (key: string, day: string) => {
+    await page.keyboard.press(key);
+    await expect(square(page, `${year}-${day}`)).toBeFocused({ timeout: 1000 });
+  };
+  await expect(async () => {
+    await square(page, `${year}-12-31`).focus();
+    await press("Home", "01-01");
+  }).toPass({ timeout: 20_000 });
+  await press("ArrowDown", "01-02");
+  await press("ArrowRight", "01-09");
+  await press("PageDown", "02-09");
+  await press("End", "12-31");
+  await press("ArrowUp", "12-30");
+  await expect(square(page, `${year}-12-30`)).toBeInViewport();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(`/history?day=${year}-12-30`);
+});
+
 test.describe("on a small phone", () => {
   test.use({ viewport: { width: 360, height: 740 }, hasTouch: true });
 
@@ -109,5 +166,27 @@ test.describe("on a small phone", () => {
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBe(0);
+  });
+
+  test("a tap chooses a day, and the button opens it", async ({ page }) => {
+    const year = await addYear(page);
+    await page.goto(`/insights?year=${year}`);
+    // The latest day is chosen and in view, although the year is wider than the screen.
+    const activity = card(page, "Activity");
+    await activity.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await expect(square(page, `${year}-12-31`)).toBeInViewport({ ratio: 1 });
+    await expect(async () => {
+      await square(page, `${year}-12-30`).tap();
+      await expect(square(page, `${year}-12-30`)).toHaveAttribute("tabindex", "0", {
+        timeout: 1000,
+      });
+    }).toPass({ timeout: 20_000 });
+    expect(new URL(page.url()).pathname).toBe("/insights");
+    await expect(activity.locator("time")).toHaveText(nameOf(`${year}-12-30`));
+
+    await activity.getByRole("button", { name: "Later day" }).tap();
+    await expect(activity.locator("time")).toHaveText(nameOf(`${year}-12-31`));
+    await activity.getByRole("link", { name: /^Show / }).tap();
+    await expect(page).toHaveURL(`/history?day=${year}-12-31`);
   });
 });

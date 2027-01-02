@@ -12,7 +12,8 @@ const isReady = vi.hoisted(() => {
 
 import { prisma } from "@/lib/db";
 import { readActivity } from "./activity";
-import { computeStatistics, yearsOf } from "./statistics";
+import { readDay } from "./day";
+import { computeStatistics, countByDay, yearsOf } from "./statistics";
 
 const mark = `hand-counted-${Date.now()}`;
 const userId = `${mark}-owner`;
@@ -210,6 +211,49 @@ describe.skipIf(!isReady)("the statistics of a shelf that was counted by hand", 
       undated: 0,
       untickedSeries: [expect.objectContaining({ title: "The Wire" })],
     });
+  });
+
+  it("lists the same on a day as its square in the heatmap counts", async () => {
+    const days = countByDay(await readActivity(userId, now));
+    expect(days).toEqual({
+      "2025-01-10": [0, 2],
+      "2026-06-01": [1, 0],
+      "2026-12-28": [0, 2],
+      "2026-12-29": [1, 0],
+      "2026-12-30": [1, 0],
+      "2026-12-31": [0, 2],
+      "2027-01-01": [1, 1],
+      "2027-01-02": [1, 1],
+      "2027-01-03": [1, 0],
+      "2027-03-09": [0, 1],
+      "2027-03-10": [0, 1],
+    });
+    for (const [day, counts] of Object.entries(days)) {
+      const { entries } = await readDay(userId, day, now);
+      const films = entries.filter(({ isFilm }) => isFilm).length;
+      const episodes = entries.reduce((sum, entry) => sum + entry.episodes.length, 0);
+      expect([films, episodes], day).toEqual(counts);
+    }
+  });
+
+  it("lists a day, the latest first, with the time where the owner is", async () => {
+    const list = async (day: string) =>
+      (await readDay(userId, day, now)).entries.map((entry) => [
+        entry.title,
+        entry.season,
+        entry.episodes,
+        entry.rewatchId !== null,
+        entry.minutes,
+        entry.withoutLength,
+        entry.time?.replaceAll(/\s/g, " "),
+      ]);
+    expect(await list("2027-01-01")).toEqual([
+      ["Arrival", null, [], false, 116, 0, "1:30 AM"],
+      ["Dark", 1, [3], false, 0, 1, "12:05 AM"],
+    ]);
+    // A rewatch has no time, and leaves out the season that came out later.
+    expect(await list("2026-12-31")).toEqual([["Chernobyl", 1, [1, 2], true, 60, 0, undefined]]);
+    expect(await list("2026-05-05")).toEqual([]);
   });
 
   it("names the years", async () =>

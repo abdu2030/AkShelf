@@ -7,10 +7,12 @@ import { ChartNoAxesColumn, Clapperboard, Flame, Hourglass, Trophy, Tv } from "l
 import { RollingNumber } from "@/components/motion/rolling-number";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { UntickedSeries } from "@/lib/insights/activity";
-import type { Count, Statistics, Streak } from "@/lib/insights/statistics";
+import { nameViewings } from "@/lib/insights/describe";
+import type { Count, DayCounts, Statistics, Streak } from "@/lib/insights/statistics";
 import { cn } from "@/lib/utils/cn";
 import { formatDay, plural } from "@/lib/utils/format";
 import { showInAddress } from "@/lib/utils/show-in-address";
+import { Heatmap } from "./heatmap";
 import { InsightsHeader } from "./insights-header";
 import { YearSwitch, nameOf } from "./year-switch";
 
@@ -18,12 +20,6 @@ export interface Period extends Statistics {
   /** Null for all time */
   year: number | null;
 }
-
-/** "3 films and 1 episode", without the one that there is none of */
-const nameBoth = (films: number, episodes: number) =>
-  [films > 0 && plural(films, "film"), episodes > 0 && plural(episodes, "episode")]
-    .filter(Boolean)
-    .join(" and ");
 
 function inDays(minutes: number) {
   const hours = Math.floor(minutes / 60);
@@ -75,7 +71,7 @@ function Figure({ value, unit }: { value: number | string; unit?: string }) {
 const detailClass = "relative text-sm leading-relaxed text-ink-muted";
 
 function TimeCard({ period: { year, minutes, films, episodes } }: { period: Period }) {
-  const unknown = nameBoth(films.withoutLength, episodes.withoutLength);
+  const unknown = nameViewings(films.withoutLength, episodes.withoutLength);
   return (
     <Card
       icon={Hourglass}
@@ -255,20 +251,28 @@ function LeftOut({ undated, series }: { undated: number; series: UntickedSeries[
 export interface InsightsViewProps {
   /** All time, and then the years from the newest on */
   periods: Period[];
+  days: DayCounts;
   today: string;
   /** Such as "Addis Ababa (GMT+3)" */
   timeZone: string;
 }
 
-export function InsightsView({ periods, today, timeZone }: InsightsViewProps) {
-  const inAddress = useSearchParams().get("year");
+export function InsightsView({ periods, days, today, timeZone }: InsightsViewProps) {
+  const address = useSearchParams();
+  const inAddress = address.get("year");
   const [allTime] = periods;
   const period = periods.find(({ year }) => year !== null && String(year) === inAddress) ?? allTime;
   const { films, episodes, undated, untickedSeries } = period;
   const [message, setMessage] = useState("");
 
+  const show = (year: number | null, day?: string) => {
+    const query = new URLSearchParams();
+    if (year !== null) query.set("year", String(year));
+    if (day) query.set("day", day);
+    showInAddress(query.size > 0 ? `/insights?${query}` : "/insights");
+  };
   const choose = (year: number | null) => {
-    showInAddress(year === null ? "/insights" : `/insights?year=${year}`);
+    show(year);
     const next = periods.find((other) => other.year === year)!;
     setMessage(
       `${nameOf(year)}: ${plural(Math.floor(next.minutes / 60), "hour")}, ${plural(next.films.count, "film")}, ${plural(next.episodes.count, "episode")}`,
@@ -304,6 +308,15 @@ export function InsightsView({ periods, today, timeZone }: InsightsViewProps) {
             <LongestStreakCard streak={period.longestStreak} />
             <CurrentStreakCard period={period} today={today} />
           </div>
+          {/* The key starts every year with its own days */}
+          <Heatmap
+            key={nameOf(period.year)}
+            days={days}
+            year={period.year}
+            today={today}
+            startDay={address.get("day")}
+            onChoose={(day) => show(period.year, day)}
+          />
         </>
       )}
       <LeftOut undated={undated} series={untickedSeries} />
