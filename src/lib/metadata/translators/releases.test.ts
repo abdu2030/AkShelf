@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { TmdbMovieDetailsSchema, TmdbSeasonDetailsSchema, TmdbTvDetailsSchema } from "@/lib/tmdb";
 import {
   aniListScheduleToReleases,
-  getCurrentTmdbSeason,
+  getCurrentTmdbSeasons,
   tmdbMovieToReleases,
   tmdbTvToReleases,
 } from "./releases";
@@ -50,38 +50,39 @@ describe("films from TMDB", () => {
 describe("series from TMDB", () => {
   it("have the dates of the season that airs, and no times", () => {
     const tv = series(episode(2, 2, "2027-01-08"), episode(2, 1, "2027-01-01"));
-    expect(getCurrentTmdbSeason(tv)).toBe(2);
+    expect(getCurrentTmdbSeasons(tv)).toEqual([2]);
     expect(
-      tmdbTvToReleases(
-        tv,
+      tmdbTvToReleases(tv, [
         season(
           episode(2, 1, "2027-01-01"),
           episode(2, 2, "2027-01-08"),
           episode(2, 3, null),
           episode(2, 4, ""),
         ),
-      ),
+      ]),
     ).toEqual([day(2, 1, "2027-01-01"), day(2, 2, "2027-01-08")]);
   });
 
-  it("also have the end of the season before, while the next one is announced", () => {
+  it("also have the season before, while the next one is announced", () => {
     const tv = series(episode(3, 1, "2027-06-01"), episode(2, 10, "2026-12-30"));
-    expect(getCurrentTmdbSeason(tv)).toBe(3);
-    expect(tmdbTvToReleases(tv, season(episode(3, 1, "2027-06-01")))).toEqual([
+    expect(getCurrentTmdbSeasons(tv)).toEqual([3, 2]);
+    const before = season(episode(2, 9, "2026-12-23"), episode(2, 10, "2026-12-30"));
+    expect(tmdbTvToReleases(tv, [season(episode(3, 1, "2027-06-01")), before])).toEqual([
       day(3, 1, "2027-06-01"),
+      day(2, 9, "2026-12-23"),
       day(2, 10, "2026-12-30"),
     ]);
   });
 
   it("use the last season if nothing is announced", () => {
-    expect(getCurrentTmdbSeason(series(null, episode(5, 16, "2013-09-29")))).toBe(5);
-    expect(getCurrentTmdbSeason(series(null, null))).toBeUndefined();
+    expect(getCurrentTmdbSeasons(series(null, episode(5, 16, "2013-09-29")))).toEqual([5]);
+    expect(getCurrentTmdbSeasons(series(null, null))).toEqual([]);
   });
 
   it("leave out specials", () => {
     const tv = series(episode(0, 4, "2027-01-02"), episode(2, 8, "2026-11-01"));
-    expect(getCurrentTmdbSeason(tv)).toBe(2);
-    expect(tmdbTvToReleases(tv, season(episode(2, 8, "2026-11-01")))).toEqual([
+    expect(getCurrentTmdbSeasons(tv)).toEqual([2]);
+    expect(tmdbTvToReleases(tv, [season(episode(2, 8, "2026-11-01"))])).toEqual([
       day(2, 8, "2026-11-01"),
     ]);
   });
@@ -113,6 +114,24 @@ describe("anime from AniList", () => {
     expect(aniListScheduleToReleases({ format: "TV", startDate, episodes: [] })).toEqual([
       day(1, 1, "2027-01-02"),
     ]);
+  });
+
+  it("have the first and the last day if there never was a schedule", () => {
+    const old = {
+      format: "TV",
+      startDate: { year: 1998, month: 4, day: 3 },
+      endDate: { year: 1999, month: 4, day: 24 },
+      episodes: [],
+    };
+    expect(aniListScheduleToReleases({ ...old, total: 26 })).toEqual([
+      day(1, 1, "1998-04-03"),
+      day(1, 26, "1999-04-24"),
+    ]);
+    // With one episode, both are the same
+    expect(aniListScheduleToReleases({ ...old, total: 1 })).toHaveLength(1);
+    expect(aniListScheduleToReleases({ ...old, total: 26, endDate: { year: 1999 } })).toHaveLength(
+      1,
+    );
   });
 
   it.each([null, undefined, { year: 2027 }, { year: 2027, month: 7, day: null }])(

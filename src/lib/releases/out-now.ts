@@ -45,8 +45,11 @@ export interface OutNow {
 export function findUnwatched(
   seasons: { seasonNumber: number; episodeCount: number }[],
   last: Position | null,
-  newest: Position,
+  /** What is out, the newest first */
+  out: Position[],
 ): (Position & { count: number | null }) | null {
+  if (out.length === 0) return null;
+  const [newest] = out;
   // Everything before the season of the newest episode is out. Specials have season 0.
   const lengths = new Map(
     seasons
@@ -54,6 +57,10 @@ export function findUnwatched(
       .map(({ seasonNumber, episodeCount }) => [seasonNumber, episodeCount]),
   );
   const first = last?.season ?? (lengths.size > 0 ? Math.min(...lengths.keys()) : 1);
+  // A season that was saved while it aired may have become longer.
+  for (const { season, episode } of out) {
+    lengths.set(season, Math.max(lengths.get(season) ?? 0, episode));
+  }
 
   const left: (Position & { count: number | null })[] = [];
   for (let season = first; season <= newest.season; season++) {
@@ -76,16 +83,50 @@ export function findUnwatched(
   };
 }
 
-/** The last episode that the owner watched of every series that they are watching. */
-const readLastWatched = (userId: string) => prisma.$queryRaw<(Position & { titleId: string })[]>`
-  SELECT DISTINCT ON (s.title_id)
-    s.title_id AS "titleId", s.season_number AS season, e.episode_number AS episode
+interface Progress {
+  titleId: string;
+  /** The last episode that is ticked, and when that was. All three are null if none is. */
+  season: number | null;
+  episode: number | null;
+  tickedAt: Date | null;
+  /** When the owner was last done with the series, before they went on with it. */
+  finishedAt: Date | null;
+}
+
+/**
+ * How far the owner is in every series that they are watching. The watch date alone does not tell
+ * when a series was finished: it can be empty, and it stays the same when a series is finished
+ * again. A status that was changed again within a day was a slip.
+ */
+const readProgress = (userId: string) => prisma.$queryRaw<Progress[]>`
+  SELECT
+    ut.title_id AS "titleId", last.season, last.episode, last.at AS "tickedAt",
+    GREATEST(ut.watched_at, (
+      SELECT MAX(h.occurred_at) FROM watch_history h
+      WHERE h.user_id = ut.user_id AND h.title_id = ut.title_id
+        AND h.action IN ('STATUS_WATCHED', 'SERIES_WATCHED')
+        -- Not from before the title was removed and added again
+        AND h.occurred_at > ut.created_at - INTERVAL '1 minute'
+        AND NOT EXISTS (
+          SELECT 1 FROM watch_history later
+          WHERE later.user_id = h.user_id AND later.title_id = h.title_id
+            AND later.occurred_at > h.occurred_at
+            AND later.occurred_at < h.occurred_at + INTERVAL '1 day'
+            AND later.action IN ('STATUS_WATCHING', 'STATUS_PLAN_TO_WATCH', 'STATUS_ON_HOLD',
+              'STATUS_DROPPED', 'SERIES_UNWATCHED', 'PROGRESS_UNDONE')
+        )
+    )) AS "finishedAt"
   FROM user_titles ut
-  JOIN seasons s ON s.title_id = ut.title_id AND s.season_number > 0
-  JOIN episodes e ON e.season_id = s.id
-  JOIN user_episodes ue ON ue.episode_id = e.id AND ue.user_id = ut.user_id
-  WHERE ut.user_id = ${userId} AND ut.status = 'WATCHING'
-  ORDER BY s.title_id, s.season_number DESC, e.episode_number DESC`;
+  LEFT JOIN LATERAL (
+    SELECT s.season_number AS season, e.episode_number AS episode, ue.watched_at AS at
+    FROM seasons s
+    JOIN episodes e ON e.season_id = s.id
+    JOIN user_episodes ue ON ue.episode_id = e.id AND ue.user_id = ut.user_id
+    WHERE s.title_id = ut.title_id AND s.season_number > 0
+    ORDER BY s.season_number DESC, e.episode_number DESC
+    LIMIT 1
+  ) last ON TRUE
+  WHERE ut.user_id = ${userId} AND ut.status = 'WATCHING'`;
 
 /**
  * The series that the owner is watching and that have unwatched episodes out, the newest first. Null
@@ -93,14 +134,13 @@ const readLastWatched = (userId: string) => prisma.$queryRaw<(Position & { title
  */
 export async function getOutNow(userId: string, now = new Date()): Promise<OutNow | null> {
   try {
-    const [owner, entries, lastWatched] = await withDbRetry(
+    const [owner, entries, progress] = await withDbRetry(
       () =>
         Promise.all([
           prisma.user.findUnique({ where: { id: userId }, select: { timeZone: true } }),
           prisma.userTitle.findMany({
             where: { userId, status: "WATCHING", title: { type: { not: "MOVIE" } } },
             select: {
-              watchedAt: true,
               title: {
                 select: {
                   id: true,
@@ -119,7 +159,7 @@ export async function getOutNow(userId: string, now = new Date()): Promise<OutNo
               },
             },
           }),
-          readLastWatched(userId),
+          readProgress(userId),
         ]),
       { label: "getOutNow" },
     );
@@ -128,20 +168,23 @@ export async function getOutNow(userId: string, now = new Date()): Promise<OutNo
     const clock = clockIn(timeZone ?? "UTC");
     const today = clock.day(now);
     const isNewFrom = clock.day(new Date(now.getTime() - NEW_FOR_DAYS * DAY_MS));
-    const lastOf = new Map(lastWatched.map((last) => [last.titleId, last]));
+    const progressOf = new Map(progress.map((entry) => [entry.titleId, entry]));
 
-    const found = entries.flatMap(({ watchedAt, title: { seasons, releases, ...title } }) => {
+    const found = entries.flatMap(({ title: { seasons, releases, ...title } }) => {
       const out = releases
         .filter((release) => isOut(release, clock, now))
         .map((release) => ({ ...release, day: dayOf(release, clock) }));
-      const newest = out[0];
-      const last = lastOf.get(title.id) ?? null;
-      // Who finished a series without ticking its episodes has seen all that were out then.
-      const first = last || !watchedAt ? null : out.findLast((r) => isAfter(r, clock, watchedAt));
-      if (!last && watchedAt && !first) return [];
-      const seen = first ? { season: first.season, episode: first.episode - 1 } : last;
-      const next = newest && findUnwatched(seasons, seen, newest);
+      const { season, episode, tickedAt, finishedAt } = progressOf.get(title.id) ?? {};
+      let last = season && episode ? { season, episode } : null;
+      if (finishedAt && !(tickedAt && tickedAt >= finishedAt)) {
+        // Who finished a series has seen all that was out then, also what they did not tick.
+        const first = out.findLast((release) => isAfter(release, clock, finishedAt));
+        if (!first) return [];
+        last = { season: first.season, episode: first.episode - 1 };
+      }
+      const next = findUnwatched(seasons, last, out);
       if (!next) return [];
+      const [newest] = out;
       const item: OutNowItem = {
         ...title,
         externalSource: title.externalSource as OutNowItem["externalSource"],

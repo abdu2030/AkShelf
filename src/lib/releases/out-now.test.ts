@@ -22,7 +22,8 @@ describe("findUnwatched", () => {
       seasonNumber: Number(season),
       episodeCount,
     }));
-    const next = findUnwatched(seasons, last ? at(last) : null, at(newest));
+    const out = newest.split(" ").map(at);
+    const next = findUnwatched(seasons, last ? at(last) : null, out);
     return next && `${next.season}:${next.episode}, ${next.count}`;
   };
 
@@ -35,6 +36,7 @@ describe("findUnwatched", () => {
     ["everything since then", { 1: 7, 2: 13, 3: 13 }, "1:5", "3:13", "1:6, 28"],
     ["the first episode of all", { 1: 7, 2: 13 }, null, "2:3", "1:1, 10"],
     ["no specials", { 0: 30, 1: 7 }, null, "1:3", "1:1, 3"],
+    ["a season that became longer", { 1: 10, 2: 4 }, "2:6", "3:1 2:8 2:7", "2:7, 3"],
     ["the first season that exists", { 2026: 200, 2027: 90 }, null, "2027:5", "2026:1, 205"],
   ])("finds %s", (_, lengths, last, newest, expected) =>
     expect(find(lengths, last, newest)).toBe(expected),
@@ -48,6 +50,8 @@ describe("findUnwatched", () => {
     expect(find({}, null, "2:13")).toBe("1:1, null");
     expect(find({}, null, "1:13")).toBe("1:1, 13");
   });
+
+  it("finds nothing if nothing is out", () => expect(findUnwatched([], null, [])).toBeNull());
 
   it("offers nothing if the season of the last watched episode may be over", () =>
     expect(find({ 1: 0 }, "1:5", "2:3")).toBeNull());
@@ -66,7 +70,6 @@ describe("getOutNow", () => {
   });
   /** Releases are read with the last one first. */
   const series = (id: string, ...releases: ReturnType<typeof release>[]) => ({
-    watchedAt: null as Date | null,
     title: {
       id,
       externalSource: "tmdb",
@@ -78,6 +81,16 @@ describe("getOutNow", () => {
       releases,
     },
   });
+  /** What the owner ticked last, and when they were last done with it. */
+  const setProgress = (ticked: string | null, tickedAt = "2026-12-01", finishedAt?: string) =>
+    db.$queryRaw.mockResolvedValue([
+      {
+        titleId: "a",
+        ...(ticked ? at(ticked) : { season: null, episode: null }),
+        tickedAt: ticked ? new Date(tickedAt) : null,
+        finishedAt: finishedAt ? new Date(finishedAt) : null,
+      },
+    ]);
   const read = async (...entries: ReturnType<typeof series>[]) => {
     db.userTitle.findMany.mockResolvedValue(entries);
     return (await getOutNow("owner", now))!.items;
@@ -90,7 +103,7 @@ describe("getOutNow", () => {
   });
 
   it("gives the next episode, its day, and how many are out", async () => {
-    db.$queryRaw.mockResolvedValue([{ titleId: "a", season: 1, episode: 2 }]);
+    setProgress("1:2");
     const items = await read(
       series(
         "a",
@@ -148,16 +161,25 @@ describe("getOutNow", () => {
   });
 
   it("starts after the day on which a series was finished without ticking its episodes", async () => {
-    const resumed = {
-      ...series("a", release("3:2", "2026-12-31"), release("3:1", "2026-12-24")),
-      watchedAt: new Date("2025-03-01T18:00:00Z"),
-    };
+    const resumed = series("a", release("3:2", "2026-12-31"), release("3:1", "2026-12-24"));
+    setProgress(null, "", "2025-03-01T18:00:00Z");
     const [item] = await read(resumed);
     expect(item).toMatchObject({ season: 3, episode: 1, count: 2, airedOn: "2026-12-24" });
     // Nothing came out since then.
-    expect(await read({ ...resumed, watchedAt: new Date("2026-12-31T18:00:00Z") })).toEqual([]);
-    // An episode that was ticked says more than the date.
-    db.$queryRaw.mockResolvedValue([{ titleId: "a", season: 3, episode: 1 }]);
+    setProgress(null, "", "2026-12-31T18:00:00Z");
+    expect(await read(resumed)).toEqual([]);
+  });
+
+  it("goes by what the owner did last: tick an episode, or finish the series", async () => {
+    const resumed = series("a", release("3:2", "2026-12-31"), release("3:1", "2026-12-24"));
+    // Three episodes ticked, and then the whole series marked as watched
+    setProgress("1:3", "2025-02-01", "2025-03-01T18:00:00Z");
+    expect((await read(resumed))[0]).toMatchObject({ season: 3, episode: 1, count: 2 });
+    // Went on afterwards
+    setProgress("3:1", "2026-12-25", "2025-03-01T18:00:00Z");
+    expect((await read(resumed))[0]).toMatchObject({ season: 3, episode: 2, count: 1 });
+    // The tick of the last episode finished it, so both have the same time
+    setProgress("3:1", "2026-12-25", "2026-12-25");
     expect((await read(resumed))[0]).toMatchObject({ season: 3, episode: 2, count: 1 });
   });
 

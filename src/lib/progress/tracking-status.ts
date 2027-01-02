@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma, WatchStatus } from "@prisma/client";
 import { answerInTime } from "@/lib/metadata/outage";
 import { metadataService } from "@/lib/metadata/service";
 import type { ExternalSource, MediaType, NormalizedSeason } from "@/lib/metadata/types";
@@ -24,6 +24,10 @@ export async function loadCompletionSeasons(
 /** The status and dates of a shelf entry, as an undo brings them back. */
 export const entryStateOf = (entry: EntryState | null): EntryState | null =>
   entry && { status: entry.status, startedAt: entry.startedAt, watchedAt: entry.watchedAt };
+
+/** Who goes on with a series wants to hear about its new seasons again, also if they skipped one. */
+export const wantsNewSeasons = (status: WatchStatus) =>
+  status === "WATCHING" ? { skippedSeason: null } : {};
 
 /** Reconcile the parent status after writing this user's episode progress at `now`. */
 export async function reconcileEpisodeStatus(
@@ -70,7 +74,7 @@ export async function reconcileEpisodeStatus(
   };
   await tx.userTitle.upsert({
     where: { userId_titleId: { userId, titleId } },
-    update: { status, watchedAt: after.watchedAt },
+    update: { status, watchedAt: after.watchedAt, ...wantsNewSeasons(status) },
     create: { userId, titleId, ...after },
   });
   return {

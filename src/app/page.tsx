@@ -39,7 +39,7 @@ export default async function HomePage() {
 
   return (
     <AppShell>
-      {outNow && <TimeZoneSync saved={outNow.timeZone} />}
+      {outNow && <TimeZoneSync saved={outNow.timeZone} today={outNow.today} />}
       <div className="space-y-10 pb-16 w-full">
         <PageHeader
           title="Your shelf"

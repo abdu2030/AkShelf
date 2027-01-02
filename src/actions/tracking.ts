@@ -11,6 +11,7 @@ import {
   entryStateOf,
   loadCompletionSeasons,
   reconcileEpisodeStatus,
+  wantsNewSeasons,
 } from "@/lib/progress/tracking-status";
 import { readExtras, WITHOUT_EXTRAS, type EntryExtras } from "@/lib/progress/extras";
 import { tickEpisodes, undoProgress, untickEpisodes } from "@/lib/progress/undo";
@@ -611,7 +612,12 @@ export async function updateTitleStatusAction(
               titleId: title.id,
             },
           },
-          update: { ...after, ...(rating !== undefined ? { rating } : {}), updatedAt: now },
+          update: {
+            ...after,
+            ...wantsNewSeasons(status),
+            ...(rating !== undefined ? { rating } : {}),
+            updatedAt: now,
+          },
           create: { userId, titleId: title.id, ...after, rating: rating ?? null },
         });
         change = { changedAt: now, unticked: [], before: entryStateOf(existing), after };

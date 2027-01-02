@@ -5,7 +5,7 @@ import { answerInTime, isMissingTitle } from "./outage";
 import { aniListMediaToMediaResult } from "./translators/anilist";
 import {
   aniListScheduleToReleases,
-  getCurrentTmdbSeason,
+  getCurrentTmdbSeasons,
   tmdbMovieToReleases,
   tmdbTvToReleases,
 } from "./translators/releases";
@@ -339,7 +339,7 @@ export class MetadataService {
   }
 
   /**
-   * Fetches when a film or the episodes of the current season come out. Not cached: this is for the
+   * Fetches when a film or the episodes of the current seasons come out. Not cached: this is for the
    * daily refresh, and pages read what it saved.
    */
   async getReleases(
@@ -354,9 +354,8 @@ export class MetadataService {
       return tmdbMovieToReleases(await this.tmdb.getMovieDetails(id));
     }
     const tv = await this.tmdb.getTvDetails(id);
-    const seasonNumber = getCurrentTmdbSeason(tv);
-    if (seasonNumber === undefined) return [];
-    return tmdbTvToReleases(tv, await this.tmdb.getTvSeason(id, seasonNumber));
+    const seasons = getCurrentTmdbSeasons(tv).map((number) => this.tmdb.getTvSeason(id, number));
+    return tmdbTvToReleases(tv, await Promise.all(seasons));
   }
 
   /**

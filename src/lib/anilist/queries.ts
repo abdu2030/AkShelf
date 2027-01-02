@@ -125,7 +125,13 @@ export const START_DATE_QUERY = /* GraphQL */ `
   query GetStartDate($id: Int) {
     Media(id: $id, type: ANIME) {
       format
+      total: episodes
       startDate {
+        year
+        month
+        day
+      }
+      endDate {
         year
         month
         day

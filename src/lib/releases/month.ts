@@ -5,6 +5,12 @@ const write = (time: number) => new Date(time).toISOString().slice(0, 10);
 
 export const monthOf = (day: string) => day.slice(0, 7);
 
+/** Whether a text from outside is a day that exists. */
+export function isRealDay(text: string): boolean {
+  const time = Date.parse(`${text}T00:00:00Z`);
+  return !Number.isNaN(time) && write(time) === text;
+}
+
 const addDays = (day: string, count: number) => write(Date.parse(day) + count * DAY_MS);
 
 /** The same date in another month, or the last one if that month is shorter. */

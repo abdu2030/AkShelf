@@ -26,14 +26,9 @@ const days = [
   makeDay("2027-02-10", "Later"),
 ];
 
-const render = (startMonth: string | null, releases = days) => {
+const render = (startDay: string | null, releases = days) => {
   const html = renderToStaticMarkup(
-    <MonthView
-      days={releases}
-      today="2026-12-20"
-      startMonth={startMonth}
-      onMonthChange={() => {}}
-    />,
+    <MonthView days={releases} today="2026-12-20" startDay={startDay} onChoose={() => {}} />,
   );
   const button = (label: string) =>
     html.match(/<button[^>]*>/g)!.find((tag) => tag.includes(`aria-label="${label}`));
@@ -62,27 +57,28 @@ describe("MonthView", () => {
     expect(button("Wednesday, December 2: Past")).toContain("month-day-past");
   });
 
-  it("opens the month of the address with its first release", () => {
-    const { html, panel } = render("2027-02");
+  it("opens the day of the address, as after a visit to one of its titles", () => {
+    const { html, panel } = render("2027-02-10");
     expect(html).toContain("February 2027");
     expect(panel).toContain("/title/tmdb:Later");
     expect(html).toContain(">Today</button>");
   });
 
   it("leads on from a month in which nothing comes out", () => {
-    const { panel } = render("2027-01");
+    const { panel } = render("2027-01-01");
     expect(panel).toContain("Nothing comes out in January 2027.");
     expect(panel).toContain("Go to February 2027");
   });
 
-  it.each(["2026-11", "2027-03", "banana", ""])("shows today instead of %s", (month) =>
-    expect(render(month).html).toContain("December 2026"),
+  it.each(["2026-11-30", "2027-03-01", "2027-01-32", "2027-02-29", "2027-02", "banana", ""])(
+    "shows today instead of %s",
+    (day) => expect(render(day).html).toContain("December 2026"),
   );
 
   it("ends with the month of the last release", () => {
     expect(render(null).button("Next month")).toContain('aria-disabled="false"');
     expect(render(null).button("Previous month")).toContain('aria-disabled="true"');
-    expect(render("2027-02").button("Next month")).toContain('aria-disabled="true"');
+    expect(render("2027-02-10").button("Next month")).toContain('aria-disabled="true"');
     expect(render(null, [days[0]]).button("Next month")).toContain('aria-disabled="true"');
   });
 });

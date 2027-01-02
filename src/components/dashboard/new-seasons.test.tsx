@@ -53,7 +53,7 @@ describe("NewSeasons", () => {
 
   it("does not number the seasons of AniList, which has a title for each", () => {
     const html = render({ externalSource: "anilist", type: "ANIME", season: 1 });
-    expect(html).toContain("New episodes are out");
+    expect(html).toContain("There is more to watch");
     expect(html).toContain('aria-label="Skip the new episodes of Arcane"');
     expect(text(html)).not.toMatch(/season 1/i);
   });

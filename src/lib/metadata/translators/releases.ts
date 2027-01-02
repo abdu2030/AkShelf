@@ -25,21 +25,27 @@ const episodesAroundToday = (tv: TmdbTvDetails) =>
     episode && episode.season_number > 0 ? [episode] : [],
   );
 
-/** The season that airs, or the last one that did. */
-export const getCurrentTmdbSeason = (tv: TmdbTvDetails) =>
-  episodesAroundToday(tv)[0]?.season_number;
+/** The season that airs, or the last one that did. Both if the next one is announced. */
+export const getCurrentTmdbSeasons = (tv: TmdbTvDetails) => [
+  ...new Set(episodesAroundToday(tv).map((episode) => episode.season_number)),
+];
 
-export const tmdbTvToReleases = (tv: TmdbTvDetails, currentSeason: TmdbSeasonDetails) =>
+export const tmdbTvToReleases = (tv: TmdbTvDetails, currentSeasons: TmdbSeasonDetails[]) =>
   withoutRepeats(
-    [...currentSeason.episodes, ...episodesAroundToday(tv)].flatMap((episode) =>
-      onDay(episode.season_number, episode.episode_number, episode.air_date),
+    [...currentSeasons.flatMap(({ episodes }) => episodes), ...episodesAroundToday(tv)].flatMap(
+      (episode) => onDay(episode.season_number, episode.episode_number, episode.air_date),
     ),
   );
 
 export function aniListScheduleToReleases(schedule: AniListSchedule): NormalizedRelease[] {
   const firstDay = formatFuzzyDate(schedule.startDate);
   if (schedule.format === "MOVIE") return onDayOfFilm(firstDay);
-  if (schedule.episodes.length === 0) return onDay(1, 1, firstDay);
+  if (schedule.episodes.length === 0) {
+    // AniList has no airing times of older anime, but their first and their last day.
+    const total = schedule.total ?? 1;
+    const lastDay = total > 1 ? formatFuzzyDate(schedule.endDate) : null;
+    return [...onDay(1, 1, firstDay), ...onDay(1, total, lastDay)];
+  }
   return withoutRepeats(
     schedule.episodes.map(({ episode, airingAt }) => {
       const airsAt = new Date(airingAt * 1000);

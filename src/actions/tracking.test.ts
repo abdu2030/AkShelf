@@ -199,11 +199,10 @@ describe("Tracking Server Actions", () => {
       expect(result.statusTransitioned).toBe(true);
       expect(result.previousStatus).toBe("PLAN_TO_WATCH");
       expect(result.status).toBe("WATCHING");
+      // Who goes on with a series is asked about new seasons again, also if they skipped one.
       expect(upsertUserTitleMock).toHaveBeenCalledWith(
         expect.objectContaining({
-          update: expect.objectContaining({
-            status: "WATCHING",
-          }),
+          update: expect.objectContaining({ status: "WATCHING", skippedSeason: null }),
         }),
       );
     });
@@ -418,13 +417,14 @@ describe("Tracking Server Actions", () => {
         }),
       );
 
+      const userTitleUpsertMock = vi.fn().mockResolvedValue({ id: "ut-1" });
       vi.mocked(prisma.$transaction).mockImplementationOnce(async (callback) => {
         const tx = {
           title: { upsert: vi.fn().mockResolvedValue({ id: "title-1" }) },
           season: { upsert: seasonUpsertMock },
           userTitle: {
             findUnique: vi.fn().mockResolvedValue(null),
-            upsert: vi.fn().mockResolvedValue({ id: "ut-1" }),
+            upsert: userTitleUpsertMock,
             deleteMany: vi.fn(),
           },
           watchHistory: { create: vi.fn().mockResolvedValue({ id: "wh-1" }) },
@@ -445,6 +445,9 @@ describe("Tracking Server Actions", () => {
       });
 
       expect(result.success).toBe(true);
+      expect(userTitleUpsertMock).toHaveBeenCalledWith(
+        expect.objectContaining({ update: expect.objectContaining({ skippedSeason: null }) }),
+      );
       expect(seasonUpsertMock).toHaveBeenCalledTimes(2);
       expect(seasonUpsertMock).toHaveBeenCalledWith(
         expect.objectContaining({

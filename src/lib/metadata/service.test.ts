@@ -238,6 +238,20 @@ describe("MetadataService", () => {
       expect(mockTmdb.getTvSeason).toHaveBeenCalledExactlyOnceWith("9", 2);
     });
 
+    it("asks for both seasons while the next one is announced", async () => {
+      const last = { id: 2, season_number: 1, episode_number: 8, air_date: "2026-12-30" };
+      vi.mocked(mockTmdb.getTvDetails).mockResolvedValue({
+        next_episode_to_air: next,
+        last_episode_to_air: last,
+      } as never);
+      vi.mocked(mockTmdb.getTvSeason).mockImplementation(
+        async (_, season) => ({ episodes: [season === 2 ? next : last] }) as never,
+      );
+      expect(
+        (await service.getReleases("tmdb", "9", "TV")).map((r) => `${r.season}:${r.episode}`),
+      ).toEqual(["2:1", "1:8"]);
+    });
+
     it("has nothing for a series without dates", async () => {
       vi.mocked(mockTmdb.getTvDetails).mockResolvedValue({ next_episode_to_air: null } as never);
       expect(await service.getReleases("tmdb", "9", "TV")).toEqual([]);

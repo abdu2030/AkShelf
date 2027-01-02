@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { describeActionError } from "@/lib/utils/action-error";
 
 /** What a tracking action that threw answers, so that it is handled like one that was refused. */
@@ -21,7 +21,8 @@ export const titleOf = (item: { externalSource: "tmdb" | "anilist"; externalId: 
 export function useNeighbourFocus(items: unknown[], selector: string) {
   const listRef = useRef<HTMLUListElement>(null);
   const focusedRef = useRef(-1);
-  useEffect(() => {
+  // Not useEffect, which waits until the animation of the card that goes away has ended.
+  useLayoutEffect(() => {
     const index = focusedRef.current;
     focusedRef.current = -1;
     if (index < 0 || document.activeElement !== document.body) return;
