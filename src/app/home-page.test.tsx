@@ -30,8 +30,11 @@ vi.mock("@/lib/db", () => {
   return { prisma: mockPrisma };
 });
 
+vi.mock("@/lib/releases/out-now", () => ({ getOutNow: vi.fn().mockResolvedValue(null) }));
+
 import HomePage from "./page";
 import { prisma } from "@/lib/db";
+import { getOutNow } from "@/lib/releases/out-now";
 
 describe("HomePage (Dashboard - Day 36, Day 37 & Day 38)", () => {
   it("renders live dashboard stats, continue watching, recently watched, and shelf analytics", async () => {
@@ -121,8 +124,33 @@ describe("HomePage (Dashboard - Day 36, Day 37 & Day 38)", () => {
 
     vi.mocked(prisma.userEpisode.count).mockResolvedValueOnce(142);
 
+    vi.mocked(getOutNow).mockResolvedValueOnce({
+      timeZone: "UTC",
+      today: "2027-01-02",
+      items: [
+        {
+          id: "title-3",
+          externalSource: "tmdb",
+          externalId: "95396",
+          title: "Severance",
+          type: "TV",
+          posterUrl: null,
+          season: 3,
+          episode: 1,
+          airedOn: "2027-01-01",
+          count: 1,
+          isNew: true,
+        },
+      ],
+    });
+
     const page = await HomePage();
     const html = renderToStaticMarkup(page);
+
+    // What is out comes before what was watched
+    expect(getOutNow).toHaveBeenCalledWith("user-123");
+    expect(html).toContain("Mark S3 E1 of Severance as watched");
+    expect(html.indexOf("Out now")).toBeLessThan(html.indexOf("Continue Watching"));
 
     // Header
     expect(html).toContain("Your shelf");
@@ -194,6 +222,9 @@ describe("HomePage (Dashboard - Day 36, Day 37 & Day 38)", () => {
     expect(html).toContain("Watched");
     expect(html).toContain("Watching");
     expect(html).toContain("Plan to Watch");
+
+    // Nothing could be read about releases, and the page works without
+    expect(html).not.toContain("Out now");
 
     // Empty state headline & CTA
     expect(html).toContain("Your shelf is empty");

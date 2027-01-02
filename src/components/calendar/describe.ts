@@ -27,6 +27,20 @@ export function describeDay(day: string, today: string) {
   };
 }
 
+/** When something came out, in a few words. */
+export function describePastDay(day: string, today: string) {
+  const { heading, detail } = describeDay(day, today);
+  if (heading === "Today" || heading === "Yesterday") return heading;
+  const isLastDays = Date.parse(today) - Date.parse(day) < 7 * DAY_MS;
+  return isLastDays
+    ? detail
+    : writeDay(day, {
+        month: "short",
+        day: "numeric",
+        year: day.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric",
+      });
+}
+
 export function describeEpisodes({ season, firstEpisode, lastEpisode }: CalendarEntry) {
   if (firstEpisode === 0) return "Movie";
   const first = formatEpisodePosition(season, firstEpisode);

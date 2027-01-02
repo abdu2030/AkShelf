@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Calendar**: a new page that lists what comes out day by day, for the titles you are watching or plan to watch. Times are in the time zone of the device you use. If only the day is known, no time is shown. A second view shows a whole month with posters: choose a day to see what comes out, with the mouse, by touch, or with the arrow keys and Page Up and Page Down.
+- **Out now** on Home: the series you are watching that have episodes out which you have not watched, the newest first. One click marks the next episode as watched, and Undo takes it back.
 
 ### Fixed
 
