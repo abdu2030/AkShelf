@@ -27,6 +27,9 @@ describe("CalendarList", () => {
     ["2026-12-30", "Today", "Wednesday, December 30<"],
     ["2026-12-31", "Tomorrow", "Thursday, December 31<"],
     ["2027-01-04", "Monday, January 4, 2027", "In 5 days"],
+    // The month view shows the past days of this month too
+    ["2026-12-29", "Yesterday", "Tuesday, December 29<"],
+    ["2026-12-01", "Tuesday, December 1", "29 days ago"],
   ])("names the day %s", (day, heading, detail) => {
     const html = render(day);
     expect(html).toContain(`<time dateTime="${day}">${heading}</time>`);

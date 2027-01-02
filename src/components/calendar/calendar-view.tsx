@@ -1,0 +1,83 @@
+"use client";
+
+import React from "react";
+import { useSearchParams } from "next/navigation";
+import { CalendarDays, Clock, List } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import type { CalendarDay } from "@/lib/releases/calendar";
+import { CalendarList } from "./calendar-list";
+import { MonthView } from "./month-view";
+
+const views = [
+  { name: "list", label: "List", href: "/calendar", icon: List },
+  { name: "month", label: "Month", href: "/calendar?view=month", icon: CalendarDays },
+];
+
+/** In the address, so that a reload or a bookmark shows the same. Next.js notices the change. */
+const showInAddress = (href: string) => window.history.replaceState(null, "", href);
+
+export interface CalendarViewProps {
+  /** From the start of this month on */
+  days: CalendarDay[];
+  today: string;
+  /** Such as "Addis Ababa (GMT+3)" */
+  timeZone: string;
+}
+
+export function CalendarView({ days, today, timeZone }: CalendarViewProps) {
+  const params = useSearchParams();
+  const view = params.get("view") === "month" ? "month" : "list";
+  const upcoming = days.filter(({ day }) => day >= today);
+
+  return (
+    <div className="space-y-8 pb-12">
+      <PageHeader
+        title="Calendar"
+        eyebrow="05 / Coming up"
+        subtitle="New episodes and films of the titles you are watching or plan to watch."
+        actions={
+          <>
+            <p className="mr-2 flex items-center gap-2 text-xs text-ink-soft">
+              <Clock className="h-4 w-4 text-accent" aria-hidden="true" />
+              Times in {timeZone}
+            </p>
+            {days.length > 0 && (
+              <div role="group" aria-label="View" className="view-switch" data-view={view}>
+                {views.map(({ name, label, href, icon: Icon }) => (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={view === name}
+                    onClick={() => showInAddress(href)}
+                  >
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        }
+      />
+      {view === "month" && days.length > 0 ? (
+        <MonthView
+          days={days}
+          today={today}
+          startMonth={params.get("month")}
+          onMonthChange={(month) => showInAddress(`/calendar?view=month&month=${month}`)}
+        />
+      ) : upcoming.length > 0 ? (
+        <CalendarList days={upcoming} today={today} />
+      ) : (
+        <EmptyState
+          icon={<CalendarDays />}
+          headline="Nothing is coming up"
+          body="Release dates are looked up once a day, so a title that you have just added can take until tomorrow."
+          actionLabel="Search titles"
+          actionHref="/search"
+        />
+      )}
+    </div>
+  );
+}

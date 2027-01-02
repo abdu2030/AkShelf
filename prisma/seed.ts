@@ -27,6 +27,8 @@ const comingUp: Record<string, { season: number; episode: number; inDays: number
       { season: 3, episode: 1, inDays: 4 },
       { season: 3, episode: 2, inDays: 4 },
       { season: 3, episode: 3, inDays: 11 },
+      // Never in the month of today
+      { season: 3, episode: 4, inDays: 40 },
     ],
     // Half past one at night in Tokyo, which is still the day before in most other places
     "Jujutsu Kaisen": [

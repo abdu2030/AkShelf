@@ -350,6 +350,110 @@ body {
     contain-intrinsic-size: auto 140px;
   }
 
+  .month-grid {
+    --gap: 3px;
+    width: calc(100% + 2 * var(--gap));
+    margin-inline: calc(-1 * var(--gap));
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: var(--gap);
+  }
+  .month-grid th {
+    padding-bottom: 6px;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  .month-grid td {
+    padding: 0;
+  }
+  .month-day {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    width: 100%;
+    height: 76px;
+    padding: 4px;
+    border: 1px solid var(--divider);
+    border-radius: 12px;
+    background: var(--panel);
+    cursor: pointer;
+  }
+  .month-day:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  [aria-selected="true"] > .month-day {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, var(--surface-1));
+  }
+  .month-number {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 11px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+  }
+  .month-number-today {
+    background: var(--accent-fill);
+    color: var(--accent-ink);
+  }
+  .month-posters {
+    display: flex;
+  }
+  .month-poster {
+    width: 28px;
+    height: 42px;
+    border-radius: 5px;
+  }
+  .month-day-past .month-posters {
+    opacity: 0.5;
+  }
+  .month-more {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    padding: 1px 4px;
+    border-radius: 7px;
+    font-size: 0.625rem;
+    font-weight: 700;
+    color: var(--accent-ink);
+    background: var(--accent-fill);
+  }
+  @media (min-width: 768px) {
+    .month-grid {
+      --gap: 6px;
+    }
+    .month-day {
+      height: 108px;
+      padding: 8px;
+    }
+    .month-poster {
+      width: 40px;
+      height: 60px;
+      border-radius: 6px;
+      box-shadow: 0 0 0 2px var(--surface-1);
+    }
+    /* Three of them are never wider than the day */
+    .month-poster + .month-poster {
+      margin-left: min(-22px, 50% - 60px);
+    }
+    .month-more {
+      right: 10px;
+      top: 11px;
+      bottom: auto;
+      padding: 0;
+      font-size: 0.6875rem;
+      color: var(--text-secondary);
+      background: none;
+    }
+  }
+
   /* Tags. Names use the text color, so a tag is readable in every color. */
   .viewings {
     display: flex;
