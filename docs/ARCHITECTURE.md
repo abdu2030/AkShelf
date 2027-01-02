@@ -85,7 +85,7 @@ AkShelf/
         ├── metadata/           # Provider normalization, TMDB/AniList translators, memory cache
         ├── notes/              # Autosave of notes in the browser, and saving them in the database
         ├── progress/           # Series episode math and next-up continuation algorithms
-        ├── releases/           # Saving when episodes and films come out
+        ├── releases/           # Saving when episodes and films come out, and the daily refresh
         ├── security/           # Sanitization routines and credential redaction
         ├── tags/               # Rules for tag names, suggestions, and saving tags in the database
         ├── tmdb/               # TMDB REST client with token bucket rate-limiting
@@ -116,6 +116,12 @@ The PostgreSQL database is managed via Prisma ORM (`prisma/schema.prisma`):
 | **`LoginAttempt`**  | `login_attempts`  | Wrong passwords per visitor, per signed-in device in Settings, and overall. Addresses are only stored as a keyed hash.                                                                                             |
 | **`SecurityEvent`** | `security_events` | Log of sign-ins, refused attempts and changes to the account's protection. Holds a short device name and a keyed hash of the address.                                                                              |
 | **`TwoFactor`**     | `two_factor`      | Encrypted authenticator secret and hashed recovery codes, one per user. `last_used_step` is set once an app is connected, `enabled_at` once signing in needs a code.                                               |
+
+### Release dates
+
+A job refreshes `releases` in batches of five titles (`src/lib/releases/refresh.ts`). Every answer says where the next batch starts, so a title that fails does not hold up the others, and the next run tries it again. Titles that are being watched, or that have a date still to come, are checked every day. The rest of the watchlist is checked once a week. Pages only read what was saved.
+
+AniList allows 30 requests a minute. The job leaves ten of them free, so that searching stays quick while it runs.
 
 ### The first watch
 
@@ -211,6 +217,8 @@ Pictures do not pass through the server. `src/lib/images/loader.ts` points every
 11. **Security Log**: `/settings/security` lists the devices that are signed in and what happened to the account (`src/lib/auth/security-log.ts`). A change is written in the same transaction as the change itself (`recordChange`), so neither exists without the other. A refused attempt is written on its own (`recordRefusal`) and never changes the answer to the visitor. Anyone can cause refusals, so only the newest 100 of each type are kept, and a right password without a code counts once in 15 minutes per device. Everything else is kept for a year. A new kind of change needs a type there and a text in `activity-log.tsx`, which the compiler checks.
 12. **Limited Request Bodies**: `/api/auth` accepts 16 KB, pages and actions 1 MB, and from the signed-in owner only a note 256 KB and a restore 20 MB. A larger body is refused while it arrives, because Auth.js and Next.js otherwise keep all of it in memory.
 
+13. **Scheduled Jobs**: `/api/jobs/releases` needs `CRON_SECRET`, which is compared in constant time (`src/lib/security/job-secret.ts`). A session does not open it, and while the secret is missing or short nobody can. Its answer and the public log of `.github/workflows/daily-jobs.yml` say nothing about the shelf.
+
 ### Break-in attempts
 
 Every attempt below has a test that fails if it works again. Those in `e2e/` need a running app and a database.
@@ -229,6 +237,7 @@ Every attempt below has a test that fails if it works again. Those in `e2e/` nee
 | Sign in with the old password while it is being changed          | Both lock the row of the user            | `session-store.test.ts`                                            |
 | Open a page by writing its address or the headers differently    | `src/proxy.ts` covers every address      | `e2e/break-in.spec.ts`, `proxy.test.ts`                            |
 | Call an action or the API without a session                      | Each one checks it again                 | `security-permissions.test.ts`, `devices.test.ts`, the route tests |
+| Start a daily job without the secret                             | Compared in constant time                | `e2e/break-in.spec.ts`, `job-secret.test.ts`                       |
 | Send a huge request to fill the memory                           | Limited bodies                           | `e2e/break-in.spec.ts`, the `route.test.ts` of `/api/auth`         |
 | Lead the owner to another site after signing in                  | Only addresses of this app are accepted  | `e2e/security.spec.ts`                                             |
 | Restore a backup or change a note from another site              | Only JSON, which other sites cannot send | the `route.test.ts` of `/api/restore` and `/api/notes`             |

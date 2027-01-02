@@ -81,6 +81,14 @@ test.describe("a stranger", () => {
   });
 });
 
+test("only the scheduler can start a daily job, not even the owner can", async ({ request }) => {
+  for (const authorization of ["", "Bearer", "Bearer wrong"]) {
+    const response = await request.post("/api/jobs/releases", { headers: { authorization } });
+    expect(response.status()).toBe(401);
+  }
+  expect((await request.get("/api/jobs/releases")).status()).toBe(405);
+});
+
 test("a copied cookie stops working when the owner signs out all others", async ({
   page,
   browser,

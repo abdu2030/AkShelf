@@ -221,7 +221,7 @@ Supabase serves every table in the `public` schema over its Data API. Prisma cre
 | SEC-13 | Tracking actions reject requests without a session, and the app never shows demo data as the owner's. | Done               |
 | SEC-14 | No known high or critical advisory in installed packages. CI fails when one appears.                  | Done               |
 | SEC-15 | Two-factor secrets and backups are encrypted with a key that is not in the database.                  | Week 7 for backups |
-| SEC-16 | Scheduled job endpoints require a secret and compare it in constant time.                             | Week 4             |
+| SEC-16 | Scheduled job endpoints require a secret and compare it in constant time.                             | Done               |
 | SEC-17 | A session that is unknown or was ended is signed out, on pages, changes and the API.                  | Done               |
 | SEC-18 | A visitor who is not signed in cannot make the server run out of memory with one request.             | Done               |
 | SEC-19 | Every known way to break in has a test (Architecture, "Break-in attempts").                           | Done               |
