@@ -25,6 +25,7 @@ describe("MetadataService", () => {
     mockAniList = {
       searchAnime: vi.fn(),
       getAnimeDetails: vi.fn(),
+      getAiringSchedule: vi.fn(),
     } as unknown as AniListClient;
 
     service = new MetadataService({
@@ -176,6 +177,50 @@ describe("MetadataService", () => {
       const results = await service.search("Demon Slayer", { type: "ALL" });
       expect(results).toHaveLength(1);
       expect(results[0].title).toBe("Demon Slayer");
+    });
+  });
+
+  describe("getReleases", () => {
+    const next = { id: 1, season_number: 2, episode_number: 1, air_date: "2027-03-01" };
+
+    it("asks TMDB for a film, or for a series and its current season", async () => {
+      vi.mocked(mockTmdb.getMovieDetails).mockResolvedValue({
+        release_date: "2027-05-21",
+      } as never);
+      vi.mocked(mockTmdb.getTvDetails).mockResolvedValue({ next_episode_to_air: next } as never);
+      vi.mocked(mockTmdb.getTvSeason).mockResolvedValue({ episodes: [next] } as never);
+
+      expect(await service.getReleases("tmdb", "9", "MOVIE")).toEqual([
+        { season: 0, episode: 0, airsOn: "2027-05-21", airsAt: null },
+      ]);
+      expect(await service.getReleases("tmdb", "9", "TV")).toEqual([
+        { season: 2, episode: 1, airsOn: "2027-03-01", airsAt: null },
+      ]);
+      expect(mockTmdb.getTvSeason).toHaveBeenCalledExactlyOnceWith("9", 2);
+    });
+
+    it("has nothing for a series without dates", async () => {
+      vi.mocked(mockTmdb.getTvDetails).mockResolvedValue({ next_episode_to_air: null } as never);
+      expect(await service.getReleases("tmdb", "9", "TV")).toEqual([]);
+      expect(mockTmdb.getTvSeason).not.toHaveBeenCalled();
+    });
+
+    it("asks AniList every time, because episodes are moved", async () => {
+      vi.mocked(mockAniList.getAiringSchedule).mockResolvedValue({
+        episodes: [{ episode: 3, airingAt: 1_800_000_000 }],
+      });
+      for (let call = 0; call < 2; call++) {
+        expect(await service.getReleases("anilist", "21", "ANIME")).toEqual([
+          {
+            season: 1,
+            episode: 3,
+            airsOn: "2027-01-15",
+            airsAt: new Date("2027-01-15T08:00:00.000Z"),
+          },
+        ]);
+      }
+      expect(mockAniList.getAiringSchedule).toHaveBeenCalledTimes(2);
+      expect(mockAniList.getAiringSchedule).toHaveBeenCalledWith(21);
     });
   });
 

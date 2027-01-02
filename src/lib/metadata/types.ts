@@ -58,6 +58,16 @@ export const NormalizedEpisodeSchema = z.object({
 
 export type NormalizedEpisode = z.infer<typeof NormalizedEpisodeSchema>;
 
+/** The day an episode or a film comes out. A film has season 0 and episode 0. */
+export interface NormalizedRelease {
+  season: number;
+  episode: number;
+  /** YYYY-MM-DD. In UTC if the time is known, otherwise as the provider gives it. */
+  airsOn: string;
+  /** Null if the provider only knows the day. */
+  airsAt: Date | null;
+}
+
 /**
  * Normalized season metadata for episodic TV and anime series.
  */

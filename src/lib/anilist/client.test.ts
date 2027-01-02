@@ -150,6 +150,32 @@ describe("AniList GraphQL Client", () => {
     });
   });
 
+  describe("getAiringSchedule", () => {
+    const answer = (data: unknown) => {
+      global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data }) });
+      return new AniListClient({
+        rateLimiter: new RateLimiter({ maxRequests: 50, perWindowMs: 1000 }),
+      }).getAiringSchedule(21);
+    };
+    const startDate = { year: 1999, month: 10, day: 20 };
+
+    it("fetches the airing times with the start date", async () => {
+      const episodes = [{ episode: 1181, airingAt: 1806840000 }];
+      expect(
+        await answer({ Media: { format: "TV", startDate }, Page: { airingSchedules: episodes } }),
+      ).toEqual({ format: "TV", startDate, episodes });
+    });
+
+    it("throws when the times cannot be read", async () => {
+      await expect(
+        answer({
+          Media: { format: "TV", startDate },
+          Page: { airingSchedules: [{ episode: 1, airingAt: "soon" }] },
+        }),
+      ).rejects.toThrow("Failed to parse AniList airing schedule");
+    });
+  });
+
   describe("getAnimeByMalId", () => {
     it("fetches anime metadata by MyAnimeList ID", async () => {
       const mockMalResponse = {

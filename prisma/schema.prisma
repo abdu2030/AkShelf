@@ -29,6 +29,7 @@ model User {
   name         String?
   image        String?
   passwordHash String?  @map("password_hash")
+  timeZone     String?  @map("time_zone")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
@@ -111,6 +112,10 @@ model Title {
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
+  // When the catalogue was last asked for releases, also if it knew none
+  releasesCheckedAt DateTime? @map("releases_checked_at")
+
+  releases     Release[]
   seasons      Season[]
   userTitles   UserTitle[]
   watchHistory WatchHistory[]
@@ -119,6 +124,22 @@ model Title {
   @@index([externalSource, externalId])
   @@index([type])
   @@map("titles")
+}
+
+// The day an episode or a film comes out. A film has season 0 and episode 0. If the catalogue knows
+// the time it is in airsAt, and airsOn is its day in UTC. Otherwise airsAt is empty
+model Release {
+  titleId String    @map("title_id")
+  season  Int
+  episode Int
+  airsOn  DateTime  @map("airs_on") @db.Date
+  airsAt  DateTime? @map("airs_at")
+
+  title Title @relation(fields: [titleId], references: [id], onDelete: Cascade)
+
+  @@id([titleId, season, episode])
+  @@index([airsOn])
+  @@map("releases")
 }
 
 // TV and anime season metadata

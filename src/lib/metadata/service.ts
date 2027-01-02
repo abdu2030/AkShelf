@@ -3,6 +3,12 @@ import { TmdbClient } from "@/lib/tmdb";
 import { MetadataCache, metadataCache } from "./cache";
 import { aniListMediaToMediaResult } from "./translators/anilist";
 import {
+  aniListScheduleToReleases,
+  getCurrentTmdbSeason,
+  tmdbMovieToReleases,
+  tmdbTvToReleases,
+} from "./translators/releases";
+import {
   tmdbMovieToMediaResult,
   tmdbSeasonToNormalizedSeason,
   tmdbTvToMediaResult,
@@ -13,6 +19,7 @@ import {
   MediaType,
   MetadataSearchOptions,
   NormalizedEpisode,
+  NormalizedRelease,
   NormalizedSeason,
 } from "./types";
 
@@ -341,6 +348,27 @@ export class MetadataService {
     }
 
     return [];
+  }
+
+  /**
+   * Fetches when a film or the episodes of the current season come out. Not cached: this is for the
+   * daily refresh, and pages read what it saved.
+   */
+  async getReleases(
+    source: ExternalSource,
+    id: number | string,
+    type: MediaType,
+  ): Promise<NormalizedRelease[]> {
+    if (source === "anilist") {
+      return aniListScheduleToReleases(await this.anilist.getAiringSchedule(Number(id)));
+    }
+    if (type === "MOVIE") {
+      return tmdbMovieToReleases(await this.tmdb.getMovieDetails(id));
+    }
+    const tv = await this.tmdb.getTvDetails(id);
+    const seasonNumber = getCurrentTmdbSeason(tv);
+    if (seasonNumber === undefined) return [];
+    return tmdbTvToReleases(tv, await this.tmdb.getTvSeason(id, seasonNumber));
   }
 
   /**
