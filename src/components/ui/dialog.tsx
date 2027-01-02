@@ -210,6 +210,8 @@ export function DialogContent({
             onClick={() => setIsOpen(false)}
             className={cn(
               "absolute right-4 top-4 h-8 w-8 rounded-full flex items-center justify-center",
+              // Small to look at, but large enough for a finger
+              "before:absolute before:inset-[-6px] before:content-['']",
               "text-ink-muted hover:text-ink hover:bg-white/10 transition-colors cursor-pointer",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
             )}

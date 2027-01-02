@@ -144,6 +144,10 @@ The Year in Review (`/insights/2026`) is made on the server. `readReview` turns 
 
 `Story` is a row that scrolls and snaps into place, so the browser does the swiping, also before React is there. Keys, buttons and the timer scroll the same row. The timer is the CSS animation of the bar at the top: it stands still while the page is in the background, and with reduced motion there is none. Slides out of view are `inert`. A slide gets `data-in` when it comes into view, which plays its entrance. Without it, everything is simply there. The styles are in `story.css`, which only this page loads.
 
+`slide-image.ts` makes the image of a slide in the browser, and `draw-slide.ts` draws it on a canvas with the same words, colours and numbers as the page. Both are loaded when somebody saves a slide. Posters come from TMDB and AniList under another address than on the page (`?save=1`), because a browser does not let a canvas use the copy that it fetched without asking for permission. A poster that does not come within eight seconds is replaced by the name of the title.
+
+A year with up to four titles (`FEW`) has one slide with all of them, instead of several that would show the same ones again and again.
+
 `shelf.db.test.ts` compares the numbers with a shelf that was counted by hand, in a real PostgreSQL. It runs when `TEST_DATABASE_URL` is set, as in the checks on GitHub. Never set it to the database of your shelf.
 
 ### Release dates

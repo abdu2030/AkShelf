@@ -1,5 +1,7 @@
 import React from "react";
 import type { Slide } from "@/lib/insights/review";
+import { withVars } from "@/lib/utils/with-vars";
+import { MOODS } from "./moods";
 import "./story.css";
 
 /**
@@ -20,7 +22,7 @@ export const StoryStage = ({
     tabIndex={-1}
     aria-label={label}
     data-theme="dark"
-    data-mood={mood}
+    style={withVars({ "--mood-1": MOODS[mood][0], "--mood-2": MOODS[mood][1] })}
     className="story"
   >
     <div className="story-light" aria-hidden="true">

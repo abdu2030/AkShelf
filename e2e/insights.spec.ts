@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "playwright/test";
 import { addFilm } from "./helpers";
 
@@ -242,6 +243,27 @@ test.describe("Year in Review", () => {
     await expectYear(page, year);
   });
 
+  test("arrives at a slide also if the end of a swipe pulls it back", async ({ page }) => {
+    const year = await addYear(page);
+    await page.goto(`/insights/${year}`);
+    await expectSlide(page, 1);
+    await page.getByRole("button", { name: "Pause" }).click();
+    await page.getByRole("button", { name: "Next" }).click();
+    // What the browser does now and then, if a button is pressed while a swipe still settles
+    await page.locator(".story-track").evaluate(
+      (track) =>
+        new Promise<void>((resolve) => {
+          const pull = () => {
+            if (track.scrollLeft < track.clientWidth * 0.3) return requestAnimationFrame(pull);
+            track.scrollTo({ left: 0, behavior: "instant" });
+            resolve();
+          };
+          pull();
+        }),
+    );
+    await expectSlide(page, 2);
+  });
+
   test("plays by itself, and stops for a press, a pause and the keyboard", async ({ page }) => {
     const year = await addYear(page);
     await page.goto(`/insights/${year}`);
@@ -297,6 +319,78 @@ test.describe("Year in Review", () => {
     await expectSlide(page, 2);
     await expect.poll(moving).toBe(0);
     await expect(page.getByRole("status")).toHaveText(/^2 of 6: You watched for 2 h 5 min\./);
+  });
+
+  test("shows a few titles together, instead of comparing them", async ({ page }) => {
+    const year = await addYear(page);
+    await page.goto(`/insights/${year}`);
+    await expect(slide(page, 1)).toContainText("Two titles had this year to themselves.");
+    await expect(slide(page, 4)).toContainText("The chosen few");
+    await expect(slide(page, 4).getByRole("listitem")).toHaveText([/December 30$/, /December 31$/]);
+    await expect(slide(page, 6)).toContainText("It does not take many to make a good year.");
+    // There is no episode, and no zero that says so.
+    await expect(slide(page, 6).getByRole("definition")).toHaveText(["2", "2", "2 days"]);
+  });
+
+  test("a slide is saved as an image, and nothing is uploaded", async ({ page }) => {
+    const year = await addYear(page);
+    await page.goto(`/insights/${year}`);
+    await expectSlide(page, 1);
+    await page.keyboard.press("ArrowRight");
+    await expectSlide(page, 2);
+    await page.waitForLoadState("networkidle");
+
+    const sent: string[] = [];
+    page.on("request", (request) => {
+      const { pathname, protocol } = new URL(request.url());
+      const isCode = pathname.startsWith("/_next/static/");
+      if (request.method() !== "GET" || (protocol !== "blob:" && !isCode)) sent.push(request.url());
+    });
+    await page.getByRole("button", { name: "Save as image" }).click();
+    const dialog = page.getByRole("dialog", { name: "Save this slide" });
+    await expect(dialog.getByRole("img")).toHaveAttribute("alt", /^You watched for 2 h 5 min\./);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      dialog.getByRole("link", { name: "Save image" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe(`akshelf-${year}-time.png`);
+    const png = readFileSync(await download.path());
+    expect(png.subarray(1, 4).toString()).toBe("PNG");
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1080, 1920]);
+    expect(sent).toEqual([]);
+
+    // The keys do not turn the slides behind the dialog, and the story waits.
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("[data-playing]")).toHaveAttribute("data-playing", "false");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expectSlide(page, 2);
+    await expect(page.getByRole("button", { name: "Save as image" })).toBeFocused();
+    await expect(page).toHaveURL(`/insights/${year}`);
+  });
+
+  test("an image is given to another app, if the device can", async ({ page }) => {
+    const year = await addYear(page);
+    await page.addInitScript(() => {
+      const answers = ["AbortError", "NotAllowedError"];
+      Object.assign(navigator, {
+        canShare: ({ files }: ShareData) => files?.length === 1,
+        share: async ({ files }: ShareData) => {
+          document.title = files![0].name;
+          throw new DOMException("", answers.shift());
+        },
+      });
+    });
+    await page.goto(`/insights/${year}`);
+    await expectSlide(page, 1);
+    await page.getByRole("button", { name: "Save as image" }).click();
+    const share = page.getByRole("button", { name: "Share" });
+    await share.click();
+    await expect(page).toHaveTitle(`akshelf-${year}-opening.png`);
+    // Who changes their mind reads nothing about a problem.
+    await expect(page.getByRole("dialog").getByRole("status")).toHaveText("The image is ready.");
+    await share.click();
+    await expect(page.getByText("This device did not share the image.")).toBeVisible();
   });
 
   test("leads back to Insights for a year without anything", async ({ page }) => {
@@ -370,6 +464,13 @@ test.describe("on a small phone", () => {
     await expect(current).toHaveAttribute("aria-label", "1 of 6");
     await page.getByRole("button", { name: "Next" }).click();
     await page.getByRole("button", { name: "Next" }).click();
+    await expect(current).toBeInViewport({ ratio: 0.99 });
+    // Two taps faster than the slides move
+    await page.keyboard.press("Home");
+    await expect(current).toBeInViewport({ ratio: 0.99 });
+    await page.touchscreen.tap(300, 250);
+    await page.touchscreen.tap(300, 250);
+    await expect(current).toHaveAttribute("aria-label", "3 of 6");
     await expect(current).toBeInViewport({ ratio: 0.99 });
 
     await page.setViewportSize({ width: 740, height: 360 });

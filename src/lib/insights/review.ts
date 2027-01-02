@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
 import { addDays, yearOf } from "@/lib/releases/month";
 import { readActivity, type Activity } from "./activity";
+import { FEW } from "./describe";
 import { computeStatistics, countByDay, countByMonth, yearsOf, type Month } from "./statistics";
 import { withViewings } from "./viewings";
 
@@ -38,6 +39,12 @@ export type Slide =
     }
   | { kind: "counts"; films: number; episodes: number }
   | {
+      /** Every title of a year with only a few, in the order in which they were watched */
+      kind: "cast";
+      titles: (StoryTitle &
+        Pick<YearTitle, "isFilm" | "viewings" | "rating" | "firstDay" | "lastDay">)[];
+    }
+  | {
       kind: "edges";
       first: StoryTitle & { day: string };
       /** Null while the year goes on, or if it is the same title */
@@ -58,6 +65,7 @@ export type Slide =
   | { kind: "streak"; days: number; from: string; to: string }
   | {
       kind: "closing";
+      titles: number;
       minutes: number;
       films: number;
       episodes: number;
@@ -80,6 +88,8 @@ const POSTERS = 18;
 const SERIES = 5;
 const GENRES = 5;
 const BEST = 5;
+/** With fewer in its best month, a year has no busiest one */
+const BUSY = 3;
 
 const only = ({ id, title, posterUrl }: StoryTitle): StoryTitle => ({ id, title, posterUrl });
 const sum = ({ films, episodes }: { films: number; episodes: number }) => films + episodes;
@@ -90,6 +100,8 @@ const highest = <Item>(items: Item[], of: (item: Item) => number) =>
 /** The story of a year in which something was watched. */
 export function tellYear(activity: Activity, titles: YearTitle[], year: number): Review {
   const isOver = year < yearOf(activity.today);
+  // The slides about many titles would show the same few again and again.
+  const isQuiet = titles.length <= FEW;
   const { minutes, films, episodes, longestStreak, genres } = computeStatistics(activity, year);
   const before = computeStatistics(activity, year - 1);
   const isComparable =
@@ -106,9 +118,10 @@ export function tellYear(activity: Activity, titles: YearTitle[], year: number):
     .sort((a, b) => b.viewings - a.viewings)
     .map((title) => ({ ...only(title), episodes: title.viewings }));
   // By day first, because a date without a time is saved as midnight somewhere else
-  const [first] = [...titles].sort(
+  const inOrder = [...titles].sort(
     (a, b) => a.firstDay.localeCompare(b.firstDay) || Number(a.firstAt) - Number(b.firstAt),
   );
+  const [first] = inOrder;
   const [last] = [...titles].sort(
     (a, b) => b.lastDay.localeCompare(a.lastDay) || Number(b.lastAt) - Number(a.lastAt),
   );
@@ -118,7 +131,8 @@ export function tellYear(activity: Activity, titles: YearTitle[], year: number):
     .filter(({ day }) => yearOf(day) === year)
     .sort((a, b) => a.day.localeCompare(b.day));
   const months = countByMonth(countByDay(activity), year, activity.today);
-  const [topGenre] = genres.genres;
+  const [topGenre] = genres.genres.filter((genre) => genre.titles > 1);
+  const isComparison = titles.length > 1;
   const streak = longestStreak?.days ?? 0;
 
   // The best ones first, so that a wall with few places has those
@@ -139,34 +153,44 @@ export function tellYear(activity: Activity, titles: YearTitle[], year: number):
       more: isComparable ? minutes - before.minutes : null,
     },
     { kind: "counts", films: films.count, episodes: episodes.count },
-    titles.length > 1 && {
+    isQuiet && {
+      kind: "cast",
+      titles: inOrder.map(({ isFilm, viewings, rating, firstDay, lastDay, ...title }) => ({
+        ...only(title),
+        ...{ isFilm, viewings, rating, firstDay, lastDay },
+      })),
+    },
+    !isQuiet && {
       kind: "edges",
       first: { ...only(first), day: first.firstDay },
       last: isOver && last.id !== first.id ? { ...only(last), day: last.lastDay } : null,
     },
-    months.filter((month) => sum(month) > 0).length > 1 && {
-      kind: "months",
-      months,
-      best: highest(months, sum),
-      bestDay: highest(days, sum),
-    },
-    series[0]?.episodes > 1 && { kind: "series", series: series.slice(0, SERIES) },
-    topGenre?.titles > 1 && {
-      kind: "genres",
-      genres: genres.genres.slice(0, GENRES),
-      titles: genres.titles,
-    },
-    byRating.length > 0 && { kind: "ratings", best: byRating.slice(0, BEST) },
+    months.filter((month) => sum(month) > 0).length > 1 &&
+      sum(highest(months, sum)) >= BUSY && {
+        kind: "months",
+        months,
+        best: highest(months, sum),
+        bestDay: highest(days, sum),
+      },
+    !isQuiet && series[0]?.episodes > 1 && { kind: "series", series: series.slice(0, SERIES) },
+    !isQuiet &&
+      topGenre && {
+        kind: "genres",
+        genres: genres.genres.slice(0, GENRES),
+        titles: genres.titles,
+      },
+    isComparison && byRating.length > 0 && { kind: "ratings", best: byRating.slice(0, BEST) },
     streak > 1 && { kind: "streak", ...longestStreak! },
     {
       kind: "closing",
+      titles: titles.length,
       minutes,
       films: films.count,
       episodes: episodes.count,
       streak,
       genre: topGenre?.name ?? null,
-      series: series[0]?.title ?? null,
-      best: byRating[0]?.title ?? null,
+      series: (isComparison && series[0]?.title) || null,
+      best: (isComparison && byRating[0]?.title) || null,
       posters,
     },
   ];

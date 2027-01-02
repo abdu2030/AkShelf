@@ -41,9 +41,63 @@ const tell = (slides: Slide[], kind: Slide["kind"], isOver = true) =>
 describe("tellYear", () => {
   it("has a story for a year with a single film", () => {
     const { slides } = tellYear(activity(viewings("2026-05-01", 90)), [title("Heat")], 2026);
-    expect(slides.map(({ kind }) => kind)).toEqual(["opening", "time", "counts", "closing"]);
-    expect(tell(slides, "opening").detail).toBe("1 title. This is how your year went.");
+    expect(slides.map(({ kind }) => kind)).toEqual([
+      "opening",
+      "time",
+      "counts",
+      "cast",
+      "closing",
+    ]);
+    expect(tell(slides, "opening").detail).toBe("One title had this year to itself.");
     expect(tell(slides, "counts").headline).toBe("1 film");
+    expect(tell(slides, "cast")).toMatchObject({
+      headline: "Heat",
+      detail: "You watched it on May 1.",
+    });
+    // It was named already, so it is not the best one of all as well.
+    expect(slides.at(-1)).toMatchObject({ best: null, series: null, genre: null });
+  });
+
+  it("shows each of a few titles once, and does not compare them with each other", () => {
+    const few = [
+      title("Dark", { isFilm: false, viewings: 9, rating: 9, lastDay: "2026-10-10" }),
+      title("Alien", { firstDay: "2026-03-14", firstAt: new Date("2026-03-14") }),
+      title("Heat", { rating: 8, lastDay: "2026-06-01" }),
+    ];
+    const kinds = (titles: YearTitle[]) =>
+      tellYear(activity(viewings("2026-05-01", 90)), titles, 2026).slides.map(({ kind }) => kind);
+    expect(kinds(few)).toEqual(["opening", "time", "counts", "cast", "ratings", "closing"]);
+    const { slides } = tellYear(activity(viewings("2026-05-01", 90)), few, 2026);
+    expect(tell(slides, "opening").detail).toBe("Three titles had this year to themselves.");
+    expect(tell(slides, "cast")).toMatchObject({
+      headline: "The chosen few",
+      detail: "It began with Alien on March 14, and ended with Dark on October 10.",
+    });
+    expect(tell(slides, "cast", false)).toMatchObject({
+      headline: "The chosen few, so far",
+      detail: "It began with Alien on March 14.",
+    });
+    expect(tell(slides, "closing").detail).toBe("It does not take many to make a good year.");
+    expect(tell(slides, "closing", false).detail).toBe("");
+
+    const many = [...few, title("Up"), title("Jaws")];
+    expect(kinds(many)).toEqual([
+      ...["opening", "time", "counts", "edges", "series", "ratings", "closing"],
+    ]);
+  });
+
+  it("names a busiest month only if that was busy", () => {
+    const slidesOf = (...all: Viewings[]) =>
+      tellYear(activity(...all), [title("Heat")], 2026).slides;
+    const [may, june] = [viewings("2026-05-01", 90), viewings("2026-06-01", 90)];
+    expect(slidesOf(may, june).some(({ kind }) => kind === "months")).toBe(false);
+    const slides = slidesOf(may, viewings("2026-05-02", 90), viewings("2026-05-03", 90), june);
+    // No day was bigger than the others.
+    expect(tell(slides, "months").detail).toBe("3 films.");
+    const twice = viewings("2026-05-02", 180, { count: 2 });
+    expect(tell(slidesOf(may, twice, june), "months").detail).toBe(
+      "3 films. Your biggest day was May 2, with 2 films.",
+    );
   });
 
   it("compares the time only if every length is known", () => {
@@ -69,6 +123,7 @@ describe("tellYear", () => {
       // On January 2 in Nairobi, but still on January 1 in UTC
       title("Late", { firstDay: "2026-01-02", firstAt: new Date("2026-01-01T22:00:00Z") }),
       title("Early", { firstDay: "2026-01-01", firstAt: new Date("2026-01-01T23:00:00Z") }),
+      ...["A", "B", "C"].map((name) => title(name)),
     ];
     const { slides } = tellYear(activity(viewings("2026-01-01", 90)), titles, 2026);
     expect(tell(slides, "edges").headline).toBe("It began with Early");
@@ -93,6 +148,19 @@ describe("tellYear", () => {
 });
 
 describe("tellSlide", () => {
+  it("tells how a single title was watched", () => {
+    const only = (changes: Partial<YearTitle>) =>
+      tell([{ kind: "cast", titles: [title("T", changes)] }], "cast").detail;
+    expect(only({ rating: 9.5 })).toBe("You watched it on May 1. You gave it 9.5/10.");
+    expect(only({ viewings: 2, lastDay: "2026-07-04" })).toBe(
+      "You watched it 2 times, from May 1 to July 4.",
+    );
+    expect(only({ isFilm: false })).toBe("1 episode, on May 1.");
+    expect(only({ isFilm: false, viewings: 12, lastDay: "2026-07-04" })).toBe(
+      "12 episodes, from May 1 to July 4.",
+    );
+  });
+
   const best = (...ratings: number[]): Slide => ({
     kind: "ratings",
     best: ratings.map((rating, index) => ({ ...title(`T${index}`), rating })),

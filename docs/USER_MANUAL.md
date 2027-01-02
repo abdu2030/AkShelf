@@ -270,7 +270,9 @@ The slides turn by themselves every eight seconds. You can also turn them:
 | Go to the start or the end |                                    |                                       | Home, End              |
 | Close                      | The cross                          | The cross                             | Esc                    |
 
-What there is nothing to say about has no slide, so a quiet year has a short story. The hours are compared with the year before only if the length of everything in both years is known.
+The picture button beside the cross makes an image of the slide, as high as a phone. **Save image** puts it into your downloads. **Share** gives it to another app, if your device can do that. On an iPhone, choose **Share** and then **Save Image** to have it in your photos. The image is made on your device, and AkShelf sends it to nobody.
+
+What there is nothing to say about has no slide. A year with up to four titles has a story of its own, which shows them all together instead of comparing them. The hours are compared with the year before only if the length of everything in both years is known.
 
 With **Reduce Motion** in Settings or on your device, nothing moves and nothing turns by itself.
 

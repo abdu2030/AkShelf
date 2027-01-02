@@ -3,18 +3,25 @@
 import React, { useCallback, useEffect, useRef, useState, ViewTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImageDown, Pause, Play, RotateCcw, X } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
 import { tellSlide } from "@/lib/insights/describe";
 import type { Review } from "@/lib/insights/review";
 import { useReducedMotion } from "@/lib/motion/use-reduced-motion";
 import { cn } from "@/lib/utils/cn";
 import { useIsClient } from "@/lib/utils/use-is-client";
+import { SaveSlide } from "./save-slide";
 import { StorySlide } from "./slides";
 import { StoryStage } from "./stage";
 
+/** So long after the last movement, the row stands still. */
+const REST_MS = 180;
+
 /** A longer press holds the story, and does not turn the page when it ends. */
 const HOLD_MS = 350;
+
+const isAt = (track: HTMLElement, slide: number) =>
+  Math.abs(track.scrollLeft / track.clientWidth - slide) < 0.02;
 
 /**
  * The Year in Review. The slides are a row that snaps into place, so the browser itself does the
@@ -31,12 +38,29 @@ export function Story({ review }: { review: Review }) {
   const [at, setAt] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [isHeld, setIsHeld] = useState(false);
-  const isPlaying = !useReducedMotion() && !isPaused && at < last;
+  const [isSaving, setIsSaving] = useState(false);
+  const isPlaying = !useReducedMotion() && !isPaused && !isSaving && at < last;
 
   const trackRef = useRef<HTMLDivElement>(null);
   /** The slide to which the track was sent, until it is there */
   const targetRef = useRef<number | null>(null);
   const pressedAtRef = useRef(0);
+  const restRef = useRef<number>(undefined);
+
+  /**
+   * Sends the track again if it came to rest before its slide. The end of a swipe can pull it back,
+   * and then the slide in view would not be the one that can be used.
+   */
+  const checkPlace = useCallback(() => {
+    window.clearTimeout(restRef.current);
+    restRef.current = window.setTimeout(() => {
+      const track = trackRef.current;
+      const target = targetRef.current;
+      if (!track || target === null) return;
+      if (isAt(track, target)) targetRef.current = null;
+      else track.scrollTo({ left: target * track.clientWidth });
+    }, REST_MS);
+  }, []);
 
   const go = useCallback(
     (next: number) => {
@@ -46,8 +70,9 @@ export function Story({ review }: { review: Review }) {
       setAt(next);
       // As the style says: smoothly, or at once with reduced motion
       track.scrollTo({ left: next * track.clientWidth });
+      checkPlace();
     },
-    [last],
+    [last, checkPlace],
   );
   const toggle = useCallback(() => {
     if (at === last) go(0);
@@ -56,6 +81,8 @@ export function Story({ review }: { review: Review }) {
 
   const closed = `/insights?year=${year}`;
   useEffect(() => {
+    // The keys belong to the dialog while it is open.
+    if (isSaving) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
       const isOnControl = event.target instanceof Element && event.target.closest("a, button");
@@ -70,7 +97,7 @@ export function Story({ review }: { review: Review }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [at, last, go, toggle, router, closed]);
+  }, [at, last, go, toggle, router, closed, isSaving]);
 
   // What comes into view plays its entrance, every time. Until then it is simply there.
   useEffect(() => {
@@ -102,11 +129,10 @@ export function Story({ review }: { review: Review }) {
   }, []);
 
   const onScroll = ({ currentTarget: track }: React.UIEvent<HTMLDivElement>) => {
-    const place = track.scrollLeft / track.clientWidth;
-    if (targetRef.current === null) setAt(Math.round(place));
-    else if (Math.abs(place - targetRef.current) < 0.02) targetRef.current = null;
+    if (targetRef.current === null) setAt(Math.round(track.scrollLeft / track.clientWidth));
+    else checkPlace();
   };
-  /** From now on, the hand leads and not a button */
+  /** From now on, the hand leads and not a button. A tap is no such thing: it says where to go. */
   const letGo = () => {
     targetRef.current = null;
   };
@@ -147,9 +173,27 @@ export function Story({ review }: { review: Review }) {
                 {at + 1} <span aria-hidden="true">/</span>
                 <span className="sr-only">of</span> {slides.length}
               </p>
-              <Link href={closed} replace aria-label="Close" title="Close" className="story-close">
-                <X className="h-5 w-5" aria-hidden="true" />
-              </Link>
+              <div className="-mr-2.5 flex">
+                <button
+                  type="button"
+                  aria-label="Save as image"
+                  title="Save as image"
+                  aria-haspopup="dialog"
+                  className="story-action"
+                  onClick={() => setIsSaving(true)}
+                >
+                  <ImageDown className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <Link
+                  href={closed}
+                  replace
+                  aria-label="Close"
+                  title="Close"
+                  className="story-action"
+                >
+                  <X className="h-5 w-5" aria-hidden="true" />
+                </Link>
+              </div>
             </div>
           </header>
 
@@ -158,7 +202,7 @@ export function Story({ review }: { review: Review }) {
             className="story-track"
             onScroll={onScroll}
             onWheel={letGo}
-            onTouchStart={letGo}
+            onTouchMove={letGo}
             onPointerDown={({ timeStamp }) => {
               pressedAtRef.current = timeStamp;
               setIsHeld(true);
@@ -187,6 +231,13 @@ export function Story({ review }: { review: Review }) {
           <p role="status" aria-live={isPlaying ? "off" : "polite"} className="sr-only">
             {`${at + 1} of ${slides.length}: ${headline}. ${detail}`}
           </p>
+
+          <SaveSlide
+            slide={slides[at]}
+            review={review}
+            open={isSaving}
+            onOpenChange={setIsSaving}
+          />
 
           <div className="story-controls">
             <IconButton
