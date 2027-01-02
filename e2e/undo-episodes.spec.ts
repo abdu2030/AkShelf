@@ -110,7 +110,7 @@ test("an undo that cannot be saved says so, and works when it is tried again", a
   await expect(reset).toBeHidden();
 
   await context.setOffline(false);
-  await page.getByRole("button", { name: "Try again" }).click();
+  await page.getByRole("alert").getByRole("button", { name: "Try again" }).click();
   await expect(reset).toBeVisible();
   await expect.poll(() => readSaved(page, externalId), SAVED).toEqual(before);
 });

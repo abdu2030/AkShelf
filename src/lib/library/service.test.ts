@@ -128,6 +128,36 @@ describe("Library Service (getLibraryItems)", () => {
     });
   });
 
+  it("does not wait for the poster of a title while the catalogue is away", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(prisma.userTitle.findMany).mockResolvedValueOnce([
+        {
+          status: "PLAN_TO_WATCH",
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          title: {
+            id: "title-1",
+            externalSource: "tmdb",
+            externalId: "603",
+            type: "MOVIE",
+            title: "The Matrix",
+            posterUrl: null,
+            seasons: [],
+          },
+        },
+      ] as never);
+      vi.mocked(prisma.userEpisode.findMany).mockResolvedValueOnce([]);
+      vi.mocked(metadataService.getTitleDetails).mockReturnValue(new Promise(() => {}));
+
+      const items = getLibraryItems({ userId: "user-123" });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((await items).map(({ title }) => title)).toEqual(["The Matrix"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("throws when the database cannot be read, so an outage is not shown as a shelf", async () => {
     vi.mocked(prisma.userTitle.findMany).mockRejectedValueOnce(new Error("Query failed"));
 

@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { answerInTime } from "@/lib/metadata/outage";
 import { metadataService } from "@/lib/metadata/service";
 import type { ExternalSource, MediaType, NormalizedSeason } from "@/lib/metadata/types";
 import type { EntryState } from "@/lib/validation/tracking";
@@ -11,10 +12,11 @@ export async function loadCompletionSeasons(
   type?: MediaType,
 ): Promise<NormalizedSeason[] | null> {
   try {
-    return await metadataService.getTitleSeasons(source, id, type);
-  } catch {
     // Recording progress must still work during a provider outage. Unknown
     // season totals cannot establish that a whole series is complete.
+    const seasons = metadataService.getTitleSeasons(source, id, type);
+    return (await answerInTime(source, seasons)) ?? null;
+  } catch {
     return null;
   }
 }

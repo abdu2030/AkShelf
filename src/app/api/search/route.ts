@@ -215,58 +215,45 @@ export async function GET(request: NextRequest) {
   }
 
   // 2. Fetch external provider results via unified MetadataService
-  let externalResults: SearchResultItem[] = [];
-  try {
-    const rawExternal = await metadataService.search(q, {
-      type,
-      limit: 20,
+  const { results, away } = await metadataService.search(q, { type, limit: 20 });
+  const externalResults: SearchResultItem[] = results
+    // Deduplicate items that already appear in "ON YOUR SHELF"
+    .filter(
+      (item) =>
+        !shelfMatches.some(
+          (shelf) =>
+            shelf.externalSource === item.externalSource && shelf.externalId === item.externalId,
+        ),
+    )
+    .map((item) => {
+      const key = `${item.externalSource}:${item.externalId}`;
+      const shelfMatch = shelfLookup.get(key);
+      const isOnShelf = Boolean(shelfMatch);
+
+      return {
+        id: item.id,
+        externalSource: item.externalSource,
+        externalId: item.externalId,
+        type: item.type,
+        title: item.title,
+        originalTitle: item.originalTitle,
+        overview: item.overview,
+        year: item.year,
+        releaseDate: item.releaseDate,
+        posterUrl: item.posterUrl,
+        backdropUrl: item.backdropUrl,
+        genres: item.genres,
+        voteAverage: item.voteAverage,
+        totalEpisodes: item.totalEpisodes,
+        totalSeasons: item.totalSeasons,
+        isOnShelf,
+        status: shelfMatch?.status || null,
+        rating: shelfMatch?.rating || null,
+        season: shelfMatch?.season || null,
+        episode: shelfMatch?.episode || null,
+        currentEpisode: shelfMatch?.currentEpisode || null,
+      };
     });
 
-    externalResults = rawExternal
-      // Deduplicate items that already appear in "ON YOUR SHELF"
-      .filter(
-        (item) =>
-          !shelfMatches.some(
-            (shelf) =>
-              shelf.externalSource === item.externalSource && shelf.externalId === item.externalId,
-          ),
-      )
-      .map((item) => {
-        const key = `${item.externalSource}:${item.externalId}`;
-        const shelfMatch = shelfLookup.get(key);
-        const isOnShelf = Boolean(shelfMatch);
-
-        return {
-          id: item.id,
-          externalSource: item.externalSource,
-          externalId: item.externalId,
-          type: item.type,
-          title: item.title,
-          originalTitle: item.originalTitle,
-          overview: item.overview,
-          year: item.year,
-          releaseDate: item.releaseDate,
-          posterUrl: item.posterUrl,
-          backdropUrl: item.backdropUrl,
-          genres: item.genres,
-          voteAverage: item.voteAverage,
-          totalEpisodes: item.totalEpisodes,
-          totalSeasons: item.totalSeasons,
-          isOnShelf,
-          status: shelfMatch?.status || null,
-          rating: shelfMatch?.rating || null,
-          season: shelfMatch?.season || null,
-          episode: shelfMatch?.episode || null,
-          currentEpisode: shelfMatch?.currentEpisode || null,
-        };
-      });
-  } catch (error) {
-    console.error("[API Search Route] Provider search failed:", error);
-  }
-
-  return answer({
-    onShelf: shelfMatches,
-    tags,
-    results: externalResults,
-  });
+  return answer({ onShelf: shelfMatches, tags, results: externalResults, away });
 }

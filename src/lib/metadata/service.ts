@@ -1,6 +1,7 @@
 import { AniListClient } from "@/lib/anilist";
 import { TmdbClient } from "@/lib/tmdb";
 import { MetadataCache, metadataCache } from "./cache";
+import { answerInTime, isMissingTitle } from "./outage";
 import { aniListMediaToMediaResult } from "./translators/anilist";
 import {
   aniListScheduleToReleases,
@@ -23,6 +24,12 @@ import {
   NormalizedSeason,
 } from "./types";
 
+export interface SearchOutcome {
+  results: MediaResult[];
+  /** The catalogues that did not answer, so that what they have is missing. */
+  away: ExternalSource[];
+}
+
 export interface MetadataServiceConfig {
   tmdbClient?: TmdbClient;
   aniListClient?: AniListClient;
@@ -32,11 +39,8 @@ export interface MetadataServiceConfig {
 const SEARCH_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 const DETAILS_CACHE_TTL = 60 * 60 * 1000; // 1 hour
 
-/** Not cached, so that the next search asks again. */
-function failedSearch(name: string, error: unknown): MediaResult[] {
-  console.error(`[MetadataService] ${name} failed:`, error);
-  return [];
-}
+/** A catalogue that is away must not hold up what the other one has found. */
+const SEARCH_PATIENCE_MS = 5000;
 
 /**
  * Unified metadata orchestrator combining TMDB, AniList, normalizers,
@@ -66,16 +70,14 @@ export class MetadataService {
     const page = options.page ?? 1;
     const cacheKey = `search:movie:${trimmed.toLowerCase()}:${page}`;
 
-    return this.cache
-      .getOrSet(
-        cacheKey,
-        async () => {
-          const res = await this.tmdb.searchMovies(trimmed, page);
-          return res.results.map((m) => tmdbMovieToMediaResult(m));
-        },
-        options.cacheTtlMs ?? SEARCH_CACHE_TTL,
-      )
-      .catch((error) => failedSearch("searchMovies", error));
+    return this.cache.getOrSet(
+      cacheKey,
+      async () => {
+        const res = await this.tmdb.searchMovies(trimmed, page);
+        return res.results.map((m) => tmdbMovieToMediaResult(m));
+      },
+      options.cacheTtlMs ?? SEARCH_CACHE_TTL,
+    );
   }
 
   /**
@@ -91,16 +93,14 @@ export class MetadataService {
     const page = options.page ?? 1;
     const cacheKey = `search:tv:${trimmed.toLowerCase()}:${page}`;
 
-    return this.cache
-      .getOrSet(
-        cacheKey,
-        async () => {
-          const res = await this.tmdb.searchTv(trimmed, page);
-          return res.results.map((t) => tmdbTvToMediaResult(t));
-        },
-        options.cacheTtlMs ?? SEARCH_CACHE_TTL,
-      )
-      .catch((error) => failedSearch("searchTv", error));
+    return this.cache.getOrSet(
+      cacheKey,
+      async () => {
+        const res = await this.tmdb.searchTv(trimmed, page);
+        return res.results.map((t) => tmdbTvToMediaResult(t));
+      },
+      options.cacheTtlMs ?? SEARCH_CACHE_TTL,
+    );
   }
 
   /**
@@ -117,57 +117,46 @@ export class MetadataService {
     const perPage = options.perPage ?? 10;
     const cacheKey = `search:anime:${trimmed.toLowerCase()}:${page}:${perPage}`;
 
-    return this.cache
-      .getOrSet(
-        cacheKey,
-        async () => {
-          const res = await this.anilist.searchAnime(trimmed, page, perPage);
-          return (res.media || []).map((a) => aniListMediaToMediaResult(a));
-        },
-        options.cacheTtlMs ?? SEARCH_CACHE_TTL,
-      )
-      .catch((error) => failedSearch("searchAnime", error));
+    return this.cache.getOrSet(
+      cacheKey,
+      async () => {
+        const res = await this.anilist.searchAnime(trimmed, page, perPage);
+        return (res.media || []).map((a) => aniListMediaToMediaResult(a));
+      },
+      options.cacheTtlMs ?? SEARCH_CACHE_TTL,
+    );
   }
 
   /**
-   * Cross-provider unified search across Movies, TV Shows, and Anime.
+   * Searches both catalogues at once, or the one that has the type. What a catalogue finds does not
+   * depend on whether the other one answers.
    */
-  async search(query: string, options: MetadataSearchOptions = {}): Promise<MediaResult[]> {
-    const trimmed = query.trim();
-    if (!trimmed) return [];
+  async search(query: string, options: MetadataSearchOptions = {}): Promise<SearchOutcome> {
+    const { type = "ALL", limit = 20, page } = options;
+    const away = new Set<ExternalSource>();
+    const ask = async (kind: MediaType, search: Promise<MediaResult[]>) => {
+      const source = kind === "ANIME" ? "anilist" : "tmdb";
+      try {
+        const found = await answerInTime(source, search, SEARCH_PATIENCE_MS);
+        if (found) return found;
+        throw new Error("No answer in time");
+      } catch (error) {
+        // Not cached, so that the next search asks again.
+        console.error(`[MetadataService] The search for ${kind} failed:`, error);
+        away.add(source);
+        return [];
+      }
+    };
+    const searches = {
+      MOVIE: () => this.searchMovies(query, { page }),
+      TV: () => this.searchTv(query, { page }),
+      ANIME: () => this.searchAnime(query, { page }),
+    };
 
-    const type = options.type || "ALL";
-    const limit = options.limit ?? 20;
-
-    if (type === "MOVIE") {
-      return (await this.searchMovies(trimmed, { page: options.page })).slice(0, limit);
-    }
-    if (type === "TV") {
-      return (await this.searchTv(trimmed, { page: options.page })).slice(0, limit);
-    }
-    if (type === "ANIME") {
-      return (await this.searchAnime(trimmed, { page: options.page })).slice(0, limit);
-    }
-
-    // "ALL" - query all three providers concurrently
-    const [movieRes, tvRes, animeRes] = await Promise.allSettled([
-      this.searchMovies(trimmed),
-      this.searchTv(trimmed),
-      this.searchAnime(trimmed),
-    ]);
-
-    const movies = movieRes.status === "fulfilled" ? movieRes.value : [];
-    const tv = tvRes.status === "fulfilled" ? tvRes.value : [];
-    const anime = animeRes.status === "fulfilled" ? animeRes.value : [];
-
-    // Interleave or combine results ranked by popularity
-    const combined = [...movies, ...tv, ...anime].sort((a, b) => {
-      const popA = a.popularity ?? 0;
-      const popB = b.popularity ?? 0;
-      return popB - popA;
-    });
-
-    return combined.slice(0, limit);
+    const kinds: MediaType[] = type === "ALL" ? ["MOVIE", "TV", "ANIME"] : [type];
+    const found = (await Promise.all(kinds.map((kind) => ask(kind, searches[kind]())))).flat();
+    if (type === "ALL") found.sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
+    return { results: found.slice(0, limit), away: [...away] };
   }
 
   /**
@@ -243,6 +232,8 @@ export class MetadataService {
       try {
         return await this.getMovieDetails(id);
       } catch (movieErr) {
+        // Only if there is no such film. A catalogue that is away would be waited for twice.
+        if (!isMissingTitle(movieErr)) throw movieErr;
         try {
           return await this.getTvDetails(id);
         } catch {

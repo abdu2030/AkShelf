@@ -120,20 +120,23 @@ describe("Core MVP End-to-End Workflow Verification", () => {
       // -----------------------------------------------------------------------
       // Step 1: Search Title - Verify Instant Memory Badge & Catalog Search
       // -----------------------------------------------------------------------
-      vi.spyOn(metadataService, "search").mockResolvedValueOnce([
-        {
-          id: `${movieMeta.externalSource}:${movieMeta.externalId}`,
-          externalSource: movieMeta.externalSource,
-          externalId: movieMeta.externalId,
-          type: movieMeta.mediaType,
-          title: movieMeta.titleName,
-          overview:
-            "A thief who steals corporate secrets through the use of dream-sharing technology.",
-          year: 2010,
-          posterUrl: mockDbTitle.posterUrl,
-          genres: ["Action", "Sci-Fi", "Adventure"],
-        },
-      ]);
+      vi.spyOn(metadataService, "search").mockResolvedValueOnce({
+        results: [
+          {
+            id: `${movieMeta.externalSource}:${movieMeta.externalId}`,
+            externalSource: movieMeta.externalSource,
+            externalId: movieMeta.externalId,
+            type: movieMeta.mediaType,
+            title: movieMeta.titleName,
+            overview:
+              "A thief who steals corporate secrets through the use of dream-sharing technology.",
+            year: 2010,
+            posterUrl: mockDbTitle.posterUrl,
+            genres: ["Action", "Sci-Fi", "Adventure"],
+          },
+        ],
+        away: [],
+      });
 
       const searchReq = new NextRequest("http://localhost:3000/api/search?q=Inception");
       const searchRes = await searchApiGet(searchReq);

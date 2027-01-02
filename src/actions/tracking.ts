@@ -14,6 +14,7 @@ import {
 } from "@/lib/progress/tracking-status";
 import { readExtras, WITHOUT_EXTRAS, type EntryExtras } from "@/lib/progress/extras";
 import { tickEpisodes, undoProgress, untickEpisodes } from "@/lib/progress/undo";
+import { answerInTime } from "@/lib/metadata/outage";
 import { metadataService } from "@/lib/metadata/service";
 import { safeLogger, sanitizeErrorMessage } from "@/lib/security/sanitizer";
 import { keepOldDate } from "@/lib/watches/watch";
@@ -481,10 +482,9 @@ export async function updateTitleStatusAction(
   // Auto-enrich poster and metadata if not explicitly provided
   if (!posterUrl && titleExternalSource && titleExternalId) {
     try {
-      const meta = await metadataService.getTitleDetails(
+      const meta = await answerInTime(
         titleExternalSource,
-        titleExternalId,
-        mediaType,
+        metadataService.getTitleDetails(titleExternalSource, titleExternalId, mediaType),
       );
       if (meta) {
         if (!posterUrl) posterUrl = meta.posterUrl || null;
@@ -1154,7 +1154,10 @@ export async function fetchSeasonEpisodesAction(
     // 1. If TV on TMDB, fetch using metadataService.getTvSeason
     if (titleExternalSource === "tmdb") {
       try {
-        const seasonData = await metadataService.getTvSeason(titleExternalId, seasonNumber);
+        const seasonData = await answerInTime(
+          titleExternalSource,
+          metadataService.getTvSeason(titleExternalId, seasonNumber),
+        );
         if (seasonData?.episodes) {
           episodes = seasonData.episodes.map((ep) => ({
             episodeNumber: ep.episodeNumber,
@@ -1169,7 +1172,10 @@ export async function fetchSeasonEpisodesAction(
       }
     } else if (titleExternalSource === "anilist") {
       try {
-        const titleData = await metadataService.getAnimeDetails(titleExternalId);
+        const titleData = await answerInTime(
+          titleExternalSource,
+          metadataService.getAnimeDetails(titleExternalId),
+        );
         const targetSeason =
           titleData?.seasons?.find((s) => s.seasonNumber === seasonNumber) ||
           titleData?.seasons?.[0];

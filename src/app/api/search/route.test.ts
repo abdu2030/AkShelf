@@ -64,19 +64,22 @@ describe("GET /api/search", () => {
   });
 
   it("shows only catalog results, none marked as tracked, when the shelf is empty", async () => {
-    vi.spyOn(metadataService, "search").mockResolvedValue([
-      {
-        id: "tmdb:27205",
-        externalSource: "tmdb",
-        externalId: "27205",
-        type: "MOVIE",
-        title: "Inception",
-        overview: "A thief who steals secrets through dreams.",
-        year: 2010,
-        posterUrl: "https://image.tmdb.org/t/p/w500/test.jpg",
-        genres: ["Action"],
-      },
-    ]);
+    vi.spyOn(metadataService, "search").mockResolvedValue({
+      results: [
+        {
+          id: "tmdb:27205",
+          externalSource: "tmdb",
+          externalId: "27205",
+          type: "MOVIE",
+          title: "Inception",
+          overview: "A thief who steals secrets through dreams.",
+          year: 2010,
+          posterUrl: "https://image.tmdb.org/t/p/w500/test.jpg",
+          genres: ["Action"],
+        },
+      ],
+      away: ["anilist"],
+    });
 
     const response = await GET(new NextRequest("http://localhost:3000/api/search?q=Inception"));
     const data = await response.json();
@@ -84,6 +87,7 @@ describe("GET /api/search", () => {
     expect(data.onShelf).toEqual([]);
     expect(data.results).toHaveLength(1);
     expect(data.results[0]).toMatchObject({ isOnShelf: false, status: null, rating: null });
+    expect(data.away).toEqual(["anilist"]);
   });
 
   it("reports a failure instead of offering tracked titles as new when the shelf cannot be read", async () => {
@@ -98,7 +102,7 @@ describe("GET /api/search", () => {
   });
 
   it("applies the media type filter to titles on the shelf", async () => {
-    vi.spyOn(metadataService, "search").mockResolvedValue([]);
+    vi.spyOn(metadataService, "search").mockResolvedValue({ results: [], away: [] });
     vi.mocked(prisma.userTitle.findMany).mockResolvedValue(
       (["ANIME", "MOVIE"] as const).map((type, i) => ({
         status: "WATCHED",
@@ -124,7 +128,7 @@ describe("GET /api/search", () => {
   });
 
   it("finds notes and tags, after the titles that have the text in their name", async () => {
-    vi.spyOn(metadataService, "search").mockResolvedValue([]);
+    vi.spyOn(metadataService, "search").mockResolvedValue({ results: [], away: [] });
     const entry = (title: string, more: object = {}, details: object = {}) => ({
       status: "WATCHED",
       rating: null,
@@ -178,7 +182,7 @@ describe("GET /api/search", () => {
     ]);
     // The shelf alone does not wait for the catalogues.
     vi.mocked(metadataService.search).mockClear();
-    expect(await search("cosy&scope=shelf")).toEqual(data);
+    expect(await search("cosy&scope=shelf")).toEqual({ ...data, away: undefined });
     expect(metadataService.search).not.toHaveBeenCalled();
     // Nothing that can be seen is no reason to list every tag.
     expect((await search("%E2%80%8B%E2%80%8B")).tags).toEqual([]);
