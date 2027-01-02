@@ -327,6 +327,29 @@ body {
     margin-right: auto;
   }
 
+  /* The date beside a day of the calendar. It stays in view next to a long day. */
+  .calendar-date {
+    position: sticky;
+    top: 24px;
+    align-self: start;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 14px 8px;
+    border: 1px solid var(--divider);
+    border-radius: 18px;
+    color: var(--text-secondary);
+  }
+  .calendar-date-today {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  /* Days far down are only drawn when they are scrolled to. */
+  .calendar-day:nth-child(n + 12) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 140px;
+  }
+
   /* Tags. Names use the text color, so a tag is readable in every color. */
   .viewings {
     display: flex;

@@ -10,6 +10,7 @@ import {
   Search,
   Library,
   Bookmark,
+  CalendarDays,
   History,
   Settings,
   LogOut,
@@ -41,6 +42,7 @@ const navItems: NavItem[] = [
   { label: "Search", shortLabel: "Search", href: "/search", icon: Search },
   { label: "My Library", shortLabel: "Library", href: "/library", icon: Library },
   { label: "Watchlist", shortLabel: "Watchlist", href: "/watchlist", icon: Bookmark },
+  { label: "Calendar", shortLabel: "Calendar", href: "/calendar", icon: CalendarDays },
   { label: "History", shortLabel: "History", href: "/history", icon: History },
   { label: "Settings", shortLabel: "Settings", href: "/settings", icon: Settings },
 ];
@@ -299,13 +301,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </ViewTransition>
       </main>
 
-      {/* 5. Mobile Bottom Bar (below md: < 768px) - 5 primary items */}
+      {/* 5. Mobile Bottom Bar (below md: < 768px) - every page but the settings */}
       <nav
         aria-label="Mobile Navigation"
         className="mobile-dock md:hidden fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] z-20 min-h-16 rounded-[22px] border border-divider px-1.5 flex items-center justify-around select-none shadow-xl"
         style={{ viewTransitionName: "app-dock" }}
       >
-        {navItems.slice(0, 5).map((item) => {
+        {navItems.slice(0, -1).map((item) => {
           const active = isCurrent(item.href);
           const Icon = item.icon;
           return (
@@ -314,7 +316,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               href={item.href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "nav-item relative flex flex-col items-center justify-center min-w-[56px] h-[52px] text-center transition-colors rounded-2xl",
+                "nav-item relative flex flex-col items-center justify-center min-w-0 flex-1 max-w-16 h-[52px] text-center transition-colors rounded-2xl",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                 active ? "text-accent font-semibold" : "text-ink-soft font-medium",
               )}
@@ -324,7 +326,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className={cn("relative h-5 w-5", active ? "text-accent" : "text-ink-soft")}
                 aria-hidden="true"
               />
-              <span className="relative text-[11px] leading-tight mt-1 font-medium">
+              <span className="relative text-[11px] max-[359px]:text-[10px] leading-tight mt-1 font-medium">
                 {item.shortLabel}
               </span>
             </Link>

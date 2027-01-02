@@ -77,7 +77,7 @@ npm run typecheck && npm run lint && npm run format:check && npm test && npm run
 | :--: | :--------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------- |
 | 1 ✅ | Add `releases`. Fetch next episodes from TMDB and airing times from AniList                          | A date without a time is stored without a time                       |
 | 2 ✅ | Daily job with a secret that refreshes releases in small batches. `CAL-4` `SEC-16`                   | A wrong secret gets 401, and one failing title does not stop the job |
-|  3   | `/calendar` as a list by day, in the owner's time zone. `CAL-1` `CAL-2`                              | Late-night episodes land on the right day                            |
+| 3 ✅ | `/calendar` as a list by day, in the owner's time zone. `CAL-1` `CAL-2`                              | Late-night episodes land on the right day                            |
 |  4   | Month view with poster thumbnails and animated month changes. `CAL-1`                                | Works by keyboard and at 360px                                       |
 |  5   | "Out now" strip on Home with a one-click watched button. `CAL-3`                                     | The strip matches the unwatched aired episodes                       |
 |  6   | Offer to resume a series when a new season airs. Private `.ics` feed if time allows. `CAL-5` `CAL-6` | Nothing changes status without a click                               |

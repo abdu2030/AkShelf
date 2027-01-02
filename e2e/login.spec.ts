@@ -64,7 +64,15 @@ test.describe("Login Flow & Route Protection (Day 44)", () => {
   test("redirects unauthenticated users trying to access protected routes to /login", async ({
     page,
   }) => {
-    const protectedPaths = ["/", "/library", "/search", "/watchlist", "/history", "/settings"];
+    const protectedPaths = [
+      "/",
+      "/library",
+      "/search",
+      "/watchlist",
+      "/calendar",
+      "/history",
+      "/settings",
+    ];
 
     for (const path of protectedPaths) {
       await page.goto(path);

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 **Before you update:** apply the new database migration `20270102090000_release_calendar` (`npm run db:deploy`, or paste it into the Supabase SQL Editor, see `docs/DEPLOYMENT_GUIDE.md`). Without it, pages say that the shelf cannot be loaded. Then set `CRON_SECRET` and the daily job up, see "Daily jobs" in the same guide. Without them, release dates stay empty.
 
+### Added
+
+- **Calendar**: a new page that lists what comes out day by day, for the titles you are watching or plan to watch. Times are in the time zone of the device you use. If only the day is known, no time is shown.
+
 ### Fixed
 
 - **Mark Series Watched** works for very long series. A series with 1,100 episodes took at least 13 seconds, and failed if it needed more than 30. It now takes one or two.

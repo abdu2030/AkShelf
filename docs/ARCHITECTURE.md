@@ -62,6 +62,7 @@ AkShelf/
     ├── actions/                # Server Actions (auth, tracking, episodes, history, export)
     ├── app/                    # Next.js App Router pages, layouts, and route handlers
     │   ├── api/                # Health check, search proxy, and backup export endpoints
+    │   ├── calendar/           # What comes out, day by day
     │   ├── history/            # Chronological viewing timeline
     │   ├── library/            # Filterable and sortable personal collection
     │   ├── login/              # Owner authentication form
@@ -69,6 +70,7 @@ AkShelf/
     │   ├── settings/           # Theme preferences and data safety download controls
     │   └── title/[id]/         # Title detail view with season selector and episode checklist
     ├── components/             # Reusable UI component library (glassmorphism design system)
+    │   ├── calendar/           # Days with their releases, and telling the server the time zone
     │   ├── dashboard/          # Continue Watching shelf, stat tiles, recently watched
     │   ├── history/            # Activity rows and day-grouped timeline
     │   ├── layout/             # App shell, navigation, ambient backdrop, theme preferences
@@ -85,7 +87,7 @@ AkShelf/
         ├── metadata/           # Provider normalization, TMDB/AniList translators, memory cache
         ├── notes/              # Autosave of notes in the browser, and saving them in the database
         ├── progress/           # Series episode math and next-up continuation algorithms
-        ├── releases/           # Saving when episodes and films come out, and the daily refresh
+        ├── releases/           # Saving when episodes and films come out, the daily refresh, and the calendar
         ├── security/           # Sanitization routines and credential redaction
         ├── tags/               # Rules for tag names, suggestions, and saving tags in the database
         ├── tmdb/               # TMDB REST client with token bucket rate-limiting
@@ -122,6 +124,8 @@ The PostgreSQL database is managed via Prisma ORM (`prisma/schema.prisma`):
 A job refreshes `releases` in batches of five titles (`src/lib/releases/refresh.ts`). Every answer says where the next batch starts, so a title that fails does not hold up the others, and the next run tries it again. Titles that are being watched, or that have a date still to come, are checked every day. The rest of the watchlist is checked once a week. Pages only read what was saved.
 
 AniList allows 30 requests a minute. The job leaves ten of them free, so that searching stays quick while it runs.
+
+`/calendar` sorts the saved dates into days on the server (`src/lib/releases/calendar.ts`). A release with a time belongs to the day on which the owner's clock shows it, so an episode at 1:30 at night in Tokyo is on the evening before in Addis Ababa. A date without a time is that day everywhere, and no time is shown. Only the browser knows the time zone: `TimeZoneSync` saves it in `users.time_zone` when it differs from what the page was made for, and the page is made again. Until the first visit it is UTC, which the page says.
 
 ### The first watch
 
