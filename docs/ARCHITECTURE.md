@@ -74,7 +74,7 @@ AkShelf/
     │   ├── calendar/           # List and month view of releases, and telling the server the time zone
     │   ├── dashboard/          # What is out now, Continue Watching shelf, stat tiles, recently watched
     │   ├── history/            # Activity rows and day-grouped timeline
-    │   ├── insights/           # Cards with the numbers, the switch between years, and the heatmap
+    │   ├── insights/           # Cards with the numbers, the switch between years, the heatmap and the charts
     │   ├── layout/             # App shell, navigation, ambient backdrop, theme preferences
     │   ├── library/            # Media card grid, filter chips, and sorting controls
     │   ├── search/             # Debounced search bar, filter tabs, and result cards
@@ -132,11 +132,13 @@ The PostgreSQL database is managed via Prisma ORM (`prisma/schema.prisma`):
 - What has no date only counts for all time. A series that is marked as watched without a ticked episode counts nowhere, because nobody knows how much of it was watched. The result names both.
 - A streak is a number of days in a row on which something was watched. It is not over while yesterday belongs to it. In the numbers of a year, it ends with that year.
 
-The database adds up by day, which keeps a shelf of 2,000 titles and 38,000 episodes at about 0.1 seconds. It may not know a time zone by the name that the browser gives it, so `offsetsOf` tells it when the clocks of the owner changed.
+The database adds up by day, which keeps a shelf of 2,000 titles and 38,000 episodes at about 0.2 seconds. It may not know a time zone by the name that the browser gives it, so `offsetsOf` tells it when the clocks of the owner changed.
 
 `/insights` gets the numbers of every year at once, so another year is there without asking the server. The year is in the address. `RollingNumber` rolls from the old number to the new one in CSS, and a screen reader reads only the final number.
 
 The heatmap is a table with a row for each weekday and a column for each week, and every day has its date and its counts as its name. A day leads to `/history?day=2026-12-31`, which lists what was watched then, not what was logged then. `withViewings` holds the rules above as SQL for both, so the list always agrees with its square. The steps of the squares differ in size as well as in colour, and are the same in every year.
+
+The charts are plain HTML and CSS (`charts.tsx`). Every bar has its number beside it, and every chart has a table that a screen reader always finds, while the chart is hidden from it. Films and episodes have two scales in two charts, never two scales in one. A chart with one series has one colour, and the two colours of films and episodes can be told apart with every kind of colour blindness, in both themes. TMDB and AniList name genres differently, so `nameGenres` takes "Sci-Fi & Fantasy" apart and gives each genre one name. A genre counts titles that were watched. For all time, ratings count every rated title, so that the average is the one on Home.
 
 `shelf.db.test.ts` compares the numbers with a shelf that was counted by hand, in a real PostgreSQL. It runs when `TEST_DATABASE_URL` is set, as in the checks on GitHub. Never set it to the database of your shelf.
 

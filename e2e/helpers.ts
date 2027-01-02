@@ -69,6 +69,8 @@ export async function addFilm(
     status?: string;
     watchedAt?: string;
     runtime?: number;
+    genres?: string[];
+    rating?: number;
     note?: string;
     tags?: string[];
     rewatches?: { watchedAt: string | null; rating: number | null }[];

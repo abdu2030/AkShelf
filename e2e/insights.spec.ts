@@ -1,14 +1,19 @@
 import { expect, test, type Page } from "playwright/test";
 import { addFilm } from "./helpers";
 
-const card = (page: Page, name: string) => page.getByRole("region", { name });
+const card = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 
-/** A year in which no other test watches anything */
-const newYear = () => 1900 + Math.floor(Math.random() * 99);
+/** A year in which nothing was watched, also not by another test */
+async function newYear(page: Page) {
+  const shelf = await (await page.request.get("/insights")).text();
+  const years = Array.from({ length: 99 }, (_, index) => 1900 + index);
+  const unused = years.filter((year) => !shelf.includes(String(year)));
+  return unused[Math.floor(Math.random() * unused.length)];
+}
 
 /** Two films on two days, one of them of unknown length */
 async function addYear(page: Page) {
-  const year = newYear();
+  const year = await newYear(page);
   await addFilm(page, { watchedAt: `${year}-12-30T00:00:00.000Z`, runtime: 125 });
   await addFilm(page, { watchedAt: `${year}-12-31T00:00:00.000Z` });
   return year;
@@ -100,7 +105,7 @@ const nameOf = (day: string) =>
 test("a square opens what was watched on that day, and is still chosen on the way back", async ({
   page,
 }) => {
-  const year = newYear();
+  const year = await newYear(page);
   const day = `${year}-05-17`;
   const first = await addFilm(page, { watchedAt: `${day}T00:00:00.000Z`, runtime: 125 });
   const second = await addFilm(page, { watchedAt: `${day}T00:00:00.000Z` });
@@ -148,6 +153,49 @@ test("the heatmap is used with the keyboard", async ({ page }) => {
   await expect(square(page, `${year}-12-30`)).toBeInViewport();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`/history?day=${year}-12-30`);
+});
+
+test("the charts follow the year, and have the same numbers as a table", async ({ page }) => {
+  const year = await newYear(page);
+  const on = (day: string) => `${year}-${day}T00:00:00.000Z`;
+  await addFilm(page, {
+    watchedAt: on("03-01"),
+    genres: ["Drama", "Sci-Fi & Fantasy"],
+    rating: 8.5,
+  });
+  await addFilm(page, { watchedAt: on("03-09"), genres: ["Science Fiction"], rating: 8 });
+  await addFilm(page, { watchedAt: on("10-31") });
+  await page.goto("/insights");
+  await choose(page, year);
+
+  const genres = card(page, "Genres");
+  await expect(genres).toContainText(`Share of the 2 titles you watched in ${year}.`);
+  await expect(genres).toContainText("1 title has no known genre and is left out.");
+  await expect(genres.locator(".chart-row")).toHaveText([
+    "Science Fiction100%",
+    "Drama50%",
+    "Fantasy50%",
+  ]);
+  const ratings = card(page, "Your ratings");
+  await expect(ratings).toContainText("2 titles rated, 8.3 on average.");
+  await expect(ratings.getByRole("row", { name: "8 to 8.9 2" })).toHaveCount(1);
+
+  // The bars have the lengths that belong to the numbers.
+  const films = card(page, "Films and episodes per month").locator(".chart-columns").first();
+  await films.scrollIntoViewIfNeeded();
+  const heightOf = (index: number) =>
+    films
+      .locator(".chart-bar")
+      .nth(index)
+      .evaluate((bar) => Math.round(bar.getBoundingClientRect().height));
+  await expect.poll(async () => [await heightOf(2), await heightOf(9)]).toEqual([84, 42]);
+
+  // A screen reader always finds the table, and the button shows it to everybody.
+  const table = page.getByRole("table", { name: `Films and episodes per month in ${year}` });
+  await expect(table.getByRole("row", { name: `March ${year} 2 0` })).toHaveCount(1);
+  await page.getByRole("button", { name: "Films and episodes per month as a table" }).click();
+  await expect(films).toBeHidden();
+  await expect(table.getByRole("row", { name: `October ${year} 1 0` })).toBeInViewport();
 });
 
 test.describe("on a small phone", () => {

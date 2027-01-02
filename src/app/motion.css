@@ -912,6 +912,113 @@
     width: 16px;
   }
 
+  /* Bars that start at one line. Each has its number beside it, so there is no axis to read. */
+  .chart-bar {
+    flex: none;
+    background: var(--bar);
+    forced-color-adjust: none;
+  }
+  @media (forced-colors: active) {
+    .chart-bar {
+      background: CanvasText;
+    }
+  }
+  .chart-columns {
+    --plot: 104px;
+    display: flex;
+  }
+  .chart-columns-tall {
+    --plot: 232px;
+  }
+  .chart-column {
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: center;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    color: var(--text-muted);
+  }
+  .chart-plot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 3px;
+    height: var(--plot);
+    border-bottom: 1px solid var(--divider);
+  }
+  .chart-plot > span {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+  }
+  .chart-name {
+    display: block;
+    padding-top: 6px;
+  }
+  .chart-column .chart-bar {
+    width: min(24px, 66%);
+    /* The number on top has 20px */
+    height: calc(var(--size) * (var(--plot) - 20px));
+    border-radius: 4px 4px 0 0;
+    transform-origin: bottom;
+    transition: height 700ms var(--glide);
+  }
+  .chart-row {
+    display: grid;
+    grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    min-height: 28px;
+  }
+  .chart-row .chart-bar {
+    width: calc(var(--size) * (100% - 3rem));
+    height: 16px;
+    border-radius: 0 4px 4px 0;
+    transform-origin: left;
+    transition: width 700ms var(--glide);
+  }
+  [data-seen] .chart-bar {
+    animation: bar-up 700ms var(--glide) backwards;
+    animation-delay: calc(var(--i) * 30ms);
+  }
+  [data-seen] .chart-row .chart-bar {
+    animation-name: bar-right;
+  }
+  @keyframes bar-up {
+    from {
+      transform: scaleY(0);
+    }
+  }
+  @keyframes bar-right {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  .chart-table {
+    width: 100%;
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .chart-table :is(th, td) {
+    padding: 7px 0 7px 12px;
+    border-bottom: 1px solid var(--divider);
+    text-align: right;
+    color: var(--text-primary);
+  }
+  .chart-table :is(th, td):first-child {
+    padding-left: 0;
+    text-align: left;
+  }
+  .chart-table th {
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+  .chart-table thead th {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
   /* One of --n choices of the same width. The highlight glides to number --at, counted from 0. */
   .view-switch {
     position: relative;

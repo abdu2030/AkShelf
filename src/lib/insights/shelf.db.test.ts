@@ -30,12 +30,14 @@ interface Shelved {
   /** [season, length, when it was ticked, when it came out] */
   episodes?: [number, number | null, string?, string?][];
   rewatches?: (string | null)[];
+  genres?: string[];
+  rating?: number;
   owner?: string;
 }
 
 async function add(entry: Shelved) {
   const { name, type = "MOVIE", isFilm, runtime, status = "WATCHED", watchedAt } = entry;
-  const { episodes = [], rewatches = [], owner = userId } = entry;
+  const { episodes = [], rewatches = [], genres, rating, owner = userId } = entry;
   const { id: titleId } = await prisma.title.create({
     data: {
       externalSource: "tmdb",
@@ -44,10 +46,11 @@ async function add(entry: Shelved) {
       type,
       isFilm,
       runtime,
+      genres,
     },
   });
   await prisma.userTitle.create({
-    data: { userId: owner, titleId, status, watchedAt: watchedAt && new Date(watchedAt) },
+    data: { userId: owner, titleId, status, rating, watchedAt: watchedAt && new Date(watchedAt) },
   });
   for (const number of new Set(episodes.map(([season]) => season))) {
     await prisma.season.create({
@@ -94,15 +97,37 @@ async function add(entry: Shelved) {
  * 2027-03-09  Frieren 2                                  1 episode   24 min
  * 2027-03-10  Chernobyl 3, which came out in February    1 episode   40 min
  * no date     Jaws, and Jaws again                       2 films    248 min, one of them rewatched
+ * genres      Alien, Arrival and Heat have Drama, Chernobyl, Dark and The Wire have Crime and Drama
+ * ratings     Arrival 8.5, Heat 9, Dark 9.5, The Wire 10, Up 7, Theirs 1
+ *
  * not counted The Wire and Monster, watched without a tick, Up on the watchlist, and the stranger's
  */
 const shelf: Shelved[] = [
-  { name: "Arrival", runtime: 116, watchedAt: "2026-12-31T22:30:00Z" },
-  { name: "Heat", runtime: 170, watchedAt: "2026-12-30", rewatches: ["2027-01-02"] },
+  {
+    name: "Arrival",
+    runtime: 116,
+    watchedAt: "2026-12-31T22:30:00Z",
+    genres: ["Drama"],
+    rating: 8.5,
+  },
+  {
+    name: "Heat",
+    runtime: 170,
+    watchedAt: "2026-12-30",
+    rewatches: ["2027-01-02"],
+    genres: ["Drama"],
+    rating: 9,
+  },
   { name: "Lost Film", runtime: 0, watchedAt: "2027-01-03T17:00:00Z" },
   { name: "Jaws", runtime: 124, rewatches: [null] },
-  { name: "Alien", runtime: 90, status: "PLAN_TO_WATCH", watchedAt: "2026-06-01" },
-  { name: "Up", runtime: 96, status: "PLAN_TO_WATCH" },
+  {
+    name: "Alien",
+    runtime: 90,
+    status: "PLAN_TO_WATCH",
+    watchedAt: "2026-06-01",
+    genres: ["Drama"],
+  },
+  { name: "Up", runtime: 96, status: "PLAN_TO_WATCH", genres: ["Comedy"], rating: 7 },
   {
     name: "Your Name",
     type: "ANIME",
@@ -114,6 +139,8 @@ const shelf: Shelved[] = [
     name: "Dark",
     type: "TV",
     status: "DROPPED",
+    genres: ["Crime", "Drama"],
+    rating: 9.5,
     episodes: [
       [1, 50, "2026-12-28T17:00:00Z"],
       [1, 55, "2026-12-28T18:00:00Z"],
@@ -136,6 +163,7 @@ const shelf: Shelved[] = [
     name: "Chernobyl",
     type: "TV",
     watchedAt: "2025-01-10",
+    genres: ["Crime", "Drama"],
     episodes: [
       [1, 30, "2025-01-10T19:00:00Z", "2019-05-06"],
       [1, 30, "2025-01-10T20:00:00Z"],
@@ -143,9 +171,23 @@ const shelf: Shelved[] = [
     ],
     rewatches: ["2026-12-31"],
   },
-  { name: "The Wire", type: "TV", watchedAt: "2026-05-05", episodes: [[1, 60]] },
+  {
+    name: "The Wire",
+    type: "TV",
+    watchedAt: "2026-05-05",
+    episodes: [[1, 60]],
+    genres: ["Crime", "Drama"],
+    rating: 10,
+  },
   { name: "Monster", type: "ANIME", runtime: 24 },
-  { name: "Theirs", runtime: 99, watchedAt: "2027-02-02", owner: strangerId },
+  {
+    name: "Theirs",
+    runtime: 99,
+    watchedAt: "2027-02-02",
+    genres: ["Horror"],
+    rating: 1,
+    owner: strangerId,
+  },
   {
     name: "Their series",
     type: "TV",
@@ -186,6 +228,16 @@ describe.skipIf(!isReady)("the statistics of a shelf that was counted by hand", 
         { id: expect.any(String), title: "Monster", type: "ANIME", day: null },
         { id: expect.any(String), title: "The Wire", type: "TV", day: "2026-05-05" },
       ],
+      genres: {
+        genres: [
+          { name: "Drama", titles: 6 },
+          { name: "Crime", titles: 3 },
+        ],
+        titles: 6,
+        withoutGenre: 5,
+      },
+      // Up is rated, but was not watched
+      ratings: { counts: [0, 0, 0, 0, 0, 0, 1, 1, 2, 1], rated: 5, average: 8.8 },
     });
   });
 
@@ -198,6 +250,16 @@ describe.skipIf(!isReady)("the statistics of a shelf that was counted by hand", 
       currentStreak: { days: 2, from: "2027-03-09", to: "2027-03-10" },
       undated: 0,
       untickedSeries: [],
+      // Arrival, Heat, Dark and Chernobyl, but not Lost Film and Frieren
+      genres: {
+        genres: [
+          { name: "Drama", titles: 4 },
+          { name: "Crime", titles: 2 },
+        ],
+        titles: 4,
+        withoutGenre: 2,
+      },
+      ratings: { counts: [0, 0, 0, 0, 0, 0, 0, 1, 2, 0], rated: 3, average: 9 },
     });
   });
 
@@ -210,6 +272,16 @@ describe.skipIf(!isReady)("the statistics of a shelf that was counted by hand", 
       currentStreak: null,
       undated: 0,
       untickedSeries: [expect.objectContaining({ title: "The Wire" })],
+      // Heat, Alien, Dark, Chernobyl and The Wire, but not Your Name
+      genres: {
+        genres: [
+          { name: "Drama", titles: 5 },
+          { name: "Crime", titles: 3 },
+        ],
+        titles: 5,
+        withoutGenre: 1,
+      },
+      ratings: { counts: [0, 0, 0, 0, 0, 0, 0, 0, 2, 1], rated: 3, average: 9.5 },
     });
   });
 

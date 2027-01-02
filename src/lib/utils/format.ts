@@ -1,9 +1,20 @@
 // A formatter is slow to make but quick to use, and `toLocaleString` makes one every time.
 const numbers = new Intl.NumberFormat("en-US");
 
+/** Such as "1,200" */
+export const formatNumber = (count: number): string => numbers.format(count);
+
+const shortNumbers = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+/** Such as "950" or "1.2K", where there is no room for more */
+export const formatShortNumber = (count: number): string => shortNumbers.format(count);
+
 /** Such as "1 title" or "1,200 titles" */
 export const plural = (count: number, one: string, many = `${one}s`): string =>
-  `${numbers.format(count)} ${count === 1 ? one : many}`;
+  `${formatNumber(count)} ${count === 1 ? one : many}`;
 
 /**
  * Formats a 1-10 rating into a display string.

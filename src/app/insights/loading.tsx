@@ -17,6 +17,7 @@ export default function InsightsLoading() {
             <Skeleton className="col-span-2 h-44 rounded-[18px] sm:col-span-1 lg:col-span-2" />
           </div>
           <Skeleton className="h-72 rounded-[18px]" />
+          <Skeleton className="h-80 rounded-[18px]" />
         </div>
       </div>
     </AppShell>
