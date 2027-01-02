@@ -255,6 +255,27 @@ Below are three charts. **Table** shows the numbers of a chart as a table, and p
 - **Genres**: how many of the titles you watched have a genre. A title can have several, so the shares add up to more than 100%. The chart shows the eight most frequent ones, and the table all of them.
 - **Your ratings**: how often you gave each rating. A rating of 8.9 is part of 8. A year has the ratings of what you watched in it, and **All time** has all of them.
 
+### Year in Review
+
+The card **Your 2026 in review** on Insights opens the story of that year on the whole screen. Choose another year above to get its story. **All time** offers the last year that is over, and from December on the current one.
+
+The slides turn by themselves every eight seconds. You can also turn them:
+
+| To                         | Touch                              | Mouse                                 | Keyboard               |
+| :------------------------- | :--------------------------------- | :------------------------------------ | :--------------------- |
+| Go on                      | Swipe left, or tap the right side  | Click the right side, or **Next**     | Right arrow, Page Down |
+| Go back                    | Swipe right, or tap the left third | Click the left third, or **Previous** | Left arrow, Page Up    |
+| Stop for a moment          | Hold your finger on the slide      | Hold the button                       |                        |
+| Pause and play             | The button below                   | The button below                      | Space                  |
+| Go to the start or the end |                                    |                                       | Home, End              |
+| Close                      | The cross                          | The cross                             | Esc                    |
+
+What there is nothing to say about has no slide, so a quiet year has a short story. The hours are compared with the year before only if the length of everything in both years is known.
+
+With **Reduce Motion** in Settings or on your device, nothing moves and nothing turns by itself.
+
+### What is left out
+
 **Good to know** lists what the numbers leave out:
 
 - What has no date counts for all time, but in no year and no streak. Add a date on the page of the title.

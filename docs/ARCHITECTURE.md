@@ -74,7 +74,7 @@ AkShelf/
     │   ├── calendar/           # List and month view of releases, and telling the server the time zone
     │   ├── dashboard/          # What is out now, Continue Watching shelf, stat tiles, recently watched
     │   ├── history/            # Activity rows and day-grouped timeline
-    │   ├── insights/           # Cards with the numbers, the switch between years, the heatmap and the charts
+    │   ├── insights/           # Cards with the numbers, the switch between years, the heatmap, the charts and the Year in Review
     │   ├── layout/             # App shell, navigation, ambient backdrop, theme preferences
     │   ├── library/            # Media card grid, filter chips, and sorting controls
     │   ├── search/             # Debounced search bar, filter tabs, and result cards
@@ -139,6 +139,10 @@ The database adds up by day, which keeps a shelf of 2,000 titles and 38,000 epis
 The heatmap is a table with a row for each weekday and a column for each week, and every day has its date and its counts as its name. A day leads to `/history?day=2026-12-31`, which lists what was watched then, not what was logged then. `withViewings` holds the rules above as SQL for both, so the list always agrees with its square. The steps of the squares differ in size as well as in colour, and are the same in every year.
 
 The charts are plain HTML and CSS (`charts.tsx`). Every bar has its number beside it, and every chart has a table that a screen reader always finds, while the chart is hidden from it. Films and episodes have two scales in two charts, never two scales in one. A chart with one series has one colour, and the two colours of films and episodes can be told apart with every kind of colour blindness, in both themes. TMDB and AniList name genres differently, so `nameGenres` takes "Sci-Fi & Fantasy" apart and gives each genre one name. A genre counts titles that were watched. For all time, ratings count every rated title, so that the average is the one on Home.
+
+The Year in Review (`/insights/2026`) is made on the server. `readReview` turns the same numbers, and the titles of that year, into a list of slides. A slide is only there if there is something to say. `tellSlide` holds every sentence, for the eye and for a screen reader.
+
+`Story` is a row that scrolls and snaps into place, so the browser does the swiping, also before React is there. Keys, buttons and the timer scroll the same row. The timer is the CSS animation of the bar at the top: it stands still while the page is in the background, and with reduced motion there is none. Slides out of view are `inert`. A slide gets `data-in` when it comes into view, which plays its entrance. Without it, everything is simply there. The styles are in `story.css`, which only this page loads.
 
 `shelf.db.test.ts` compares the numbers with a shelf that was counted by hand, in a real PostgreSQL. It runs when `TEST_DATABASE_URL` is set, as in the checks on GitHub. Never set it to the database of your shelf.
 

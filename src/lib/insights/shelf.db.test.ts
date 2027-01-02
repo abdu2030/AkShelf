@@ -13,6 +13,7 @@ const isReady = vi.hoisted(() => {
 import { prisma } from "@/lib/db";
 import { readActivity } from "./activity";
 import { readDay } from "./day";
+import { readReview, type Slide } from "./review";
 import { computeStatistics, countByDay, yearsOf } from "./statistics";
 
 const mark = `hand-counted-${Date.now()}`;
@@ -283,6 +284,92 @@ describe.skipIf(!isReady)("the statistics of a shelf that was counted by hand", 
       },
       ratings: { counts: [0, 0, 0, 0, 0, 0, 0, 0, 2, 1], rated: 3, average: 9.5 },
     });
+  });
+
+  it("tells the story of a year that is over", async () => {
+    const review = await readReview(userId, 2026, now);
+    expect(review).toMatchObject({ year: 2026, isOver: true });
+    const title = <More extends object>(name: string, more: More) => ({
+      id: expect.any(String),
+      title: name,
+      posterUrl: null,
+      ...more,
+    });
+    const slides = review!.slides;
+    expect(slides.find(({ kind }) => kind === "months")).toMatchObject({
+      best: { month: "2026-12", films: 2, episodes: 4 },
+      // As much as on December 31, but earlier
+      bestDay: { day: "2026-12-28", films: 0, episodes: 2 },
+    });
+    expect(slides.filter(({ kind }) => kind !== "months")).toEqual<Slide[]>([
+      { kind: "opening", titles: 5, posters: [] },
+      {
+        kind: "time",
+        minutes: 531,
+        withoutLength: { films: 0, episodes: 0 },
+        // Two episodes of 30 minutes in 2025
+        more: 531 - 60,
+      },
+      { kind: "counts", films: 3, episodes: 4 },
+      {
+        kind: "edges",
+        first: title("Alien", { day: "2026-06-01" }),
+        last: title("Chernobyl", { day: "2026-12-31" }),
+      },
+      {
+        kind: "series",
+        series: [title("Chernobyl", { episodes: 2 }), title("Dark", { episodes: 2 })],
+      },
+      {
+        kind: "genres",
+        genres: [
+          { name: "Drama", titles: 5 },
+          { name: "Crime", titles: 3 },
+        ],
+        titles: 5,
+      },
+      // Arrival was on January 1 where the owner is
+      { kind: "ratings", best: [title("Dark", { rating: 9.5 }), title("Heat", { rating: 9 })] },
+      { kind: "streak", days: 4, from: "2026-12-28", to: "2026-12-31" },
+      {
+        kind: "closing",
+        minutes: 531,
+        films: 3,
+        episodes: 4,
+        streak: 4,
+        genre: "Drama",
+        series: "Chernobyl",
+        best: "Dark",
+        posters: [],
+      },
+    ]);
+  });
+
+  it("leaves out what there is nothing to say about", async () => {
+    const kinds = async (year: number) =>
+      (await readReview(userId, year, now))?.slides.map(({ kind }) => kind);
+    // Two episodes of Chernobyl
+    expect(await kinds(2025)).toEqual(["opening", "time", "counts", "series", "closing"]);
+    expect(await kinds(2024)).toBeUndefined();
+    // Only on the shelf of somebody else
+    expect(await readReview(strangerId, 2026, now)).toBeNull();
+  });
+
+  it("does not tell the end of a year that goes on", async () => {
+    const review = await readReview(userId, 2027, now);
+    expect(review?.isOver).toBe(false);
+    expect(review?.slides).toContainEqual(
+      expect.objectContaining({
+        kind: "edges",
+        // Five minutes after midnight, and before Arrival
+        first: expect.objectContaining({ title: "Dark", day: "2027-01-01" }),
+        last: null,
+      }),
+    );
+    // Lost Film has no known length, and half a year cannot be compared with a whole one.
+    expect(review?.slides).toContainEqual(
+      expect.objectContaining({ withoutLength: { films: 1, episodes: 1 }, more: null }),
+    );
   });
 
   it("lists the same on a day as its square in the heatmap counts", async () => {
