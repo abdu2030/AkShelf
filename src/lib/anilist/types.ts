@@ -75,11 +75,12 @@ export type AniListMedia = z.infer<typeof AniListMediaSchema>;
 /** When the episodes of an anime air, in seconds since 1970. */
 export const AniListScheduleSchema = AniListMediaSchema.pick({
   format: true,
+  duration: true,
   startDate: true,
 }).extend({
+  total: z.number().int().nullable().optional(),
   /** Only asked for if there are no airing times */
   endDate: AniListFuzzyDateSchema.nullable().optional(),
-  total: z.number().int().nullable().optional(),
   episodes: z.array(z.object({ episode: z.number().int(), airingAt: z.number().int() })),
 });
 export type AniListSchedule = z.infer<typeof AniListScheduleSchema>;

@@ -34,6 +34,9 @@ const titleDetailsSchema = z.object({
   posterUrl: z.string().nullable().optional(),
   backdropUrl: z.string().nullable().optional(),
   genres: z.array(z.string()).default([]),
+  /** Missing in backups from before version 1.5, like `isFilm`. */
+  runtime: z.number().int().positive().nullable().optional(),
+  isFilm: z.boolean().nullable().optional(),
   externalSource: z.string().min(1),
   externalId: z.string().min(1),
   /** Missing in backups from before version 1.2. */

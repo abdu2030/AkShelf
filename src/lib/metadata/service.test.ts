@@ -219,24 +219,81 @@ describe("MetadataService", () => {
     });
   });
 
-  describe("getReleases", () => {
+  describe("getUpdate", () => {
     const next = { id: 1, season_number: 2, episode_number: 1, air_date: "2027-03-01" };
+    const inBackground = { keepFree: 15 };
 
     it("asks TMDB for a film, or for a series and its current season", async () => {
       vi.mocked(mockTmdb.getMovieDetails).mockResolvedValue({
         release_date: "2027-05-21",
+        runtime: 0,
       } as never);
       vi.mocked(mockTmdb.getTvDetails).mockResolvedValue({ next_episode_to_air: next } as never);
-      vi.mocked(mockTmdb.getTvSeason).mockResolvedValue({ episodes: [next] } as never);
+      vi.mocked(mockTmdb.getTvSeason).mockResolvedValue({
+        episodes: [{ ...next, runtime: 52 }],
+      } as never);
 
-      expect(await service.getReleases("tmdb", "9", "MOVIE")).toEqual([
-        { season: 0, episode: 0, airsOn: "2027-05-21", airsAt: null },
-      ]);
-      expect(await service.getReleases("tmdb", "9", "TV")).toEqual([
-        { season: 2, episode: 1, airsOn: "2027-03-01", airsAt: null },
-      ]);
-      expect(mockTmdb.getTvSeason).toHaveBeenCalledExactlyOnceWith("9", 2);
+      // 0 minutes means that TMDB does not know.
+      expect(await service.getUpdate("tmdb", "9", "MOVIE")).toEqual({
+        releases: [{ season: 0, episode: 0, airsOn: "2027-05-21", airsAt: null }],
+        runtime: null,
+        isFilm: null,
+        episodes: [],
+      });
+      expect(await service.getUpdate("tmdb", "9", "TV")).toEqual({
+        releases: [{ season: 2, episode: 1, airsOn: "2027-03-01", airsAt: null }],
+        runtime: null,
+        isFilm: null,
+        episodes: [{ season: 2, episode: 1, runtime: 52 }],
+      });
+      // Searches go first
+      expect(mockTmdb.getTvSeason).toHaveBeenCalledExactlyOnceWith("9", 2, inBackground);
+      expect(mockTmdb.getTvDetails).toHaveBeenCalledWith("9", inBackground);
+      expect(mockTmdb.getMovieDetails).toHaveBeenCalledWith("9", inBackground);
     });
+
+    it("asks for the lengths of other seasons, but takes no dates from them", async () => {
+      vi.mocked(mockTmdb.getTvDetails).mockResolvedValue({ next_episode_to_air: next } as never);
+      vi.mocked(mockTmdb.getTvSeason).mockImplementation(async (_, season) => {
+        if (season === 7) throw new Error("TMDB error (404): The resource could not be found.");
+        const episode = { season_number: season, air_date: "2027-03-01" };
+        return {
+          episodes: [
+            { ...episode, episode_number: 1, runtime: 40 + season },
+            { ...episode, episode_number: 2, runtime: null },
+          ],
+        } as never;
+      });
+      const { releases, episodes } = await service.getUpdate("tmdb", "9", "TV", [7, 2, 1]);
+      expect(new Set(releases.map(({ season }) => season))).toEqual(new Set([2]));
+      expect(episodes).toEqual([
+        { season: 2, episode: 1, runtime: 42 },
+        { season: 1, episode: 1, runtime: 41 },
+      ]);
+      expect(mockTmdb.getTvSeason).toHaveBeenCalledTimes(3);
+    });
+
+    it("fails if another season cannot be loaded, so that it is asked for again", async () => {
+      vi.mocked(mockTmdb.getTvDetails).mockResolvedValue({} as never);
+      vi.mocked(mockTmdb.getTvSeason).mockRejectedValue(new Error("TMDB error (503)"));
+      await expect(service.getUpdate("tmdb", "9", "TV", [1])).rejects.toThrow("503");
+    });
+
+    it.each([
+      [{ format: "MOVIE", duration: 106, total: 1 }, true, 106],
+      [{ format: "OVA", duration: 0, total: 1 }, true, null],
+      [{ format: "TV", duration: 24, total: 28 }, false, 24],
+      [{ format: "TV", duration: null, total: null }, false, null],
+    ])(
+      "knows the length of an anime and whether it is a film: %o",
+      async (media, isFilm, runtime) => {
+        vi.mocked(mockAniList.getAiringSchedule).mockResolvedValue({ ...media, episodes: [] });
+        expect(await service.getUpdate("anilist", "21", "ANIME")).toMatchObject({
+          isFilm,
+          runtime,
+        });
+      },
+    );
 
     it("asks for both seasons while the next one is announced", async () => {
       const last = { id: 2, season_number: 1, episode_number: 8, air_date: "2026-12-30" };
@@ -248,13 +305,18 @@ describe("MetadataService", () => {
         async (_, season) => ({ episodes: [season === 2 ? next : last] }) as never,
       );
       expect(
-        (await service.getReleases("tmdb", "9", "TV")).map((r) => `${r.season}:${r.episode}`),
+        (await service.getUpdate("tmdb", "9", "TV")).releases.map(
+          (r) => `${r.season}:${r.episode}`,
+        ),
       ).toEqual(["2:1", "1:8"]);
     });
 
     it("has nothing for a series without dates", async () => {
       vi.mocked(mockTmdb.getTvDetails).mockResolvedValue({ next_episode_to_air: null } as never);
-      expect(await service.getReleases("tmdb", "9", "TV")).toEqual([]);
+      expect(await service.getUpdate("tmdb", "9", "TV")).toMatchObject({
+        releases: [],
+        episodes: [],
+      });
       expect(mockTmdb.getTvSeason).not.toHaveBeenCalled();
     });
 
@@ -263,7 +325,7 @@ describe("MetadataService", () => {
         episodes: [{ episode: 3, airingAt: 1_800_000_000 }],
       });
       for (let call = 0; call < 2; call++) {
-        expect(await service.getReleases("anilist", "21", "ANIME")).toEqual([
+        expect((await service.getUpdate("anilist", "21", "ANIME")).releases).toEqual([
           {
             season: 1,
             episode: 3,

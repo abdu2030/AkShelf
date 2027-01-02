@@ -6,7 +6,9 @@ import { aniListMediaToMediaResult } from "./translators/anilist";
 import {
   aniListScheduleToReleases,
   getCurrentTmdbSeasons,
+  isAniListFilm,
   tmdbMovieToReleases,
+  tmdbSeasonsToLengths,
   tmdbTvToReleases,
 } from "./translators/releases";
 import {
@@ -20,8 +22,8 @@ import {
   MediaType,
   MetadataSearchOptions,
   NormalizedEpisode,
-  NormalizedRelease,
   NormalizedSeason,
+  TitleUpdate,
 } from "./types";
 
 export interface SearchOutcome {
@@ -38,6 +40,9 @@ export interface MetadataServiceConfig {
 
 const SEARCH_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 const DETAILS_CACHE_TTL = 60 * 60 * 1000; // 1 hour
+
+/** The daily job leaves some requests to TMDB for whoever searches meanwhile. */
+const IN_BACKGROUND = { keepFree: 15 };
 
 /** A catalogue that is away must not hold up what the other one has found. */
 const SEARCH_PATIENCE_MS = 5000;
@@ -339,23 +344,56 @@ export class MetadataService {
   }
 
   /**
-   * Fetches when a film or the episodes of the current seasons come out. Not cached: this is for the
-   * daily refresh, and pages read what it saved.
+   * Fetches when a film or the episodes of the current seasons come out, and how long they are.
+   * `seasons` are others of which the lengths are wanted. Not cached: this is for the daily job, and
+   * pages read what it saved.
    */
-  async getReleases(
+  async getUpdate(
     source: ExternalSource,
     id: number | string,
     type: MediaType,
-  ): Promise<NormalizedRelease[]> {
+    seasons: number[] = [],
+  ): Promise<TitleUpdate> {
     if (source === "anilist") {
-      return aniListScheduleToReleases(await this.anilist.getAiringSchedule(Number(id)));
+      const schedule = await this.anilist.getAiringSchedule(Number(id));
+      return {
+        releases: aniListScheduleToReleases(schedule),
+        runtime: schedule.duration || null,
+        isFilm: isAniListFilm(schedule),
+        episodes: [],
+      };
     }
     if (type === "MOVIE") {
-      return tmdbMovieToReleases(await this.tmdb.getMovieDetails(id));
+      const film = await this.tmdb.getMovieDetails(id, IN_BACKGROUND);
+      return {
+        releases: tmdbMovieToReleases(film),
+        runtime: film.runtime || null,
+        isFilm: null,
+        episodes: [],
+      };
     }
-    const tv = await this.tmdb.getTvDetails(id);
-    const seasons = getCurrentTmdbSeasons(tv).map((number) => this.tmdb.getTvSeason(id, number));
-    return tmdbTvToReleases(tv, await Promise.all(seasons));
+    const tv = await this.tmdb.getTvDetails(id, IN_BACKGROUND);
+    const current = getCurrentTmdbSeasons(tv);
+    const [currentSeasons, others] = await Promise.all([
+      Promise.all(current.map((number) => this.tmdb.getTvSeason(id, number, IN_BACKGROUND))),
+      Promise.all(
+        seasons
+          .filter((number) => !current.includes(number))
+          .map((number) =>
+            this.tmdb.getTvSeason(id, number, IN_BACKGROUND).catch((error) => {
+              // TMDB numbers the seasons of a series anew now and then.
+              if (isMissingTitle(error)) return null;
+              throw error;
+            }),
+          ),
+      ),
+    ]);
+    return {
+      releases: tmdbTvToReleases(tv, currentSeasons),
+      runtime: null,
+      isFilm: null,
+      episodes: tmdbSeasonsToLengths([...currentSeasons, ...others.filter((season) => !!season)]),
+    };
   }
 
   /**

@@ -74,6 +74,35 @@ describe("TitleDetailPage Component", () => {
     expect(metadataService.getTitleDetails).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["27205", {}, { runtime: 148, isFilm: null }],
+    [
+      "16498",
+      { runtime: 24, seasons: [{ seasonNumber: 1, episodeCount: 25 }] },
+      { runtime: 24, isFilm: false },
+    ],
+    ["16498", { runtime: 106, seasons: undefined }, { runtime: 106, isFilm: true }],
+  ])("saves the length of a title on the shelf once: %s %o", async (id, changes, saved) => {
+    const details = { ...catalogTitle(id), seasons: undefined, ...changes };
+    const onShelf = { ...catalogTitle(id), id: "t1", seasons: [], userTitles: [] };
+    vi.mocked(metadataService.getTitleDetails).mockResolvedValue(details as never);
+    const open = (entry: object) => {
+      vi.mocked(prisma.title.findUnique).mockResolvedValue({
+        ...onShelf,
+        backdropUrl: "https://image.tmdb.org/t/p/original/x.jpg",
+        ...entry,
+      } as never);
+      return TitleDetailPage({ params: Promise.resolve({ id: "db-t1" }) });
+    };
+    await open({ runtime: null, isFilm: null });
+    expect(prisma.title.update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: "t1" },
+      data: expect.objectContaining(saved),
+    });
+    await open(saved);
+    expect(prisma.title.update).toHaveBeenCalledOnce();
+  });
+
   it("does not show a title from the sample data as tracked when it is not on the shelf", async () => {
     vi.mocked(metadataService.getTitleDetails).mockResolvedValue(catalogTitle("27205"));
 
@@ -345,6 +374,10 @@ describe("TitleDetailPage Component", () => {
       // A film that was opened before is known to be one
       onShelf({ seasons: [{ seasonNumber: 1, episodeCount: 1, episodes: [] }] });
       expect(await open("db-titan")).toContain("Feature Film");
+      onShelf({ isFilm: true, runtime: 106 });
+      const film = await open("db-titan");
+      expect(film).toContain("Feature Film");
+      expect(film).toContain("1h 46m");
     });
 
     it("does not wait longer than a few seconds for a title on the shelf", async () => {

@@ -109,6 +109,8 @@ export const AIRING_SCHEDULE_QUERY = /* GraphQL */ `
         airingAt
         media {
           format
+          duration
+          total: episodes
           startDate {
             year
             month
@@ -125,6 +127,7 @@ export const START_DATE_QUERY = /* GraphQL */ `
   query GetStartDate($id: Int) {
     Media(id: $id, type: ANIME) {
       format
+      duration
       total: episodes
       startDate {
         year

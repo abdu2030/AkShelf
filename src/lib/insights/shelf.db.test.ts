@@ -1,0 +1,214 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+/**
+ * The statistics of a shelf that was counted by hand, in a real database. Only runs with a database
+ * for tests: TEST_DATABASE_URL=postgresql://... npx vitest run src/lib/insights
+ */
+const isReady = vi.hoisted(() => {
+  const url = process.env.TEST_DATABASE_URL;
+  if (url) process.env.DATABASE_URL = url;
+  return Boolean(url);
+});
+
+import { prisma } from "@/lib/db";
+import { readActivity } from "./activity";
+import { computeStatistics, yearsOf } from "./statistics";
+
+const mark = `hand-counted-${Date.now()}`;
+const userId = `${mark}-owner`;
+const strangerId = `${mark}-stranger`;
+const now = new Date("2027-03-10T09:00:00Z");
+
+interface Shelved {
+  name: string;
+  type?: "MOVIE" | "TV" | "ANIME";
+  isFilm?: boolean;
+  runtime?: number;
+  status?: "WATCHED" | "WATCHING" | "PLAN_TO_WATCH" | "DROPPED";
+  watchedAt?: string;
+  /** [season, length, when it was ticked, when it came out] */
+  episodes?: [number, number | null, string?, string?][];
+  rewatches?: (string | null)[];
+  owner?: string;
+}
+
+async function add(entry: Shelved) {
+  const { name, type = "MOVIE", isFilm, runtime, status = "WATCHED", watchedAt } = entry;
+  const { episodes = [], rewatches = [], owner = userId } = entry;
+  const { id: titleId } = await prisma.title.create({
+    data: {
+      externalSource: "tmdb",
+      externalId: `${mark}-${name}`,
+      title: name,
+      type,
+      isFilm,
+      runtime,
+    },
+  });
+  await prisma.userTitle.create({
+    data: { userId: owner, titleId, status, watchedAt: watchedAt && new Date(watchedAt) },
+  });
+  for (const number of new Set(episodes.map(([season]) => season))) {
+    await prisma.season.create({
+      data: {
+        titleId,
+        seasonNumber: number,
+        episodes: {
+          create: episodes
+            .filter(([season]) => season === number)
+            .map(([, length, ticked, airDate], index) => ({
+              episodeNumber: index + 1,
+              runtime: length,
+              airDate,
+              userEpisodes: ticked
+                ? { create: { userId: owner, watchedAt: new Date(ticked) } }
+                : undefined,
+            })),
+        },
+      },
+    });
+  }
+  await prisma.watch.createMany({
+    data: rewatches.map((day) => ({
+      userId: owner,
+      titleId,
+      watchedAt: day && new Date(day),
+      isRewatch: true,
+    })),
+  });
+}
+
+/*
+ * Counted by hand, in Addis Ababa (three hours ahead of UTC):
+ *
+ * 2025-01-10  Chernobyl 1 and 2                          2 episodes  60 min
+ * 2026-06-01  Alien, which is on the watchlist again     1 film      90 min
+ * 2026-12-28  Dark 1 and 2                               2 episodes 105 min
+ * 2026-12-29  Your Name, an anime film                   1 film     106 min
+ * 2026-12-30  Heat                                       1 film     170 min
+ * 2026-12-31  Chernobyl again: 1 and 2, but not 3        2 episodes  60 min, rewatched
+ * 2027-01-01  Arrival at 1:30 at night, and Dark 3       1 film     116 min, 1 episode of unknown length
+ * 2027-01-02  Heat again, and Frieren 1                  1 film     170 min, rewatched, 1 episode 24 min
+ * 2027-01-03  Lost Film                                  1 film of unknown length
+ * 2027-03-09  Frieren 2                                  1 episode   24 min
+ * 2027-03-10  Chernobyl 3, which came out in February    1 episode   40 min
+ * no date     Jaws, and Jaws again                       2 films    248 min, one of them rewatched
+ * not counted The Wire and Monster, watched without a tick, Up on the watchlist, and the stranger's
+ */
+const shelf: Shelved[] = [
+  { name: "Arrival", runtime: 116, watchedAt: "2026-12-31T22:30:00Z" },
+  { name: "Heat", runtime: 170, watchedAt: "2026-12-30", rewatches: ["2027-01-02"] },
+  { name: "Lost Film", runtime: 0, watchedAt: "2027-01-03T17:00:00Z" },
+  { name: "Jaws", runtime: 124, rewatches: [null] },
+  { name: "Alien", runtime: 90, status: "PLAN_TO_WATCH", watchedAt: "2026-06-01" },
+  { name: "Up", runtime: 96, status: "PLAN_TO_WATCH" },
+  {
+    name: "Your Name",
+    type: "ANIME",
+    isFilm: true,
+    runtime: 106,
+    watchedAt: "2026-12-29T18:00:00Z",
+  },
+  {
+    name: "Dark",
+    type: "TV",
+    status: "DROPPED",
+    episodes: [
+      [1, 50, "2026-12-28T17:00:00Z"],
+      [1, 55, "2026-12-28T18:00:00Z"],
+      [1, null, "2026-12-31T21:05:00Z"],
+      [1, 52],
+    ],
+  },
+  {
+    name: "Frieren",
+    type: "ANIME",
+    isFilm: false,
+    runtime: 24,
+    status: "WATCHING",
+    episodes: [
+      [1, null, "2027-01-02T19:00:00Z"],
+      [1, null, "2027-03-09T19:00:00Z"],
+    ],
+  },
+  {
+    name: "Chernobyl",
+    type: "TV",
+    watchedAt: "2025-01-10",
+    episodes: [
+      [1, 30, "2025-01-10T19:00:00Z", "2019-05-06"],
+      [1, 30, "2025-01-10T20:00:00Z"],
+      [2, 40, "2027-03-10T08:00:00Z", "2027-02-01"],
+    ],
+    rewatches: ["2026-12-31"],
+  },
+  { name: "The Wire", type: "TV", watchedAt: "2026-05-05", episodes: [[1, 60]] },
+  { name: "Monster", type: "ANIME", runtime: 24 },
+  { name: "Theirs", runtime: 99, watchedAt: "2027-02-02", owner: strangerId },
+  {
+    name: "Their series",
+    type: "TV",
+    status: "WATCHING",
+    episodes: [[1, 45, "2027-02-03T10:00:00Z"]],
+    owner: strangerId,
+  },
+];
+
+describe.skipIf(!isReady)("the statistics of a shelf that was counted by hand", () => {
+  const read = async (year: number | null) =>
+    computeStatistics(await readActivity(userId, now), year);
+
+  beforeAll(async () => {
+    for (const id of [userId, strangerId]) {
+      await prisma.user.create({
+        data: { id, email: `${id}@example.test`, timeZone: "Africa/Addis_Ababa" },
+      });
+    }
+    for (const entry of shelf) await add(entry);
+  });
+
+  afterAll(async () => {
+    await prisma.user.deleteMany({ where: { id: { in: [userId, strangerId] } } });
+    await prisma.title.deleteMany({ where: { externalId: { startsWith: `${mark}-` } } });
+    await prisma.$disconnect();
+  });
+
+  it("all time", async () => {
+    expect(await read(null)).toEqual({
+      minutes: 60 + 90 + 105 + 106 + 170 + 60 + 116 + 170 + 24 + 24 + 40 + 248,
+      films: { count: 8, rewatches: 2, withoutLength: 1 },
+      episodes: { count: 10, rewatches: 2, withoutLength: 1 },
+      longestStreak: { days: 7, from: "2026-12-28", to: "2027-01-03" },
+      currentStreak: { days: 2, from: "2027-03-09", to: "2027-03-10" },
+      undated: 2,
+      untickedSeries: 2,
+    });
+  });
+
+  it("2027", async () => {
+    expect(await read(2027)).toEqual({
+      minutes: 116 + 170 + 24 + 24 + 40,
+      films: { count: 3, rewatches: 1, withoutLength: 1 },
+      episodes: { count: 4, rewatches: 0, withoutLength: 1 },
+      longestStreak: { days: 3, from: "2027-01-01", to: "2027-01-03" },
+      currentStreak: { days: 2, from: "2027-03-09", to: "2027-03-10" },
+      undated: 0,
+      untickedSeries: 0,
+    });
+  });
+
+  it("2026", async () => {
+    expect(await read(2026)).toEqual({
+      minutes: 90 + 105 + 106 + 170 + 60,
+      films: { count: 3, rewatches: 0, withoutLength: 0 },
+      episodes: { count: 4, rewatches: 2, withoutLength: 0 },
+      longestStreak: { days: 4, from: "2026-12-28", to: "2026-12-31" },
+      currentStreak: null,
+      undated: 0,
+      untickedSeries: 1,
+    });
+  });
+
+  it("names the years", async () =>
+    expect(yearsOf(await readActivity(userId, now))).toEqual([2027, 2026, 2025]));
+});

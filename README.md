@@ -110,18 +110,18 @@ Unified Search ───► Instant Status Badge ───► Track / Episode Ch
 
 ## 🛠️ Tech Stack
 
-| Layer              | Technology                                                                    | Details                                                  |
-| :----------------- | :---------------------------------------------------------------------------- | :------------------------------------------------------- |
-| **Framework**      | [Next.js 16](https://nextjs.org/) (App Router + Turbopack)                    | Server Components, Server Actions, Route Handlers        |
-| **Language**       | [TypeScript 5](https://www.typescriptlang.org/)                               | Strict type-safety across models, APIs, and UI           |
-| **Styling**        | [Tailwind CSS 3.4](https://tailwindcss.com/)                                  | Custom dark glassmorphic design system                   |
-| **Database**       | [PostgreSQL](https://www.postgresql.org/) / [Supabase](https://supabase.com/) | Relational database with connection pooling              |
-| **ORM**            | [Prisma 7](https://www.prisma.io/)                                            | Type-safe database queries and automated migrations      |
-| **Authentication** | [Auth.js (NextAuth v5)](https://authjs.dev/)                                  | Secure single-owner session authentication               |
-| **Validation**     | [Zod 3](https://zod.dev/)                                                     | Strict runtime input validation for all actions          |
-| **Metadata APIs**  | [TMDB API](https://www.themoviedb.org/) + [AniList API](https://anilist.co/)  | Movie, TV, and Anime external metadata                   |
-| **Icons**          | [Lucide React](https://lucide.dev/)                                           | Clean, accessible SVG icons                              |
-| **Testing**        | [Vitest](https://vitest.dev/) + [Playwright](https://playwright.dev/)         | 700+ unit/integration tests and end-to-end browser tests |
+| Layer              | Technology                                                                    | Details                                                    |
+| :----------------- | :---------------------------------------------------------------------------- | :--------------------------------------------------------- |
+| **Framework**      | [Next.js 16](https://nextjs.org/) (App Router + Turbopack)                    | Server Components, Server Actions, Route Handlers          |
+| **Language**       | [TypeScript 5](https://www.typescriptlang.org/)                               | Strict type-safety across models, APIs, and UI             |
+| **Styling**        | [Tailwind CSS 3.4](https://tailwindcss.com/)                                  | Custom dark glassmorphic design system                     |
+| **Database**       | [PostgreSQL](https://www.postgresql.org/) / [Supabase](https://supabase.com/) | Relational database with connection pooling                |
+| **ORM**            | [Prisma 7](https://www.prisma.io/)                                            | Type-safe database queries and automated migrations        |
+| **Authentication** | [Auth.js (NextAuth v5)](https://authjs.dev/)                                  | Secure single-owner session authentication                 |
+| **Validation**     | [Zod 3](https://zod.dev/)                                                     | Strict runtime input validation for all actions            |
+| **Metadata APIs**  | [TMDB API](https://www.themoviedb.org/) + [AniList API](https://anilist.co/)  | Movie, TV, and Anime external metadata                     |
+| **Icons**          | [Lucide React](https://lucide.dev/)                                           | Clean, accessible SVG icons                                |
+| **Testing**        | [Vitest](https://vitest.dev/) + [Playwright](https://playwright.dev/)         | 1,300+ unit/integration tests and end-to-end browser tests |
 
 ---
 
@@ -269,7 +269,7 @@ npm start             # Start production server locally
 npm run typecheck     # Typecheck entire codebase with TypeScript (tsc --noEmit)
 npm run lint          # Run ESLint across all components and actions
 npm run format        # Format codebase with Prettier
-npm test              # Run 700+ unit and integration tests via Vitest
+npm test              # Run 1,300+ unit and integration tests via Vitest
 npm run test:e2e      # Run browser end-to-end test suite via Playwright
 npm run test:smoke    # Run responsive viewport smoke tests
 

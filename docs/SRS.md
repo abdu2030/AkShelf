@@ -247,7 +247,7 @@ All new tables carry `user_id` with cascade delete, and RLS.
 | `import_batches`      | IMP-4                  | `source`, `created_at`, `undone_at`, `changes` (JSON)                                     |
 | `push_subscriptions`  | PWA-4                  | `endpoint`, `keys`, `created_at`                                                          |
 
-New columns: `user_titles.note`, `user_titles.skipped_season`, `titles.releases_checked_at`, `titles.runtime`, `titles.collection_id`, `users.time_zone`, `users.region`, `users.streaming_services`.
+New columns: `user_titles.note`, `user_titles.skipped_season`, `titles.releases_checked_at`, `titles.runtime`, `titles.is_film`, `titles.collection_id`, `users.time_zone`, `users.region`, `users.streaming_services`.
 
 The JSON backup format moved from version `1.0.0` to `2.0.0` with the notes, tags and rewatches. Version 1 backups must still restore.
 

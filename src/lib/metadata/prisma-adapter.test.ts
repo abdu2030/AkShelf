@@ -57,6 +57,8 @@ describe("Prisma Title Metadata Adapter", () => {
       posterUrl: "https://image.tmdb.org/t/p/w500/bb.jpg",
       backdropUrl: null,
       genres: ["Drama", "Crime"],
+      runtime: null,
+      isFilm: null,
       createdAt: new Date(),
       updatedAt: new Date(),
       releasesCheckedAt: null,

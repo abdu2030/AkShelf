@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clockIn, describeTimeZone, isTimeZone } from "./time-zone";
+import { clockIn, describeTimeZone, isTimeZone, offsetsOf } from "./time-zone";
 
 /** Browsers put a narrow space before AM and PM. */
 const plain = (text: string) => text.replaceAll(/\s/g, " ");
@@ -53,4 +53,38 @@ it("names a time zone", () => {
   expect(describeTimeZone("Africa/Addis_Ababa", at)).toBe("Addis Ababa (GMT+3)");
   expect(describeTimeZone("America/Argentina/Buenos_Aires", at)).toBe("Buenos Aires (GMT-3)");
   expect(describeTimeZone("UTC", at)).toBe("UTC");
+});
+
+describe("offsetsOf", () => {
+  const until = new Date("2027-01-04T16:30:00Z");
+
+  it("has one entry for a place that never changes its clocks", () =>
+    expect(offsetsOf("Africa/Addis_Ababa", until)).toEqual([
+      { since: Date.UTC(2020, 0, 1) / 1000, offset: 3 * 3600 },
+    ]));
+
+  it("finds the moment when the clocks change", () =>
+    expect(offsetsOf("Europe/Berlin", new Date("2020-12-31T00:00:00Z"))).toEqual([
+      { since: Date.UTC(2020, 0, 1) / 1000, offset: 3600 },
+      { since: Date.parse("2020-03-29T01:00:00Z") / 1000, offset: 7200 },
+      { since: Date.parse("2020-10-25T01:00:00Z") / 1000, offset: 3600 },
+    ]));
+
+  // Half hours, quarters, half an hour of summer time, and a break of it in Ramadan
+  it.each([
+    "UTC",
+    "Asia/Calcutta",
+    "Asia/Katmandu",
+    "America/New_York",
+    "Australia/Lord_Howe",
+    "Africa/Casablanca",
+    "Pacific/Chatham",
+  ])("names the same days as the clock: %s", (zone) => {
+    const offsets = offsetsOf(zone, until);
+    const clock = clockIn(zone);
+    for (let at = Date.UTC(2020, 0, 1); at <= until.getTime(); at += 5 * 3600 * 1000 + 60_000) {
+      const { offset } = offsets.findLast(({ since }) => since * 1000 <= at)!;
+      expect(new Date(at + offset * 1000).toISOString().slice(0, 10)).toBe(clock.day(new Date(at)));
+    }
+  });
 });

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { AniListSchedule } from "@/lib/anilist";
 import type { TmdbMovieDetails, TmdbSeasonDetails, TmdbTvDetails } from "@/lib/tmdb";
-import type { NormalizedRelease } from "../types";
+import type { NormalizedRelease, TitleUpdate } from "../types";
 import { formatFuzzyDate } from "./anilist";
 
 /** A release on a day without a time. None if the day is not known, or only its month or year. */
@@ -36,6 +36,18 @@ export const tmdbTvToReleases = (tv: TmdbTvDetails, currentSeasons: TmdbSeasonDe
       (episode) => onDay(episode.season_number, episode.episode_number, episode.air_date),
     ),
   );
+
+/** The length of the episodes that have one. TMDB says 0 if it does not know it. */
+export const tmdbSeasonsToLengths = (seasons: TmdbSeasonDetails[]): TitleUpdate["episodes"] =>
+  seasons
+    .flatMap(({ episodes }) => episodes)
+    .flatMap(({ season_number: season, episode_number: episode, runtime }) =>
+      runtime ? [{ season, episode, runtime }] : [],
+    );
+
+/** The title page offers a single episode like a film: with one button instead of a list. */
+export const isAniListFilm = ({ format, total }: AniListSchedule) =>
+  format === "MOVIE" || total === 1;
 
 export function aniListScheduleToReleases(schedule: AniListSchedule): NormalizedRelease[] {
   const firstDay = formatFuzzyDate(schedule.startDate);
