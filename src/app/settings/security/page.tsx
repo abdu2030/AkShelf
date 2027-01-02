@@ -42,7 +42,7 @@ export default async function SecurityPage({
     <AppShell>
       <PageHeader
         title="Security"
-        eyebrow="07 / The control room"
+        eyebrow="08 / The control room"
         subtitle="Where you are signed in, and what happened to your account."
         actions={
           <Link

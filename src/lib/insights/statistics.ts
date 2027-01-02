@@ -1,4 +1,4 @@
-import type { Activity, Viewings } from "./activity";
+import type { Activity, UntickedSeries, Viewings } from "./activity";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -28,14 +28,16 @@ export interface Statistics {
   /** Films and episodes without a date. They belong to no year, so they only count for all time. */
   undated: number;
   /** Series that are marked as watched without a ticked episode. They count nowhere. */
-  untickedSeries: number;
+  untickedSeries: UntickedSeries[];
 }
 
 export const yearOf = (day: string) => Number(day.slice(0, 4));
 
-/** The years in which something was watched, the newest first. */
-export const yearsOf = ({ viewings }: Activity): number[] =>
-  [...new Set(viewings.flatMap(({ day }) => (day ? [yearOf(day)] : [])))].sort((a, b) => b - a);
+/** This year and those in which something was watched, the newest first. */
+export const yearsOf = ({ today, viewings }: Activity): number[] =>
+  [...new Set([today, ...viewings.flatMap(({ day }) => day ?? [])].map(yearOf))].sort(
+    (a, b) => b - a,
+  );
 
 function countOf(viewings: Viewings[]): Count {
   const count = { count: 0, rewatches: 0, withoutLength: 0 };
@@ -87,6 +89,6 @@ export function computeStatistics(activity: Activity, year: number | null): Stat
     longestStreak,
     currentStreak: currentStreak ?? null,
     undated: viewings.reduce((sum, { day, count }) => sum + (day === null ? count : 0), 0),
-    untickedSeries: activity.untickedSeries.filter(isIncluded).length,
+    untickedSeries: activity.untickedSeries.filter(({ day }) => isIncluded(day)),
   };
 }

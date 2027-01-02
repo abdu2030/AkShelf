@@ -230,7 +230,25 @@ Visit **History** (`/history`) to inspect your personal activity feed:
 
 ---
 
-## 9. Customizing Appearance & Backups
+## 9. Seeing Your Numbers
+
+Open **Insights** (`/insights`) to see how much you watched. On a phone, it is at the top of the page, next to Settings.
+
+- **Time watched**: hours and minutes of all films and episodes of which the length is known. A line below says how many are missing. AkShelf keeps looking for their lengths.
+- **Films** and **Episodes**: a film counts every time you watched it. An episode counts when it is ticked, and again when you log a rewatch of its series.
+- **Longest streak**: the most days in a row on which you watched something.
+- **Current streak**: the one that goes on now. It is not lost until a whole day has passed without watching anything.
+
+Choose **All time** or a year above the numbers, also with the arrow keys. The year is part of the address, so you can bookmark it: `/insights?year=2026`.
+
+**Good to know** lists what the numbers leave out:
+
+- What has no date counts for all time, but in no year and no streak. Add a date on the page of the title.
+- A series that is marked as watched without a ticked episode counts nowhere. Press **Show them**, open the series, and tick what you saw.
+
+---
+
+## 10. Customizing Appearance & Backups
 
 Navigate to **Settings** (`/settings`):
 

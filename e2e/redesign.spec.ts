@@ -30,7 +30,15 @@ test.describe("Cinematic archive responsive verification", () => {
     test(`desktop routes in ${theme} theme`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.addInitScript((value) => localStorage.setItem("akshelf-theme", value), theme);
-      for (const route of ["/", "/library", "/search", "/watchlist", "/history", "/settings"]) {
+      for (const route of [
+        "/",
+        "/library",
+        "/search",
+        "/watchlist",
+        "/history",
+        "/insights",
+        "/settings",
+      ]) {
         await page.goto(route);
         await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
         if (route === "/library")

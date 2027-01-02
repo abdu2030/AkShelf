@@ -181,7 +181,10 @@ describe.skipIf(!isReady)("the statistics of a shelf that was counted by hand", 
       longestStreak: { days: 7, from: "2026-12-28", to: "2027-01-03" },
       currentStreak: { days: 2, from: "2027-03-09", to: "2027-03-10" },
       undated: 2,
-      untickedSeries: 2,
+      untickedSeries: [
+        { id: expect.any(String), title: "Monster", type: "ANIME", day: null },
+        { id: expect.any(String), title: "The Wire", type: "TV", day: "2026-05-05" },
+      ],
     });
   });
 
@@ -193,7 +196,7 @@ describe.skipIf(!isReady)("the statistics of a shelf that was counted by hand", 
       longestStreak: { days: 3, from: "2027-01-01", to: "2027-01-03" },
       currentStreak: { days: 2, from: "2027-03-09", to: "2027-03-10" },
       undated: 0,
-      untickedSeries: 0,
+      untickedSeries: [],
     });
   });
 
@@ -205,7 +208,7 @@ describe.skipIf(!isReady)("the statistics of a shelf that was counted by hand", 
       longestStreak: { days: 4, from: "2026-12-28", to: "2026-12-31" },
       currentStreak: null,
       undated: 0,
-      untickedSeries: 1,
+      untickedSeries: [expect.objectContaining({ title: "The Wire" })],
     });
   });
 

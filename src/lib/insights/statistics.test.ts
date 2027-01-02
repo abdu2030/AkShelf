@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Activity, Viewings } from "./activity";
+import type { Activity, UntickedSeries, Viewings } from "./activity";
 import { computeStatistics, yearsOf } from "./statistics";
 
 const group = (day: string | null, changes: Partial<Viewings> = {}): Viewings => ({
@@ -11,7 +11,14 @@ const group = (day: string | null, changes: Partial<Viewings> = {}): Viewings =>
   withoutLength: 0,
   ...changes,
 });
+const unticked = (title: string, day: string | null): UntickedSeries => ({
+  id: title,
+  title,
+  type: "TV",
+  day,
+});
 const onDays = (...days: string[]): Activity => ({
+  timeZone: null,
   today: "2027-01-05",
   viewings: days.map((day) => group(day)),
   untickedSeries: [],
@@ -19,6 +26,7 @@ const onDays = (...days: string[]): Activity => ({
 
 describe("computeStatistics", () => {
   const activity: Activity = {
+    timeZone: null,
     today: "2027-01-05",
     viewings: [
       group("2026-12-31", { count: 3, minutes: 80, withoutLength: 1 }),
@@ -27,7 +35,11 @@ describe("computeStatistics", () => {
       group("2027-01-02", { isRewatch: true, count: 2, minutes: 60 }),
       group(null, { isFilm: true, count: 2, minutes: 100, withoutLength: 1 }),
     ],
-    untickedSeries: ["2026-05-05", "2027-01-02", null],
+    untickedSeries: [
+      unticked("The Wire", "2026-05-05"),
+      unticked("Monster", "2027-01-02"),
+      unticked("Dark", null),
+    ],
   };
 
   it("adds up all time, with what has no date", () => {
@@ -36,7 +48,7 @@ describe("computeStatistics", () => {
       films: { count: 4, rewatches: 1, withoutLength: 1 },
       episodes: { count: 5, rewatches: 2, withoutLength: 1 },
       undated: 2,
-      untickedSeries: 3,
+      untickedSeries: [{ title: "The Wire" }, { title: "Monster" }, { title: "Dark" }],
     });
   });
 
@@ -46,7 +58,7 @@ describe("computeStatistics", () => {
       films: { count: 2, rewatches: 1, withoutLength: 0 },
       episodes: { count: 2, rewatches: 2, withoutLength: 0 },
       undated: 0,
-      untickedSeries: 1,
+      untickedSeries: [{ title: "Monster" }],
     });
   });
 
@@ -59,11 +71,14 @@ describe("computeStatistics", () => {
       longestStreak: null,
       currentStreak: null,
       undated: 0,
-      untickedSeries: 0,
+      untickedSeries: [],
     });
   });
 
   it("names the years, the newest first", () => expect(yearsOf(activity)).toEqual([2027, 2026]));
+
+  it("names this year before anything was watched in it", () =>
+    expect(yearsOf({ ...onDays("2024-03-01"), today: "2027-01-01" })).toEqual([2027, 2024]));
 });
 
 describe("streaks", () => {

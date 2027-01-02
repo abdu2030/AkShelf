@@ -388,7 +388,8 @@
   .rolling-strip {
     display: block;
     transform: translateY(calc(var(--digit) * -10%));
-    animation: roll 1200ms var(--glide) both;
+    transition: transform 900ms var(--glide);
+    animation: roll 1200ms var(--glide) backwards;
     animation-delay: calc(var(--i) * 90ms);
   }
   .rolling-strip::before {
@@ -398,6 +399,33 @@
   @keyframes roll {
     from {
       transform: translateY(0);
+    }
+  }
+
+  /* A reel behind the hours. It never stops, and gets a push when another year is chosen. */
+  .film-reel {
+    position: absolute;
+    top: 50%;
+    right: -72px;
+    width: min(300px, 58%);
+    translate: 0 -50%;
+    color: var(--accent);
+    opacity: 0.13;
+    pointer-events: none;
+    animation: reel-spin 48s linear infinite;
+  }
+  .film-reel > g {
+    transform-origin: center;
+    animation: reel-push 1600ms var(--glide) both;
+  }
+  @keyframes reel-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes reel-push {
+    from {
+      transform: rotate(-216deg);
     }
   }
 
@@ -747,10 +775,13 @@
   }
 
   /* The highlight slides between the two views. */
+  /* One of --n choices of the same width. The highlight glides to number --at, counted from 0. */
   .view-switch {
     position: relative;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    width: max-content;
     padding: 3px;
     border: 1px solid var(--divider);
     border-radius: 999px;
@@ -759,15 +790,14 @@
   .view-switch::before {
     content: "";
     position: absolute;
-    inset: 3px 50% 3px 3px;
+    inset: 3px auto 3px 3px;
+    width: calc((100% - 6px) / var(--n));
     border-radius: 999px;
     background: var(--accent-fill);
+    transform: translateX(calc(var(--at) * 100%));
     transition: transform 460ms var(--spring);
   }
-  .view-switch[data-view="month"]::before {
-    transform: translateX(100%);
-  }
-  .view-switch > button {
+  .view-switch > :is(button, label) {
     position: relative;
     display: flex;
     align-items: center;
@@ -782,10 +812,15 @@
     cursor: pointer;
     transition: color 200ms ease;
   }
-  .view-switch > button[aria-pressed="true"] {
+  @media (pointer: coarse) {
+    .view-switch > :is(button, label) {
+      min-height: 44px;
+    }
+  }
+  .view-switch > :is([aria-pressed="true"], [data-chosen="true"]) {
     color: var(--accent-ink);
   }
-  .view-switch > button:focus-visible {
+  .view-switch > :is(button:focus-visible, label:has(:focus-visible)) {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }

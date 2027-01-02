@@ -7,7 +7,7 @@ export default function SecurityLoading() {
     <AppShell>
       <PageHeader
         title="Security"
-        eyebrow="07 / The control room"
+        eyebrow="08 / The control room"
         subtitle="Where you are signed in, and what happened to your account."
       />
       <div aria-hidden="true" className="max-w-3xl space-y-4">

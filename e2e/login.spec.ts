@@ -71,6 +71,7 @@ test.describe("Login Flow & Route Protection (Day 44)", () => {
       "/watchlist",
       "/calendar",
       "/history",
+      "/insights",
       "/settings",
     ];
 
