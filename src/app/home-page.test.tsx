@@ -31,9 +31,11 @@ vi.mock("@/lib/db", () => {
 });
 
 vi.mock("@/lib/releases/out-now", () => ({ getOutNow: vi.fn().mockResolvedValue(null) }));
+vi.mock("@/lib/releases/new-seasons", () => ({ getNewSeasons: vi.fn().mockResolvedValue(null) }));
 
 import HomePage from "./page";
 import { prisma } from "@/lib/db";
+import { getNewSeasons } from "@/lib/releases/new-seasons";
 import { getOutNow } from "@/lib/releases/out-now";
 
 describe("HomePage (Dashboard - Day 36, Day 37 & Day 38)", () => {
@@ -144,8 +146,31 @@ describe("HomePage (Dashboard - Day 36, Day 37 & Day 38)", () => {
       ],
     });
 
+    vi.mocked(getNewSeasons).mockResolvedValueOnce({
+      today: "2027-01-02",
+      items: [
+        {
+          id: "title-4",
+          externalSource: "tmdb",
+          externalId: "94605",
+          title: "Arcane",
+          type: "TV",
+          posterUrl: null,
+          backdropUrl: null,
+          season: 2,
+          episodesOut: 1,
+          newestOn: "2027-01-01",
+          finishedOn: null,
+        },
+      ],
+    });
+
     const page = await HomePage();
     const html = renderToStaticMarkup(page);
+
+    // Finished series that go on
+    expect(getNewSeasons).toHaveBeenCalledWith("user-123");
+    expect(html).toContain("Resume Arcane");
 
     // What is out comes before what was watched
     expect(getOutNow).toHaveBeenCalledWith("user-123");

@@ -66,6 +66,7 @@ describe("getOutNow", () => {
   });
   /** Releases are read with the last one first. */
   const series = (id: string, ...releases: ReturnType<typeof release>[]) => ({
+    watchedAt: null as Date | null,
     title: {
       id,
       externalSource: "tmdb",
@@ -144,6 +145,20 @@ describe("getOutNow", () => {
       "week false",
       "old false",
     ]);
+  });
+
+  it("starts after the day on which a series was finished without ticking its episodes", async () => {
+    const resumed = {
+      ...series("a", release("3:2", "2026-12-31"), release("3:1", "2026-12-24")),
+      watchedAt: new Date("2025-03-01T18:00:00Z"),
+    };
+    const [item] = await read(resumed);
+    expect(item).toMatchObject({ season: 3, episode: 1, count: 2, airedOn: "2026-12-24" });
+    // Nothing came out since then.
+    expect(await read({ ...resumed, watchedAt: new Date("2026-12-31T18:00:00Z") })).toEqual([]);
+    // An episode that was ticked says more than the date.
+    db.$queryRaw.mockResolvedValue([{ titleId: "a", season: 3, episode: 1 }]);
+    expect((await read(resumed))[0]).toMatchObject({ season: 3, episode: 2, count: 1 });
   });
 
   it("has no day if the catalogue's dates do not go back that far", async () => {

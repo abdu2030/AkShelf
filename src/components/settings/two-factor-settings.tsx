@@ -1,15 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import {
-  AlertTriangle,
-  Check,
-  CheckCircle2,
-  Copy,
-  Download,
-  ShieldCheck,
-  Smartphone,
-} from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, ShieldCheck, Smartphone } from "lucide-react";
 import {
   connectTwoFactorAction,
   removeTwoFactorAction,
@@ -19,6 +11,7 @@ import {
   type TwoFactorAnswer,
 } from "@/actions/two-factor";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
 import {
   Dialog,
   DialogClose,
@@ -460,27 +453,6 @@ function RenewCodes({ onCodes, onDone }: StepProps) {
         </Button>
       </PasswordForm>
     </>
-  );
-}
-
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const [isCopied, setIsCopied] = useState(false);
-  const Icon = isCopied ? Check : Copy;
-  return (
-    <Button
-      type="button"
-      variant="secondary"
-      className="gap-2"
-      onClick={() =>
-        navigator.clipboard.writeText(text).then(
-          () => setIsCopied(true),
-          () => setIsCopied(false), // Not allowed by the browser. The text can be selected.
-        )
-      }
-    >
-      <Icon className="h-4 w-4 text-accent" aria-hidden="true" />
-      <span role="status">{isCopied ? "Copied" : label}</span>
-    </Button>
   );
 }
 

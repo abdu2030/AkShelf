@@ -7,15 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Before you update:** apply the new database migration `20270102090000_release_calendar` (`npm run db:deploy`, or paste it into the Supabase SQL Editor, see `docs/DEPLOYMENT_GUIDE.md`). Without it, pages say that the shelf cannot be loaded. Then set `CRON_SECRET` and the daily job up, see "Daily jobs" in the same guide. Without them, release dates stay empty.
+**Before you update:** apply the new database migrations `20270102090000_release_calendar` and `20270102150000_new_seasons_and_calendar_link` (`npm run db:deploy`, or paste them into the Supabase SQL Editor, see `docs/DEPLOYMENT_GUIDE.md`). Without it, pages say that the shelf cannot be loaded. Then set `CRON_SECRET` and the daily job up, see "Daily jobs" in the same guide. Without them, release dates stay empty.
 
 ### Added
 
 - **Calendar**: a new page that lists what comes out day by day, for the titles you are watching or plan to watch. Times are in the time zone of the device you use. If only the day is known, no time is shown. A second view shows a whole month with posters: choose a day to see what comes out, with the mouse, by touch, or with the arrow keys and Page Up and Page Down.
 - **Out now** on Home: the series you are watching that have episodes out which you have not watched, the newest first. One click marks the next episode as watched, and Undo takes it back.
+- **Back with new episodes** on Home: when a new season of a series that you finished comes out, AkShelf offers to move it back to Watching, or to skip that season. Nothing changes until you choose, and both can be undone. AniList has a title of its own for every season of an anime, so add those as before.
+- **Calendar on your phone**: a private link in Settings shows your releases in the calendar of your phone, in Google Calendar or in Outlook, and keeps them up to date. You can turn it off or replace it at any time.
 
 ### Fixed
 
+- Screen readers say what the Copy buttons in Settings copy. They only said "button".
+- A series that you marked as watched without ticking its episodes, and then moved back to Watching, no longer starts at its first episode in "Out now".
 - **Mark Series Watched** works for very long series. A series with 1,100 episodes took at least 13 seconds, and failed if it needed more than 30. It now takes one or two.
 - Opening a season with very many episodes is quick. The list of a season with 1,100 episodes took 5 to 30 seconds to appear.
 - A season that was marked as watched before it was opened kept names such as "Episode 7" for good. It now shows the real names and air dates, also for series that you marked earlier.

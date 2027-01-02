@@ -12,13 +12,21 @@ const DAY_MS = 24 * HOUR_MS;
 
 /**
  * Titles that are checked every day: those being watched, and those with a date that is still to
- * come. For the rest of the watchlist, most of it released long ago, once a week is enough.
+ * come. Once a week is enough for the rest of the watchlist, most of it released long ago, and for
+ * finished series, which may get a new season.
  */
 function isDue(now: number): Prisma.TitleWhereInput {
   const yesterday = new Date(new Date(now - DAY_MS).toISOString().slice(0, 10));
   return {
     externalSource: { in: ["tmdb", "anilist"] },
-    userTitles: { some: { status: { in: ["WATCHING", "PLAN_TO_WATCH"] } } },
+    userTitles: {
+      some: {
+        OR: [
+          { status: { in: ["WATCHING", "PLAN_TO_WATCH"] } },
+          { status: "WATCHED", title: { type: { not: "MOVIE" } } },
+        ],
+      },
+    },
     OR: [
       { releasesCheckedAt: null },
       { releasesCheckedAt: { lt: new Date(now - 7 * DAY_MS) } },

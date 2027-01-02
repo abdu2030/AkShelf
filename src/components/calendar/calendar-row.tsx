@@ -13,9 +13,12 @@ const placeholderIcons = { MOVIE: Film, TV: Tv, ANIME: Sparkles };
 export function CalendarPoster({
   entry,
   className,
+  sizes = "56px",
 }: {
   entry: Pick<CalendarEntry, "type" | "posterUrl">;
   className: string;
+  /** How wide it is at most, which decides which picture is loaded. */
+  sizes?: string;
 }) {
   const Placeholder = placeholderIcons[entry.type];
   return (
@@ -30,7 +33,7 @@ export function CalendarPoster({
           src={entry.posterUrl}
           alt=""
           decorative
-          sizes="56px"
+          sizes={sizes}
           className="object-cover transition-transform duration-300 group-hover:scale-105"
         />
       ) : (

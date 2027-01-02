@@ -40,6 +40,7 @@ model User {
   securityEvents SecurityEvent[]
   twoFactor      TwoFactor?
   tags           Tag[]
+  calendarLink   CalendarLink?
 
   @@map("users")
 }
@@ -95,6 +96,18 @@ model TwoFactor {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("two_factor")
+}
+
+// The link that shows the owner's releases in a calendar app. Only the hash of its secret is saved
+model CalendarLink {
+  userId     String    @id @map("user_id")
+  tokenHash  String    @unique @map("token_hash")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastReadAt DateTime? @map("last_read_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("calendar_links")
 }
 
 // Normalized movie, TV, and anime metadata
@@ -191,6 +204,9 @@ model UserTitle {
   note      String?
   createdAt DateTime    @default(now()) @map("created_at")
   updatedAt DateTime    @updatedAt @map("updated_at")
+
+  // The newest season of a finished series that the owner does not want to go on with
+  skippedSeason Int? @map("skipped_season")
 
   user    User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   title   Title      @relation(fields: [titleId], references: [id], onDelete: Cascade)

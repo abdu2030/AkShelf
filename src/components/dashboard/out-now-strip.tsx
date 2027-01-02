@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useOptimistic, useRef, useTransition, ViewTransition } from "react";
+import React, { useOptimistic, useRef, useTransition, ViewTransition } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Radio } from "lucide-react";
 import { toggleEpisodeProgressAction, undoProgressAction } from "@/actions/tracking";
@@ -8,22 +8,11 @@ import { CalendarPoster } from "@/components/calendar/calendar-row";
 import { describePastDay } from "@/components/calendar/describe";
 import { useToast } from "@/components/ui/toast";
 import type { OutNowItem } from "@/lib/releases/out-now";
-import { describeActionError, describeProblem } from "@/lib/utils/action-error";
+import { describeProblem } from "@/lib/utils/action-error";
 import { cn } from "@/lib/utils/cn";
 import { formatEpisodePosition } from "@/lib/utils/format";
 import type { ProgressChange } from "@/lib/validation/tracking";
-
-const failed = (thrown: unknown) => ({
-  success: false,
-  error: describeActionError(thrown, ""),
-  status: undefined,
-  change: undefined,
-});
-
-const titleOf = ({ externalSource, externalId }: OutNowItem) => ({
-  titleExternalSource: externalSource,
-  titleExternalId: externalId,
-});
+import { failed, titleOf, useNeighbourFocus } from "./card-rail";
 
 const describeCount = (count: number | null) => {
   if (count === null) return "More episodes out";
@@ -92,6 +81,7 @@ export function OutNowStrip({ items, today }: { items: OutNowItem[]; today: stri
   const [, startTransition] = useTransition();
   const { showToast, dismissToast } = useToast();
   const toastId = useRef("");
+  const { listRef, focusedRef } = useNeighbourFocus(items, ".out-now-button");
 
   const showError = (what: string, reason: string | undefined, retry: () => void) => {
     toastId.current = showToast({
@@ -137,17 +127,6 @@ export function OutNowStrip({ items, today }: { items: OutNowItem[]; today: stri
     });
   };
 
-  // A card goes away with its last episode. Whoever uses the keyboard goes on with the card beside it.
-  const list = useRef<HTMLUListElement>(null);
-  const focused = useRef(-1);
-  useEffect(() => {
-    const index = focused.current;
-    focused.current = -1;
-    if (index < 0 || document.activeElement !== document.body) return;
-    const buttons = list.current?.querySelectorAll<HTMLElement>(".out-now-button") ?? [];
-    buttons[Math.min(index, buttons.length - 1)]?.focus();
-  }, [items]);
-
   if (items.length === 0) return null;
   return (
     <section aria-labelledby="out-now" className="space-y-4">
@@ -175,7 +154,7 @@ export function OutNowStrip({ items, today }: { items: OutNowItem[]; today: stri
         </Link>
       </div>
 
-      <ul ref={list} className={cn("out-now-rail", items.length > 1 && "out-now-rail-many")}>
+      <ul ref={listRef} className={cn("out-now-rail", items.length > 1 && "out-now-rail-many")}>
         {items.map((item, index) => (
           <ViewTransition
             key={item.id}
@@ -190,7 +169,7 @@ export function OutNowStrip({ items, today }: { items: OutNowItem[]; today: stri
               isMarked={marked.includes(item.id)}
               onWatched={() => {
                 if (marked.includes(item.id)) return;
-                focused.current = index;
+                focusedRef.current = index;
                 markWatched(item);
               }}
             />

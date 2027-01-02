@@ -225,6 +225,7 @@ Supabase serves every table in the `public` schema over its Data API. Prisma cre
 | SEC-17 | A session that is unknown or was ended is signed out, on pages, changes and the API.                  | Done               |
 | SEC-18 | A visitor who is not signed in cannot make the server run out of memory with one request.             | Done               |
 | SEC-19 | Every known way to break in has a test (Architecture, "Break-in attempts").                           | Done               |
+| SEC-20 | The calendar link is a random secret of 256 bits, saved only as a hash, and can be ended at any time. | Done               |
 
 ---
 
@@ -239,13 +240,14 @@ All new tables carry `user_id` with cascade delete, and RLS.
 | `security_events`     | SEC-11                 | `type`, `device`, `client_hash`, `occurred_at`                                            |
 | `two_factor`          | SEC-10                 | `secret_encrypted`, `enabled_at`, `last_used_step`, `recovery_code_hashes`                |
 | `releases`            | CAL-1 to CAL-4         | `title_id`, `season`, `episode`, `airs_on`, `airs_at` (nullable) (no `user_id`)           |
+| `calendar_links`      | CAL-6, SEC-20          | `token_hash`, `created_at`, `last_read_at`                                                |
 | `watches`             | NOT-3                  | `title_id`, `watched_at` (nullable), `rating`, `is_rewatch`                               |
 | `tags`, `title_tags`  | NOT-2                  | `name`, `color`; `title_id`, `tag_id`                                                     |
 | `lists`, `list_items` | LST-1 to LST-4         | `name`, `position`, `filter` (JSON, automatic lists); `title_id`, `position`              |
 | `import_batches`      | IMP-4                  | `source`, `created_at`, `undone_at`, `changes` (JSON)                                     |
 | `push_subscriptions`  | PWA-4                  | `endpoint`, `keys`, `created_at`                                                          |
 
-New columns: `user_titles.note`, `titles.releases_checked_at`, `titles.runtime`, `titles.collection_id`, `users.time_zone`, `users.region`, `users.streaming_services`.
+New columns: `user_titles.note`, `user_titles.skipped_season`, `titles.releases_checked_at`, `titles.runtime`, `titles.collection_id`, `users.time_zone`, `users.region`, `users.streaming_services`.
 
 The JSON backup format moved from version `1.0.0` to `2.0.0` with the notes, tags and rewatches. Version 1 backups must still restore.
 
@@ -309,7 +311,7 @@ Registration and multiple users, public profiles and social features, streaming 
 | SEC-01, SEC-12 to SEC-14                       | Week 1  |
 | SEC-08 to SEC-11, SEC-15, SEC-17 to SEC-19     | Week 2  |
 | NOT-1 to NOT-4                                 | Week 3  |
-| CAL-1 to CAL-6, SEC-16                         | Week 4  |
+| CAL-1 to CAL-6, SEC-16, SEC-20                 | Week 4  |
 | INS-1 to INS-6                                 | Week 5  |
 | TON-1 to TON-5, LST-1 to LST-4, WTW-1 to WTW-3 | Week 6  |
 | IMP-1 to IMP-5, BAK-1, BAK-2, SEC-15           | Week 7  |

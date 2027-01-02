@@ -10,6 +10,8 @@ export type { ContinueWatchingCardProps } from "./continue-watching-card";
 export { ContinueWatchingShelf, ContinueWatchingShelfSkeleton } from "./continue-watching-shelf";
 export type { ContinueWatchingShelfProps } from "./continue-watching-shelf";
 
+export { NewSeasons } from "./new-seasons";
+
 export { OutNowStrip } from "./out-now-strip";
 
 export { RecentlyWatchedCard, RecentlyWatchedCardSkeleton } from "./recently-watched-card";
