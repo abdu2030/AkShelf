@@ -97,6 +97,29 @@ export const ANIME_DETAILS_QUERY = /* GraphQL */ `
   }
 `;
 
+/**
+ * The last 50 airing times that are known, which are the coming ones and those before them. A series
+ * with more episodes only has its oldest ones in Media.airingSchedule.
+ */
+export const AIRING_SCHEDULE_QUERY = /* GraphQL */ `
+  query GetAiringSchedule($id: Int) {
+    Media(id: $id, type: ANIME) {
+      format
+      startDate {
+        year
+        month
+        day
+      }
+    }
+    Page(perPage: 50) {
+      airingSchedules(mediaId: $id, sort: TIME_DESC) {
+        episode
+        airingAt
+      }
+    }
+  }
+`;
+
 export const ANIME_BY_MAL_ID_QUERY = /* GraphQL */ `
   query GetAnimeByMalId($idMal: Int) {
     Media(idMal: $idMal, type: ANIME) {

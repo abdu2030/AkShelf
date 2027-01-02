@@ -75,7 +75,7 @@ Run Prisma migration deploy against your production database using `DIRECT_URL`:
 npm run db:deploy
 ```
 
-This applies all versioned migrations (`prisma/migrations/*`) and ensures the relational schema (`users`, `titles`, `seasons`, `episodes`, `user_titles`, `user_episodes`, `watch_history`, `auth_sessions`, `login_attempts`, `security_events`, `two_factor`, `watches`, `tags`, `title_tags`) is created identically to your development environment.
+This applies all versioned migrations (`prisma/migrations/*`) and ensures the relational schema (`users`, `titles`, `seasons`, `episodes`, `user_titles`, `user_episodes`, `watch_history`, `auth_sessions`, `login_attempts`, `security_events`, `two_factor`, `watches`, `tags`, `title_tags`, `releases`) is created identically to your development environment.
 
 ---
 

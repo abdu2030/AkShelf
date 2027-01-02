@@ -159,6 +159,8 @@ export const TmdbTvDetailsSchema = z.object({
   vote_count: z.number().default(0),
   popularity: z.number().optional().default(0),
   status: z.string().default("Returning Series"),
+  last_episode_to_air: TmdbEpisodeSchema.nullish(),
+  next_episode_to_air: TmdbEpisodeSchema.nullish(),
   tagline: z.string().nullable().optional(),
   credits: z
     .object({

@@ -1,9 +1,16 @@
 import { RateLimiter } from "@/lib/utils/rate-limiter";
-import { SEARCH_ANIME_QUERY, ANIME_DETAILS_QUERY, ANIME_BY_MAL_ID_QUERY } from "./queries";
+import {
+  AIRING_SCHEDULE_QUERY,
+  ANIME_BY_MAL_ID_QUERY,
+  ANIME_DETAILS_QUERY,
+  SEARCH_ANIME_QUERY,
+} from "./queries";
 import {
   AniListMedia,
   AniListMediaSchema,
   AniListPageInfoSchema,
+  AniListSchedule,
+  AniListScheduleSchema,
   AniListSearchResponse,
 } from "./types";
 
@@ -138,6 +145,28 @@ export class AniListClient {
 
     if (!parsed.success) {
       throw new Error(`Failed to parse AniList media details: ${parsed.error.message}`);
+    }
+
+    return parsed.data;
+  }
+
+  /**
+   * Fetch when the episodes of an anime air, including those that are still to come.
+   */
+  async getAiringSchedule(id: number): Promise<AniListSchedule> {
+    interface ScheduleData {
+      Media: object;
+      Page: { airingSchedules: unknown };
+    }
+
+    const data = await this.execute<ScheduleData>(AIRING_SCHEDULE_QUERY, { id });
+    const parsed = AniListScheduleSchema.safeParse({
+      ...data.Media,
+      episodes: data.Page.airingSchedules,
+    });
+
+    if (!parsed.success) {
+      throw new Error(`Failed to parse AniList airing schedule: ${parsed.error.message}`);
     }
 
     return parsed.data;

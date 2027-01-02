@@ -232,20 +232,20 @@ Supabase serves every table in the `public` schema over its Data API. Prisma cre
 
 All new tables carry `user_id` with cascade delete, and RLS.
 
-| Table                 | Purpose                | Main columns                                                                                  |
-| :-------------------- | :--------------------- | :-------------------------------------------------------------------------------------------- |
-| `auth_sessions`       | SEC-09, SEC-11, SEC-17 | `id`, `created_at`, `last_seen_at`, `device`, `revoked_at`                                    |
-| `login_attempts`      | SEC-08                 | `client_hash`, `failed_count`, `window_started_at` (no `user_id`: attempts are anonymous)     |
-| `security_events`     | SEC-11                 | `type`, `device`, `client_hash`, `occurred_at`                                                |
-| `two_factor`          | SEC-10                 | `secret_encrypted`, `enabled_at`, `last_used_step`, `recovery_code_hashes`                    |
-| `releases`            | CAL-1 to CAL-4         | `title_id`, `season`, `episode`, `airs_on`, `airs_at` (nullable), `fetched_at` (no `user_id`) |
-| `watches`             | NOT-3                  | `title_id`, `watched_at` (nullable), `rating`, `is_rewatch`                                   |
-| `tags`, `title_tags`  | NOT-2                  | `name`, `color`; `title_id`, `tag_id`                                                         |
-| `lists`, `list_items` | LST-1 to LST-4         | `name`, `position`, `filter` (JSON, automatic lists); `title_id`, `position`                  |
-| `import_batches`      | IMP-4                  | `source`, `created_at`, `undone_at`, `changes` (JSON)                                         |
-| `push_subscriptions`  | PWA-4                  | `endpoint`, `keys`, `created_at`                                                              |
+| Table                 | Purpose                | Main columns                                                                              |
+| :-------------------- | :--------------------- | :---------------------------------------------------------------------------------------- |
+| `auth_sessions`       | SEC-09, SEC-11, SEC-17 | `id`, `created_at`, `last_seen_at`, `device`, `revoked_at`                                |
+| `login_attempts`      | SEC-08                 | `client_hash`, `failed_count`, `window_started_at` (no `user_id`: attempts are anonymous) |
+| `security_events`     | SEC-11                 | `type`, `device`, `client_hash`, `occurred_at`                                            |
+| `two_factor`          | SEC-10                 | `secret_encrypted`, `enabled_at`, `last_used_step`, `recovery_code_hashes`                |
+| `releases`            | CAL-1 to CAL-4         | `title_id`, `season`, `episode`, `airs_on`, `airs_at` (nullable) (no `user_id`)           |
+| `watches`             | NOT-3                  | `title_id`, `watched_at` (nullable), `rating`, `is_rewatch`                               |
+| `tags`, `title_tags`  | NOT-2                  | `name`, `color`; `title_id`, `tag_id`                                                     |
+| `lists`, `list_items` | LST-1 to LST-4         | `name`, `position`, `filter` (JSON, automatic lists); `title_id`, `position`              |
+| `import_batches`      | IMP-4                  | `source`, `created_at`, `undone_at`, `changes` (JSON)                                     |
+| `push_subscriptions`  | PWA-4                  | `endpoint`, `keys`, `created_at`                                                          |
 
-New columns: `user_titles.note`, `titles.runtime`, `titles.collection_id`, `users.time_zone`, `users.region`, `users.streaming_services`.
+New columns: `user_titles.note`, `titles.releases_checked_at`, `titles.runtime`, `titles.collection_id`, `users.time_zone`, `users.region`, `users.streaming_services`.
 
 The JSON backup format moved from version `1.0.0` to `2.0.0` with the notes, tags and rewatches. Version 1 backups must still restore.
 

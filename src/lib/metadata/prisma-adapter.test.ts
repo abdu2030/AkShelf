@@ -59,6 +59,7 @@ describe("Prisma Title Metadata Adapter", () => {
       genres: ["Drama", "Crime"],
       createdAt: new Date(),
       updatedAt: new Date(),
+      releasesCheckedAt: null,
       seasons: [
         {
           id: "season-1",
