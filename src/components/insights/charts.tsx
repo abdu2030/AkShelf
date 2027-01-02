@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ChartColumn, Star, Table2, Tags } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
+import { shareOf } from "@/lib/insights/describe";
 import type { GenreCounts, Month, RatingCounts } from "@/lib/insights/statistics";
 import { cn } from "@/lib/utils/cn";
 import { formatNumber, formatShortNumber, plural } from "@/lib/utils/format";
@@ -10,7 +11,7 @@ import { formatNumber, formatShortNumber, plural } from "@/lib/utils/format";
 /** As many genres as fit beside the ratings. The others are in the table. */
 const GENRES = 8;
 
-const shortMonth = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
+export const shortMonth = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
 const longMonth = new Intl.DateTimeFormat("en-US", {
   month: "long",
   year: "numeric",
@@ -143,16 +144,17 @@ function ChartCard({
   );
 }
 
-const withVars = (vars: Record<`--${string}`, string | number>) => vars as React.CSSProperties;
+export const withVars = (vars: Record<`--${string}`, string | number>) =>
+  vars as React.CSSProperties;
 
 /** Columns on one line, each with its number on top. They share one scale. */
-function Columns({
+export function Columns({
   items,
   color,
   shortName = Infinity,
   className,
 }: {
-  items: { name: string; count: number; isToCome?: boolean }[];
+  items: { name: string; count: number; isToCome?: boolean; isBest?: boolean }[];
   color: string;
   /** How many letters of a name a phone shows, if not all */
   shortName?: number;
@@ -161,8 +163,8 @@ function Columns({
   const highest = Math.max(...items.map(({ count }) => count), 1);
   return (
     <div className={cn("chart-columns", className)} style={withVars({ "--bar": color })}>
-      {items.map(({ name, count, isToCome }, index) => (
-        <div key={index} className="chart-column">
+      {items.map(({ name, count, isToCome, isBest }, index) => (
+        <div key={index} className="chart-column" data-best={isBest}>
           <div className="chart-plot">
             {count > 0 && <span>{formatShortNumber(count)}</span>}
             <div
@@ -232,11 +234,6 @@ export function MonthChart({ months, year }: { months: Month[]; year: number | n
     </ChartCard>
   );
 }
-
-const shareOf = (count: number, all: number) => {
-  const percent = (count / all) * 100;
-  return percent > 0 && percent < 1 ? "<1%" : `${Math.round(percent)}%`;
-};
 
 export function GenreChart({
   counts: { genres, titles, withoutGenre },

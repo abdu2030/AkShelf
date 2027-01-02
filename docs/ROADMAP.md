@@ -91,7 +91,7 @@ npm run typecheck && npm run lint && npm run format:check && npm test && npm run
 | 2 ✅ | `/insights` with totals and streaks as rolling numbers, and a year switch. `INS-1`                     | Responds in under 500 ms with 2,000 titles             |
 | 3 ✅ | Activity heatmap. A day opens its history. `INS-2`                                                     | Each day can be read by a screen reader                |
 | 4 ✅ | Genre, rating and monthly charts, each with a table view. `INS-3` `INS-4`                              | Colours pass the colour-blindness check in both themes |
-|  5   | Year in Review: full-screen story with progress bar, keys and swipes. `INS-5`                          | With reduced motion it becomes a calm slideshow        |
+| 5 ✅ | Year in Review: full-screen story with progress bar, keys and swipes. `INS-5`                          | With reduced motion it becomes a calm slideshow        |
 |  6   | Save a slide as an image on the device. Friendly version for a quiet year. `INS-6`                     | A year with three titles still looks good              |
 |  7   | Review and release                                                                                     | `1.5.0` is live                                        |
 

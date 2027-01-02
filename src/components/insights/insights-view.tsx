@@ -7,7 +7,7 @@ import { ChartNoAxesColumn, Clapperboard, Flame, Hourglass, Trophy, Tv } from "l
 import { RollingNumber } from "@/components/motion/rolling-number";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { UntickedSeries } from "@/lib/insights/activity";
-import { nameViewings } from "@/lib/insights/describe";
+import { inDays, nameViewings } from "@/lib/insights/describe";
 import {
   countByMonth,
   type Count,
@@ -15,25 +15,20 @@ import {
   type Statistics,
   type Streak,
 } from "@/lib/insights/statistics";
+import { yearOf } from "@/lib/releases/month";
 import { cn } from "@/lib/utils/cn";
 import { formatDay, formatNumber, plural } from "@/lib/utils/format";
 import { showInAddress } from "@/lib/utils/show-in-address";
 import { GenreChart, MonthChart, RatingChart } from "./charts";
+import { FilmReel } from "./film-reel";
 import { Heatmap } from "./heatmap";
 import { InsightsHeader } from "./insights-header";
+import { ReviewCard } from "./review-card";
 import { YearSwitch, nameOf } from "./year-switch";
 
 export interface Period extends Statistics {
   /** Null for all time */
   year: number | null;
-}
-
-function inDays(minutes: number) {
-  const hours = Math.floor(minutes / 60);
-  const days = Math.floor(hours / 24);
-  if (days === 0) return "Less than one whole day.";
-  const rest = hours % 24 ? ` and ${plural(hours % 24, "hour")}` : "";
-  return `That is ${plural(days, "day")}${rest} without a break.`;
 }
 
 function Card({
@@ -86,15 +81,7 @@ function TimeCard({ period: { year, minutes, films, episodes } }: { period: Peri
       // The same height in every year, so that the cards below stay where they are
       className="col-span-2 min-h-60 overflow-hidden"
     >
-      <svg viewBox="0 0 200 200" className="film-reel" aria-hidden="true">
-        <g key={year} fill="none" stroke="currentColor" strokeWidth="6">
-          <circle cx="100" cy="100" r="94" />
-          <circle cx="100" cy="100" r="11" />
-          {[0, 72, 144, 216, 288].map((angle) => (
-            <circle key={angle} cx="100" cy="47" r="25" transform={`rotate(${angle} 100 100)`} />
-          ))}
-        </g>
-      </svg>
+      <FilmReel push={year} />
       <p className="relative flex flex-wrap items-baseline gap-x-4 gap-y-1">
         {minutes === 0 && unknown ? (
           <span className="text-4xl font-semibold tracking-tight text-ink">Not known yet</span>
@@ -264,6 +251,16 @@ export interface InsightsViewProps {
   timeZone: string;
 }
 
+const hasAny = ({ films, episodes }: Period) => films.count + episodes.count > 0;
+
+/** The year that the story is about. For all time, the last one that is over, and from December on this one. */
+function reviewed(period: Period, periods: Period[], today: string): number | null {
+  if (period.year !== null) return hasAny(period) ? period.year : null;
+  const years = periods.filter(hasAny).flatMap(({ year }) => year ?? []);
+  const isDecember = today.slice(5, 7) === "12";
+  return years.find((year) => isDecember || year < yearOf(today)) ?? years[0] ?? null;
+}
+
 export function InsightsView({ periods, days, today, timeZone }: InsightsViewProps) {
   const address = useSearchParams();
   const inAddress = address.get("year");
@@ -286,7 +283,8 @@ export function InsightsView({ periods, days, today, timeZone }: InsightsViewPro
     );
   };
 
-  const isEmpty = allTime.films.count + allTime.episodes.count === 0;
+  const isEmpty = !hasAny(allTime);
+  const story = reviewed(period, periods, today);
   return (
     <div className="space-y-8 pb-12">
       <InsightsHeader />
@@ -315,6 +313,7 @@ export function InsightsView({ periods, days, today, timeZone }: InsightsViewPro
             <LongestStreakCard streak={period.longestStreak} />
             <CurrentStreakCard period={period} today={today} />
           </div>
+          {story !== null && <ReviewCard year={story} isOver={story < yearOf(today)} />}
           {/* The key starts every year with its own days */}
           <Heatmap
             key={nameOf(period.year)}

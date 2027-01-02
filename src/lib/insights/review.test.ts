@@ -1,0 +1,135 @@
+import { describe, expect, it } from "vitest";
+import type { Activity, Viewings } from "./activity";
+import { tellSlide } from "./describe";
+import { tellYear, type Slide, type YearTitle } from "./review";
+
+const viewings = (day: string, minutes: number, changes: Partial<Viewings> = {}): Viewings => ({
+  isFilm: true,
+  isRewatch: false,
+  day,
+  count: 1,
+  minutes,
+  withoutLength: 0,
+  ...changes,
+});
+const title = (name: string, changes: Partial<YearTitle> = {}): YearTitle => ({
+  id: name,
+  title: name,
+  posterUrl: `/${name}.jpg`,
+  isFilm: true,
+  viewings: 1,
+  rating: null,
+  firstDay: "2026-05-01",
+  lastDay: "2026-05-01",
+  firstAt: new Date("2026-05-01"),
+  lastAt: new Date("2026-05-01"),
+  ...changes,
+});
+const activity = (...all: Viewings[]): Activity => ({
+  timeZone: null,
+  today: "2027-01-02",
+  viewings: all,
+  untickedSeries: [],
+  titles: [],
+});
+const tell = (slides: Slide[], kind: Slide["kind"], isOver = true) =>
+  tellSlide(
+    slides.find((slide) => slide.kind === kind)!,
+    { year: 2026, isOver },
+  );
+
+describe("tellYear", () => {
+  it("has a story for a year with a single film", () => {
+    const { slides } = tellYear(activity(viewings("2026-05-01", 90)), [title("Heat")], 2026);
+    expect(slides.map(({ kind }) => kind)).toEqual(["opening", "time", "counts", "closing"]);
+    expect(tell(slides, "opening").detail).toBe("1 title. This is how your year went.");
+    expect(tell(slides, "counts").headline).toBe("1 film");
+  });
+
+  it("compares the time only if every length is known", () => {
+    const more = (...all: Viewings[]) => {
+      const { slides } = tellYear(activity(...all), [title("Heat")], 2026);
+      return tell(slides, "time").detail;
+    };
+    const before = viewings("2025-03-01", 300);
+    expect(more(viewings("2026-05-01", 90), before)).toBe(
+      "Less than one whole day. 4 hours less than in 2025.",
+    );
+    expect(more(viewings("2026-05-01", 3000), before)).toBe(
+      "That is 2 days and 2 hours without a break. 45 hours more than in 2025.",
+    );
+    expect(more(viewings("2026-05-01", 90))).toBe("Less than one whole day.");
+    expect(more(viewings("2026-05-01", 90, { count: 2, withoutLength: 1 }), before)).toBe(
+      "Less than one whole day. The length of 1 film is not known and is missing here.",
+    );
+  });
+
+  it("starts with the earliest day, also if that has no time", () => {
+    const titles = [
+      // On January 2 in Nairobi, but still on January 1 in UTC
+      title("Late", { firstDay: "2026-01-02", firstAt: new Date("2026-01-01T22:00:00Z") }),
+      title("Early", { firstDay: "2026-01-01", firstAt: new Date("2026-01-01T23:00:00Z") }),
+    ];
+    const { slides } = tellYear(activity(viewings("2026-01-01", 90)), titles, 2026);
+    expect(tell(slides, "edges").headline).toBe("It began with Early");
+  });
+
+  it("shows the posters of the best titles first, each once, and none that is missing", () => {
+    const titles = [
+      title("Seen"),
+      title("Missing", { rating: 10, posterUrl: null }),
+      title("Good", { rating: 7 }),
+      title("Series", { isFilm: false, viewings: 9 }),
+      title("Great", { rating: 9, isFilm: false, viewings: 3 }),
+    ];
+    const [opening] = tellYear(activity(viewings("2026-05-01", 90)), titles, 2026).slides;
+    expect(opening.kind === "opening" && opening.posters.map(({ id }) => id)).toEqual([
+      "Great",
+      "Good",
+      "Series",
+      "Seen",
+    ]);
+  });
+});
+
+describe("tellSlide", () => {
+  const best = (...ratings: number[]): Slide => ({
+    kind: "ratings",
+    best: ratings.map((rating, index) => ({ ...title(`T${index}`), rating })),
+  });
+
+  it("does not name one favourite if there are several", () => {
+    expect(tell([best(9.5, 9)], "ratings")).toMatchObject({
+      headline: "Nothing beat T0",
+      detail: "You gave it 9.5/10. Next came T1, with 9/10.",
+    });
+    expect(tell([best(10)], "ratings").detail).toBe("You gave it 10/10.");
+    expect(tell([best(10, 10, 8)], "ratings")).toMatchObject({
+      headline: "You could not choose just one",
+      detail: "You gave them 10/10.",
+    });
+  });
+
+  it("does not say that a series was ahead if another one was as long", () => {
+    const series = (...counts: number[]): Slide => ({
+      kind: "series",
+      series: counts.map((episodes, index) => ({ ...title(`T${index}`), episodes })),
+    });
+    expect(tell([series(9, 2)], "series").detail).toBe(
+      "9 episodes, more than of any other series.",
+    );
+    expect(tell([series(9, 9)], "series").detail).toBe("9 episodes.");
+    expect(tell([series(9)], "series").detail).toBe("9 episodes.");
+  });
+
+  it("speaks of a year that goes on as such", () => {
+    const genres: Slide = { kind: "genres", genres: [{ name: "Drama", titles: 2 }], titles: 3 };
+    expect(tell([genres], "genres")).toMatchObject({
+      headline: "Drama was your genre",
+      detail: "It is in 67% of what you watched.",
+    });
+    expect(tell([genres], "genres", false).headline).toBe("Drama is your genre");
+    const opening: Slide = { kind: "opening", titles: 2, posters: [] };
+    expect(tell([opening], "opening", false).detail).toBe("2 titles so far, and the year goes on.");
+  });
+});

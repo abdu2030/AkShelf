@@ -410,6 +410,66 @@
     }
   }
 
+  /* Opens the Year in Review. Dark in the light theme as well, like the story itself. */
+  .review-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 104px;
+    overflow: hidden;
+    padding: 20px 24px;
+    border-radius: 18px;
+    border: 1px solid #ffffff24;
+    background:
+      radial-gradient(80% 220% at 88% 0%, #8a4b23d9, transparent),
+      radial-gradient(70% 220% at 8% 110%, #4a2a55d9, transparent), #0b0e12;
+    transition:
+      transform 420ms var(--spring),
+      box-shadow 260ms ease;
+  }
+  .review-card:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  .review-card-year {
+    position: absolute;
+    top: 50%;
+    right: 88px;
+    translate: 0 -50%;
+    font-size: clamp(5.5rem, 20vw, 9.5rem);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.06em;
+    color: #ffffff14;
+    transition: transform 900ms var(--glide);
+  }
+  .review-card-play {
+    position: relative;
+    display: grid;
+    flex: none;
+    width: 52px;
+    height: 52px;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--accent-fill);
+    color: var(--accent-ink);
+    transition: transform 420ms var(--spring);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .review-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 18px 44px -18px #8a4b23cc;
+    }
+    .review-card:hover .review-card-year {
+      transform: translateX(-28px);
+    }
+    .review-card:hover .review-card-play {
+      transform: scale(1.1);
+    }
+  }
+
   /* A reel behind the hours. It never stops, and gets a push when another year is chosen. */
   .film-reel {
     position: absolute;

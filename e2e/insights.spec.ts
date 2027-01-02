@@ -56,7 +56,8 @@ test("a year is chosen with the keyboard, without asking the server, and stays a
   await expect(page.getByRole("status").filter({ hasText: `${year}:` })).toHaveText(
     `${year}: 2 hours, 2 films, 0 episodes`,
   );
-  expect(asked.filter((url) => url.includes("/insights"))).toEqual([]);
+  // Only the link to the story of that year is made ready.
+  expect(asked.filter((url) => new URL(url).pathname === "/insights")).toEqual([]);
 
   // The arrow keys move on, and back.
   await page.keyboard.press("ArrowLeft");
@@ -198,6 +199,114 @@ test("the charts follow the year, and have the same numbers as a table", async (
   await expect(table.getByRole("row", { name: `October ${year} 1 0` })).toBeInViewport();
 });
 
+test.describe("Year in Review", () => {
+  const slide = (page: Page, number: number) => page.locator(".story-slide").nth(number - 1);
+  /** In view, and the only one that can be used */
+  async function expectSlide(page: Page, number: number) {
+    await expect(slide(page, number)).not.toHaveAttribute("inert");
+    await expect(page.locator(".story-slide:not([inert])")).toHaveCount(1);
+    await expect(slide(page, number)).toBeInViewport({ ratio: 0.99 });
+  }
+
+  test("opens from Insights, and is turned with keys, buttons and clicks", async ({ page }) => {
+    const year = await addYear(page);
+    await page.goto(`/insights?year=${year}`);
+    await page.getByRole("link", { name: `Your ${year} in review` }).click();
+    await expect(page).toHaveURL(`/insights/${year}`);
+    await expect(page.getByRole("heading", { name: `Your ${year}`, exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Pause" }).click();
+
+    await expectSlide(page, 1);
+    await page.keyboard.press("ArrowRight");
+    await expectSlide(page, 2);
+    await expect(slide(page, 2)).toContainText("1 film is not known and is missing here.");
+    await page.getByRole("button", { name: "Next" }).click();
+    await expectSlide(page, 3);
+    await page.mouse.click(40, 300);
+    await expectSlide(page, 2);
+    await page.mouse.click(600, 300);
+    await expectSlide(page, 3);
+    // Two keys faster than the slides move
+    await page.keyboard.press("Home");
+    await expectSlide(page, 1);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expectSlide(page, 3);
+
+    await page.keyboard.press("End");
+    await expect(page.getByRole("heading", { name: `That was your ${year}` })).toBeInViewport();
+    await page.getByRole("button", { name: "Watch again" }).click();
+    await expectSlide(page, 1);
+
+    await page.keyboard.press("Escape");
+    await expectYear(page, year);
+  });
+
+  test("plays by itself, and stops for a press, a pause and the keyboard", async ({ page }) => {
+    const year = await addYear(page);
+    await page.goto(`/insights/${year}`);
+    const timer = () =>
+      page
+        .locator(".story-bars [data-state=now] span")
+        .evaluate((bar) => bar.getAnimations()[0]?.playState);
+    await expect.poll(timer).toBe("running");
+    await page.mouse.move(600, 300);
+    await page.mouse.down();
+    await expect.poll(timer).toBe("paused");
+    await page.waitForTimeout(500);
+    await page.mouse.up();
+    await expect.poll(timer).toBe("running");
+    // A long press does not turn the page
+    await expectSlide(page, 1);
+
+    // Not eight seconds for every test run: the bar is moved to its end.
+    const finish = () =>
+      page
+        .locator(".story-bars [data-state=now] span")
+        .evaluate((bar) => bar.getAnimations()[0].finish());
+    await finish();
+    await expectSlide(page, 2);
+    await page.keyboard.press("Space");
+    await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+    await expect.poll(timer).toBe("paused");
+    await page.keyboard.press("Space");
+    await expect.poll(timer).toBe("running");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+  });
+
+  test("is a calm slideshow with reduced motion", async ({ page }) => {
+    const year = await addYear(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(`/insights/${year}`);
+    await expectSlide(page, 1);
+    await expect(page.getByRole("button", { name: "Pause" })).toBeHidden();
+    const moving = () =>
+      page.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter(({ playState, effect }) => playState === "running" && effect).length,
+      );
+    await expect.poll(moving).toBe(0);
+    await page.keyboard.press("ArrowRight");
+    // At once, without a way in between
+    expect(
+      await slide(page, 2).evaluate((next) => Math.round(next.getBoundingClientRect().left)),
+    ).toBe(0);
+    await expectSlide(page, 2);
+    await expect.poll(moving).toBe(0);
+    await expect(page.getByRole("status")).toHaveText(/^2 of 6: You watched for 2 h 5 min\./);
+  });
+
+  test("leads back to Insights for a year without anything", async ({ page }) => {
+    for (const address of ["/insights/1850", "/insights/soon"]) {
+      await page.goto(address);
+      await expect(page).toHaveURL("/insights");
+    }
+  });
+});
+
 test.describe("on a small phone", () => {
   test.use({ viewport: { width: 360, height: 740 }, hasTouch: true });
 
@@ -236,5 +345,38 @@ test.describe("on a small phone", () => {
     await expect(activity.locator("time")).toHaveText(nameOf(`${year}-12-31`));
     await activity.getByRole("link", { name: /^Show / }).tap();
     await expect(page).toHaveURL(`/history?day=${year}-12-31`);
+  });
+
+  test("the Year in Review is swiped, and a turned phone keeps its slide", async ({ page }) => {
+    const year = await addYear(page);
+    await page.goto(`/insights/${year}`);
+    await page.getByRole("button", { name: "Pause" }).click();
+    const current = page.locator(".story-slide:not([inert])");
+    await expect(current).toHaveAttribute("aria-label", "1 of 6");
+
+    const touch = await page.context().newCDPSession(page);
+    const swipe = async (from: number, to: number) => {
+      const send = (type: "touchStart" | "touchMove", x: number) =>
+        touch.send("Input.dispatchTouchEvent", { type, touchPoints: [{ x, y: 250 }] });
+      await send("touchStart", from);
+      for (let step = 1; step <= 8; step++)
+        await send("touchMove", from + ((to - from) * step) / 8);
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+    await swipe(300, 60);
+    await expect(current).toHaveAttribute("aria-label", "2 of 6");
+    await expect(current).toBeInViewport({ ratio: 0.99 });
+    await swipe(60, 300);
+    await expect(current).toHaveAttribute("aria-label", "1 of 6");
+    await page.getByRole("button", { name: "Next" }).click();
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(current).toBeInViewport({ ratio: 0.99 });
+
+    await page.setViewportSize({ width: 740, height: 360 });
+    await expect(current).toHaveAttribute("aria-label", "3 of 6");
+    await expect(current).toBeInViewport({ ratio: 0.99 });
+    const wider = () =>
+      page.evaluate(() => document.documentElement.scrollWidth - document.body.clientWidth);
+    expect(await wider()).toBe(0);
   });
 });

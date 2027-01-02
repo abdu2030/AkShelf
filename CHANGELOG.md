@@ -14,12 +14,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Insights**: a new page with the hours you watched, your films and episodes, and your longest and current streak of days in a row. Choose a year, or all time. Films and episodes of unknown length are named, and add no time. On a phone, the page is at the top, next to Settings.
 - **Activity** on Insights: a square for every day of a year, larger and stronger the more you watched. A day opens a list of the films and episodes that you watched then. It works with the mouse, by touch and with the arrow keys, and a screen reader names every day.
 - **Charts** on Insights: your films and episodes per month, your genres and your ratings, for a year or all time. **Table** shows the numbers of a chart as a table, which a screen reader always finds.
+- **Year in Review**: your year as a full-screen story, opened from Insights. Up to ten slides show your hours, your films and episodes, how the year began and ended, your busiest month, your series, genres and favourites, and your longest streak. It plays by itself. Turn the slides with a swipe, a tap, the buttons or the arrow keys, and hold or press Space to stop it. With reduced motion, it is a calm slideshow that waits for you.
 - AkShelf saves how long your films and episodes are. The daily job fetches the lengths of everything you have watched. Backups contain them.
 
 ### Changed
 
 - The daily job leaves requests to TMDB free, so that searching stays quick while it runs.
 - While AniList is away, an anime film on your shelf is shown as a film, with its length.
+
+### Fixed
+
+- The page also follows the system theme when that changes while the page is still loading.
 
 ## [1.4.0] - 2027-01-02
 

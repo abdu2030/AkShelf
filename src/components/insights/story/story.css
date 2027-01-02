@@ -1,0 +1,694 @@
+/* Year in Review. Only its own page loads these. */
+
+/* As colours and not as text, so that the light can fade from one mood to the next */
+@property --mood-1 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #8a4b23;
+}
+@property --mood-2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #4a2a55;
+}
+
+@layer components {
+  .story {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    overflow: hidden;
+    background: #07090c;
+    color: var(--text-primary);
+    outline: none;
+    transition:
+      --mood-1 1400ms ease,
+      --mood-2 1400ms ease;
+  }
+  .story[data-mood="time"] {
+    --mood-1: #8f5417;
+    --mood-2: #27405e;
+  }
+  .story[data-mood="counts"] {
+    --mood-1: #7b4520;
+    --mood-2: #1f4f77;
+  }
+  .story[data-mood="edges"] {
+    --mood-1: #1c5f59;
+    --mood-2: #7a4a2b;
+  }
+  .story[data-mood="months"] {
+    --mood-1: #35478c;
+    --mood-2: #1f6a6f;
+  }
+  .story[data-mood="series"] {
+    --mood-1: #7a2f4f;
+    --mood-2: #3a2a6e;
+  }
+  .story[data-mood="genres"] {
+    --mood-1: #553a88;
+    --mood-2: #1f5f7a;
+  }
+  .story[data-mood="ratings"] {
+    --mood-1: #8a5d12;
+    --mood-2: #7a2f2f;
+  }
+  .story[data-mood="streak"] {
+    --mood-1: #9a3f1b;
+    --mood-2: #6e5212;
+  }
+  .story[data-mood="closing"] {
+    --mood-1: #8a4b23;
+    --mood-2: #2b5a52;
+  }
+
+  .story-light {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    contain: strict;
+  }
+  .story-light > span {
+    position: absolute;
+    width: 92vmax;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    opacity: 0.62;
+    animation: story-drift 26s ease-in-out infinite alternate;
+  }
+  .story-light > :first-child {
+    top: -46vmax;
+    right: -28vmax;
+    background: radial-gradient(closest-side, var(--mood-1), transparent);
+  }
+  .story-light > :last-child {
+    bottom: -50vmax;
+    left: -30vmax;
+    background: radial-gradient(closest-side, var(--mood-2), transparent);
+    animation-duration: 34s;
+    animation-direction: alternate-reverse;
+  }
+  @keyframes story-drift {
+    from {
+      transform: translate3d(-8vmax, -4vmax, 0) scale(0.92);
+    }
+    to {
+      transform: translate3d(8vmax, 7vmax, 0) scale(1.12);
+    }
+  }
+
+  /* ---------------------------------------------------------------- Bar, buttons */
+
+  .story-top {
+    position: absolute;
+    z-index: 2;
+    inset: 0 0 auto;
+    padding: calc(12px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0
+      max(16px, env(safe-area-inset-left));
+    pointer-events: none;
+  }
+  .story-top a {
+    pointer-events: auto;
+  }
+  .story-bars {
+    display: flex;
+    gap: 5px;
+  }
+  .story-bars > li {
+    flex: 1;
+    height: 4px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: #ffffff33;
+  }
+  .story-bars > [data-state="now"] {
+    background: #ffffff66;
+  }
+  .story-bars span {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--text-primary);
+    transform: scaleX(0);
+    transform-origin: left;
+    forced-color-adjust: none;
+  }
+  .story-bars > [data-state="done"] span {
+    transform: none;
+  }
+  .story-bars > [data-state="now"] span {
+    animation: story-bar 8s linear both paused;
+  }
+  [data-playing="true"] .story-bars > [data-state="now"] span {
+    animation-play-state: running;
+  }
+  @keyframes story-bar {
+    to {
+      transform: none;
+    }
+  }
+  .story-close {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    margin-right: -10px;
+    place-items: center;
+    border-radius: 50%;
+    color: var(--text-primary);
+  }
+  .story-close:hover {
+    background: #ffffff1f;
+  }
+  .story-close:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .story-controls {
+    position: absolute;
+    z-index: 2;
+    bottom: calc(18px + env(safe-area-inset-bottom));
+    left: 50%;
+    display: flex;
+    gap: 12px;
+    translate: -50% 0;
+  }
+  .story-controls [aria-disabled="true"] {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  /* ---------------------------------------------------------------- The row of slides */
+
+  .story-track {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    overflow: auto hidden;
+    overscroll-behavior: contain;
+    scroll-behavior: smooth;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    cursor: pointer;
+  }
+  .story-track::-webkit-scrollbar {
+    display: none;
+  }
+  .story-slide {
+    position: relative;
+    flex: 0 0 100%;
+    display: grid;
+    align-content: safe center;
+    justify-items: center;
+    overflow: hidden auto;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    scrollbar-width: none;
+    padding: calc(84px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+      calc(88px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  }
+  .story-slide img {
+    pointer-events: none;
+  }
+  /* Cut off at the edge, so that it does not make the slide longer */
+  .story-back {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .story-frame {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: clamp(16px, 4vh, 40px);
+    width: 100%;
+    max-width: 900px;
+    text-align: center;
+  }
+  .story-text,
+  .story-picture {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: clamp(12px, 2.4vh, 24px);
+    width: 100%;
+  }
+
+  /* A slide turns away as it leaves, and follows the finger */
+  @supports (animation-timeline: view()) {
+    .story-slide {
+      view-timeline: --slide inline;
+    }
+    .story-frame {
+      animation: story-turn linear both;
+      animation-timeline: --slide;
+      animation-range: cover;
+    }
+  }
+  @keyframes story-turn {
+    from {
+      opacity: 0.1;
+      transform: perspective(1400px) translateX(-22%) rotateY(28deg) scale(0.84);
+    }
+    50% {
+      opacity: 1;
+      transform: none;
+    }
+    to {
+      opacity: 0.1;
+      transform: perspective(1400px) translateX(22%) rotateY(-28deg) scale(0.84);
+    }
+  }
+
+  /* ---------------------------------------------------------------- Words */
+
+  .story-eyebrow {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .story-headline {
+    font-size: clamp(2rem, min(8.4vw, 9vh), 4.75rem);
+    font-weight: 600;
+    line-height: 1.04;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .story-giant {
+    font-size: clamp(4.5rem, min(27vw, 34vh), 17rem);
+    font-weight: 600;
+    letter-spacing: -0.055em;
+    font-variant-numeric: tabular-nums;
+  }
+  .story-unit {
+    display: block;
+    margin-top: 0.3em;
+    font-size: clamp(1.25rem, min(5vw, 5vh), 2.5rem);
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--text-secondary);
+  }
+  .story-detail {
+    max-width: 36rem;
+    font-size: clamp(1rem, 2.4vh, 1.25rem);
+    line-height: 1.5;
+    text-wrap: pretty;
+    color: var(--text-secondary);
+  }
+  .story-counts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px clamp(28px, 7vw, 88px);
+  }
+  .story-counts .story-giant {
+    font-size: clamp(3.75rem, min(18vw, 22vh), 11rem);
+  }
+
+  /* ---------------------------------------------------------------- Posters */
+
+  .story-poster {
+    position: relative;
+    aspect-ratio: 2 / 3;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--surface-1);
+    box-shadow:
+      0 0 0 1px #ffffff1f,
+      0 30px 60px -24px #000000d9;
+  }
+  .story-wall {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 16px;
+    width: max(128vw, 980px);
+    opacity: 0.5;
+    pointer-events: none;
+    transform: translate(-50%, -50%) rotate(-11deg);
+    mask-image: radial-gradient(closest-side, #0000002e 18%, #000000b3 66%, transparent);
+  }
+  .story-wall > div {
+    animation: story-wall 70s linear infinite;
+  }
+  .story-wall > :nth-child(even) {
+    animation-duration: 92s;
+    animation-direction: reverse;
+  }
+  .story-wall .story-poster {
+    margin-bottom: 16px;
+  }
+  /* A column holds two identical runs, so half its height is one seamless loop. */
+  @keyframes story-wall {
+    to {
+      transform: translateY(-50%);
+    }
+  }
+  .story-pair {
+    display: flex;
+    gap: clamp(12px, 3vw, 28px);
+  }
+  .story-pair > * {
+    width: min(38vw, 30vh, 250px);
+    rotate: -5deg;
+  }
+  .story-pair > :nth-child(2) {
+    margin-top: 26px;
+    rotate: 6deg;
+  }
+  .story-pair > :only-child {
+    rotate: -3deg;
+  }
+  .story-fan {
+    display: flex;
+    justify-content: center;
+    padding-top: 14px;
+  }
+  .story-fan > li {
+    --turn: calc(var(--i) - (var(--n) - 1) / 2);
+    position: relative;
+    z-index: calc(var(--n) - var(--i));
+    width: min(23vw, 32vh, 190px);
+    rotate: calc(var(--turn) * 7deg);
+    translate: 0 calc(var(--turn) * var(--turn) * 7px);
+  }
+  .story-fan > li + li {
+    margin-left: max(-7vw, -56px);
+  }
+  .story-badge {
+    position: absolute;
+    top: -12px;
+    left: 50%;
+    min-width: 42px;
+    padding: 5px 10px;
+    translate: -50% 0;
+    border-radius: 99px;
+    background: var(--accent-fill);
+    color: var(--accent-ink);
+    font-size: 0.875rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------------------------------------------------------------- Pictures */
+
+  /* A mark for everything that was watched. Films and episodes differ in shape as well. */
+  .story-marks {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 5px;
+    max-width: 560px;
+  }
+  .story-marks > span {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--viz-tv);
+    forced-color-adjust: none;
+  }
+  .story-marks > [data-kind="film"] {
+    width: 15px;
+    border-radius: 2px;
+    background: var(--viz-movie);
+  }
+  .story-marks > [data-kind="day"] {
+    width: clamp(14px, 420px / var(--n), 54px);
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: 28%;
+    background: var(--accent);
+  }
+  .story-counts [data-kind] .story-unit::before {
+    content: "";
+    display: inline-block;
+    width: 0.5em;
+    height: 0.5em;
+    margin-right: 0.4em;
+    border-radius: 50%;
+    background: var(--viz-tv);
+    vertical-align: 0.08em;
+  }
+  .story-counts [data-kind="film"] .story-unit::before {
+    width: 0.75em;
+    border-radius: 3px;
+    background: var(--viz-movie);
+  }
+  .story [data-best="true"] .chart-bar {
+    background: var(--accent);
+  }
+  .story-ranks {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(20px, 5vw, 56px);
+    width: 100%;
+  }
+  .story-ranks > .story-poster {
+    flex: none;
+    width: min(34vw, 38vh, 260px);
+    rotate: -3deg;
+  }
+  .story-ranks > ol {
+    flex: 0 1 380px;
+    min-width: 0;
+    text-align: left;
+  }
+  .story-ranks li {
+    display: grid;
+    grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: baseline;
+    padding: 9px 0;
+    border-bottom: 1px solid #ffffff1f;
+    font-weight: 500;
+  }
+  .story-ranks li > :not(:nth-child(2)) {
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+  }
+  .story-words {
+    line-height: 1.16;
+  }
+  .story-words > li {
+    font-size: calc(1.125rem + var(--size) * min(2.25rem, 4.6vh));
+    font-weight: 600;
+    letter-spacing: -0.03em;
+  }
+  .story-words > li > span {
+    font-size: 1rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+  }
+  .story-back > .film-reel {
+    top: 50%;
+    right: auto;
+    left: 50%;
+    width: min(112vw, 104vh);
+    opacity: 0.1;
+    translate: -50% -50%;
+  }
+  .story-facts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    max-width: 720px;
+  }
+  .story-facts > div {
+    flex: 1 1 140px;
+    min-width: 0;
+    padding: 12px 14px;
+    border: 1px solid #ffffff24;
+    border-radius: 14px;
+    background: #0b0e12c7;
+    text-align: left;
+  }
+  .story-facts dt {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+  .story-facts dd {
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .story-loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 20px;
+  }
+  .story-loading .film-reel {
+    position: static;
+    width: 72px;
+    opacity: 0.8;
+    translate: none;
+    animation-duration: 3s;
+  }
+
+  /* A phone that is held sideways has the picture beside the text. */
+  @media (max-height: 500px) and (orientation: landscape) {
+    .story-slide {
+      padding-top: calc(52px + env(safe-area-inset-top));
+      padding-bottom: calc(70px + env(safe-area-inset-bottom));
+    }
+    .story-controls {
+      bottom: calc(10px + env(safe-area-inset-bottom));
+    }
+    .story-frame {
+      flex-direction: row;
+      gap: 28px;
+    }
+    .story-frame > * {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    .story-frame .chart-columns {
+      --plot: 46vh;
+    }
+    .story-giant {
+      font-size: clamp(3.5rem, 30vh, 8rem);
+    }
+    .story-counts .story-giant {
+      font-size: clamp(3rem, 20vh, 6rem);
+    }
+    .story-ranks > .story-poster {
+      display: none;
+    }
+    .story-ranks li {
+      padding: 5px 0;
+    }
+    .story-fan > li {
+      width: min(12vw, 30vh);
+    }
+    .story-fan > li + li {
+      margin-left: -4.5vw;
+    }
+    .story-facts {
+      gap: 6px;
+    }
+    .story-facts > div {
+      flex-basis: 96px;
+      padding: 6px 10px;
+    }
+    .story-facts dd {
+      font-size: 0.9375rem;
+    }
+  }
+
+  /* ---------------------------------------------------------------- Entrances */
+
+  .story-slide:not([data-in]) .rolling-strip {
+    animation: none;
+  }
+  [data-in] .story-text > :not(:first-child) {
+    animation: story-in 800ms var(--glide) 90ms backwards;
+  }
+  [data-in] .story-text > :nth-child(3) {
+    animation-delay: 260ms;
+  }
+  [data-in] .story-picture > * {
+    animation: story-in 800ms var(--glide) 420ms backwards;
+  }
+  [data-in] .story-marks > span {
+    animation: story-pop 460ms var(--spring) backwards;
+    animation-delay: calc(500ms + var(--i) / var(--n) * 1500ms);
+  }
+  [data-in] .story-pair > *,
+  [data-in] .story-ranks > .story-poster,
+  [data-in] .story-fan > li {
+    animation: story-deal 900ms var(--spring) 420ms backwards;
+  }
+  [data-in] .story-pair > :nth-child(2) {
+    animation-delay: 700ms;
+  }
+  [data-in] .story-fan > li {
+    animation-delay: calc(420ms + var(--i) * 120ms);
+  }
+  [data-in] :is(.story-ranks, .story-words) li {
+    animation: story-in 700ms var(--glide) backwards;
+    animation-delay: calc(500ms + var(--i) * 110ms);
+  }
+  [data-in] .story-frame .chart-bar {
+    animation: bar-up 900ms var(--glide) backwards;
+    animation-delay: calc(450ms + var(--i) * 45ms);
+  }
+  @keyframes story-in {
+    from {
+      opacity: 0;
+      transform: translateY(30px);
+    }
+  }
+  @keyframes story-pop {
+    from {
+      opacity: 0;
+      transform: scale(0);
+    }
+  }
+  @keyframes story-deal {
+    from {
+      opacity: 0;
+      transform: translateY(42vh) rotate(24deg);
+    }
+  }
+}
+
+/* The card on Insights becomes the stage, and the stage steps back when it is closed. */
+::view-transition-group(.story-open) {
+  z-index: 30;
+  animation-duration: 620ms;
+  animation-timing-function: var(--glide);
+}
+::view-transition-old(.story-close) {
+  animation: story-close 340ms ease-in both;
+}
+@keyframes story-close {
+  to {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+/*
+ * A calm slideshow: nothing moves on its own, a slide is replaced by the next one at once, and it
+ * stays until somebody turns it.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .story :is(.story-light > span, .story-wall > div, .story-frame, .film-reel, .story-bars span) {
+    animation: none !important;
+  }
+  .story-bars > [data-state="now"] span {
+    transform: none;
+  }
+  .story-play {
+    display: none;
+  }
+}
+[data-motion="reduced"]
+  .story
+  :is(.story-light > span, .story-wall > div, .story-frame, .film-reel, .story-bars span) {
+  animation: none !important;
+}
+[data-motion="reduced"] .story-bars > [data-state="now"] span {
+  transform: none;
+}
+[data-motion="reduced"] .story-play {
+  display: none;
+}

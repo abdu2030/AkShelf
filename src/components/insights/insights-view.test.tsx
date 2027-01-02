@@ -113,3 +113,31 @@ describe("InsightsView", () => {
     expect(text).toMatch(/No numbers yet.*The Wire/);
   });
 });
+
+describe("the card that opens the Year in Review", () => {
+  const some = { films: { count: 2, rewatches: 0, withoutLength: 0 } };
+  const linked = (periods: Period[], today: string) =>
+    renderToStaticMarkup(
+      <InsightsView periods={periods} days={{}} today={today} timeZone="UTC" />,
+    ).match(/href="\/insights\/(\d+)"/)?.[1];
+
+  beforeEach(() => {
+    search = "";
+  });
+
+  it("is about the chosen year, if anything was watched in it", () => {
+    const periods = [period(null, some), period(2027), period(2026, some), period(2025, some)];
+    search = "year=2025";
+    expect(linked(periods, "2027-01-09")).toBe("2025");
+    search = "year=2027";
+    expect(linked(periods, "2027-01-09")).toBeUndefined();
+  });
+
+  it("is about the last whole year for all time, and about this one in December", () => {
+    const periods = [period(null, some), period(2027, some), period(2026, some)];
+    expect(linked(periods, "2027-11-30")).toBe("2026");
+    expect(linked(periods, "2027-12-01")).toBe("2027");
+    expect(linked([period(null, some), period(2027, some)], "2027-03-01")).toBe("2027");
+    expect(linked([period(null, some), period(2027)], "2027-03-01")).toBeUndefined();
+  });
+});
