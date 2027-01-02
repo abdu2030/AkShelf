@@ -97,7 +97,7 @@ Unified Search ───► Instant Status Badge ───► Track / Episode Ch
 - Your **longest and current streak** of days in a row.
 - A **heatmap** with a square for every day, which opens what you watched then.
 - **Charts** of your months, genres and ratings, each with its numbers as a table.
-- **Year in Review**: a full-screen story of your year that you swipe through.
+- **Year in Review**: a full-screen story of your year that you swipe through. Every slide can be saved as an image, which is made on your device.
 - Unknown lengths are named, never guessed.
 
 ### 📜 Chronological Watch History

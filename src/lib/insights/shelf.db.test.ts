@@ -333,6 +333,7 @@ describe.skipIf(!isReady)("the statistics of a shelf that was counted by hand", 
       { kind: "streak", days: 4, from: "2026-12-28", to: "2026-12-31" },
       {
         kind: "closing",
+        titles: 5,
         minutes: 531,
         films: 3,
         episodes: 4,
@@ -346,11 +347,28 @@ describe.skipIf(!isReady)("the statistics of a shelf that was counted by hand", 
   });
 
   it("leaves out what there is nothing to say about", async () => {
-    const kinds = async (year: number) =>
-      (await readReview(userId, year, now))?.slides.map(({ kind }) => kind);
-    // Two episodes of Chernobyl
-    expect(await kinds(2025)).toEqual(["opening", "time", "counts", "series", "closing"]);
-    expect(await kinds(2024)).toBeUndefined();
+    // Two episodes of Chernobyl on one evening
+    const quiet = await readReview(userId, 2025, now);
+    expect(quiet?.slides.map(({ kind }) => kind)).toEqual([
+      "opening",
+      "time",
+      "counts",
+      "cast",
+      "closing",
+    ]);
+    expect(quiet?.slides[3]).toMatchObject({
+      titles: [
+        {
+          title: "Chernobyl",
+          isFilm: false,
+          viewings: 2,
+          rating: null,
+          firstDay: "2025-01-10",
+          lastDay: "2025-01-10",
+        },
+      ],
+    });
+    expect(await readReview(userId, 2024, now)).toBeNull();
     // Only on the shelf of somebody else
     expect(await readReview(strangerId, 2026, now)).toBeNull();
   });

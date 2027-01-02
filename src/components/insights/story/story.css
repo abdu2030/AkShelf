@@ -25,42 +25,6 @@
       --mood-1 1400ms ease,
       --mood-2 1400ms ease;
   }
-  .story[data-mood="time"] {
-    --mood-1: #8f5417;
-    --mood-2: #27405e;
-  }
-  .story[data-mood="counts"] {
-    --mood-1: #7b4520;
-    --mood-2: #1f4f77;
-  }
-  .story[data-mood="edges"] {
-    --mood-1: #1c5f59;
-    --mood-2: #7a4a2b;
-  }
-  .story[data-mood="months"] {
-    --mood-1: #35478c;
-    --mood-2: #1f6a6f;
-  }
-  .story[data-mood="series"] {
-    --mood-1: #7a2f4f;
-    --mood-2: #3a2a6e;
-  }
-  .story[data-mood="genres"] {
-    --mood-1: #553a88;
-    --mood-2: #1f5f7a;
-  }
-  .story[data-mood="ratings"] {
-    --mood-1: #8a5d12;
-    --mood-2: #7a2f2f;
-  }
-  .story[data-mood="streak"] {
-    --mood-1: #9a3f1b;
-    --mood-2: #6e5212;
-  }
-  .story[data-mood="closing"] {
-    --mood-1: #8a4b23;
-    --mood-2: #2b5a52;
-  }
 
   .story-light {
     position: absolute;
@@ -108,7 +72,7 @@
       max(16px, env(safe-area-inset-left));
     pointer-events: none;
   }
-  .story-top a {
+  .story-top :is(a, button) {
     pointer-events: auto;
   }
   .story-bars {
@@ -148,19 +112,18 @@
       transform: none;
     }
   }
-  .story-close {
+  .story-action {
     display: grid;
     width: 44px;
     height: 44px;
-    margin-right: -10px;
     place-items: center;
     border-radius: 50%;
     color: var(--text-primary);
   }
-  .story-close:hover {
+  .story-action:hover {
     background: #ffffff1f;
   }
-  .story-close:focus-visible {
+  .story-action:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
@@ -337,6 +300,36 @@
     transform: translate(-50%, -50%) rotate(-11deg);
     mask-image: radial-gradient(closest-side, #0000002e 18%, #000000b3 66%, transparent);
   }
+  .story-panels {
+    position: absolute;
+    inset: -14%;
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    gap: 14px;
+    opacity: 0.55;
+    rotate: -6deg;
+    mask-image: radial-gradient(closest-side, #0000002e 42%, #000000b3 84%, #00000080);
+  }
+  .story-panels > div {
+    position: relative;
+    overflow: hidden;
+    border-radius: 18px;
+  }
+  .story-panels img {
+    animation: story-panel 24s ease-in-out infinite alternate;
+  }
+  .story-panels > :nth-child(even) img {
+    animation-direction: alternate-reverse;
+  }
+  @keyframes story-panel {
+    from {
+      transform: scale(1.02);
+    }
+    to {
+      transform: scale(1.16) translateY(-3%);
+    }
+  }
   .story-wall > div {
     animation: story-wall 70s linear infinite;
   }
@@ -384,6 +377,33 @@
   .story-fan > li + li {
     margin-left: max(-7vw, -56px);
   }
+  .story-cast {
+    display: flex;
+    justify-content: center;
+    gap: clamp(10px, 2.4vw, 28px);
+    width: 100%;
+  }
+  .story-cast > li {
+    display: flex;
+    flex: 0 1 min(210px, 34vh);
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .story-cast > :only-child {
+    flex-basis: min(58vw, 34vh, 280px);
+  }
+  .story-cast > li > :last-child:not(:first-child) {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+  .story-cast > li > .story-poster {
+    margin-bottom: 8px;
+  }
   .story-badge {
     position: absolute;
     top: -12px;
@@ -401,7 +421,10 @@
 
   /* ---------------------------------------------------------------- Pictures */
 
-  /* A mark for everything that was watched. Films and episodes differ in shape as well. */
+  /*
+   * A mark for everything that was watched, larger if there are only a few. Films and episodes
+   * differ in shape as well.
+   */
   .story-marks {
     display: flex;
     flex-wrap: wrap;
@@ -410,15 +433,16 @@
     max-width: 560px;
   }
   .story-marks > span {
-    width: 10px;
-    height: 10px;
+    --size: clamp(10px, 240px / var(--n), 44px);
+    width: var(--size);
+    height: var(--size);
     border-radius: 50%;
     background: var(--viz-tv);
     forced-color-adjust: none;
   }
   .story-marks > [data-kind="film"] {
-    width: 15px;
-    border-radius: 2px;
+    width: calc(var(--size) * 1.5);
+    border-radius: calc(var(--size) / 5);
     background: var(--viz-movie);
   }
   .story-marks > [data-kind="day"] {
@@ -543,6 +567,65 @@
     animation-duration: 3s;
   }
 
+  /* ---------------------------------------------------------------- A slide as an image */
+
+  .story-save {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .story-save-image {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 9 / 16;
+    /* So narrow that the cross of the dialog is beside it */
+    height: min(58dvh, 620px, (100vw - 144px) * 16 / 9);
+    margin: 0 auto;
+    overflow: hidden;
+    border-radius: 16px;
+    background: #07090c;
+    box-shadow:
+      0 0 0 1px #ffffff24,
+      0 30px 60px -24px #000000d9;
+  }
+  /* Like a photo in the developer */
+  .story-save-image > img {
+    width: 100%;
+    height: 100%;
+    animation: story-develop 900ms ease-out backwards;
+  }
+  .story-save-image > .film-reel {
+    position: static;
+    width: 64px;
+    opacity: 0.8;
+    translate: none;
+    animation-duration: 3s;
+  }
+  .story-save-side {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  @keyframes story-develop {
+    from {
+      filter: blur(14px) brightness(2.4) saturate(0);
+      transform: scale(1.06);
+    }
+  }
+  @media (max-height: 500px) and (orientation: landscape) {
+    .story-save {
+      flex-direction: row;
+      align-items: center;
+    }
+    .story-save-image {
+      height: 74dvh;
+      margin: 0;
+    }
+    .story-save-side {
+      flex: 1;
+    }
+  }
+
   /* A phone that is held sideways has the picture beside the text. */
   @media (max-height: 500px) and (orientation: landscape) {
     .story-slide {
@@ -613,13 +696,15 @@
   }
   [data-in] .story-pair > *,
   [data-in] .story-ranks > .story-poster,
-  [data-in] .story-fan > li {
+  [data-in] .story-fan > li,
+  [data-in] .story-cast > li {
     animation: story-deal 900ms var(--spring) 420ms backwards;
   }
   [data-in] .story-pair > :nth-child(2) {
     animation-delay: 700ms;
   }
-  [data-in] .story-fan > li {
+  [data-in] .story-fan > li,
+  [data-in] .story-cast > li {
     animation-delay: calc(420ms + var(--i) * 120ms);
   }
   [data-in] :is(.story-ranks, .story-words) li {
@@ -671,7 +756,15 @@
  * stays until somebody turns it.
  */
 @media (prefers-reduced-motion: reduce) {
-  .story :is(.story-light > span, .story-wall > div, .story-frame, .film-reel, .story-bars span) {
+  .story
+    :is(
+      .story-light > span,
+      .story-wall > div,
+      .story-panels img,
+      .story-frame,
+      .film-reel,
+      .story-bars span
+    ) {
     animation: none !important;
   }
   .story-bars > [data-state="now"] span {
@@ -683,7 +776,14 @@
 }
 [data-motion="reduced"]
   .story
-  :is(.story-light > span, .story-wall > div, .story-frame, .film-reel, .story-bars span) {
+  :is(
+    .story-light > span,
+    .story-wall > div,
+    .story-panels img,
+    .story-frame,
+    .film-reel,
+    .story-bars span
+  ) {
   animation: none !important;
 }
 [data-motion="reduced"] .story-bars > [data-state="now"] span {

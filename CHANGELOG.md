@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Activity** on Insights: a square for every day of a year, larger and stronger the more you watched. A day opens a list of the films and episodes that you watched then. It works with the mouse, by touch and with the arrow keys, and a screen reader names every day.
 - **Charts** on Insights: your films and episodes per month, your genres and your ratings, for a year or all time. **Table** shows the numbers of a chart as a table, which a screen reader always finds.
 - **Year in Review**: your year as a full-screen story, opened from Insights. Up to ten slides show your hours, your films and episodes, how the year began and ended, your busiest month, your series, genres and favourites, and your longest streak. It plays by itself. Turn the slides with a swipe, a tap, the buttons or the arrow keys, and hold or press Space to stop it. With reduced motion, it is a calm slideshow that waits for you.
+- **Save a slide as an image**: the picture button in the Year in Review makes a portrait image of 1080 × 1920 pixels, to save or to share with another app. It is made on your device, and nothing is uploaded.
+- A year with up to four titles has a story of its own, with large posters and all titles together on one slide.
 - AkShelf saves how long your films and episodes are. The daily job fetches the lengths of everything you have watched. Backups contain them.
 
 ### Changed

@@ -6,6 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { shareOf } from "@/lib/insights/describe";
 import type { GenreCounts, Month, RatingCounts } from "@/lib/insights/statistics";
 import { cn } from "@/lib/utils/cn";
+import { withVars } from "@/lib/utils/with-vars";
 import { formatNumber, formatShortNumber, plural } from "@/lib/utils/format";
 
 /** As many genres as fit beside the ratings. The others are in the table. */
@@ -143,9 +144,6 @@ function ChartCard({
     </section>
   );
 }
-
-export const withVars = (vars: Record<`--${string}`, string | number>) =>
-  vars as React.CSSProperties;
 
 /** Columns on one line, each with its number on top. They share one scale. */
 export function Columns({
