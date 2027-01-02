@@ -68,6 +68,17 @@ export interface NormalizedRelease {
   airsAt: Date | null;
 }
 
+/** What the daily job asks about a title. */
+export interface TitleUpdate {
+  releases: NormalizedRelease[];
+  /** Minutes of a film, or of every episode of an anime. Null if nobody knows. */
+  runtime: number | null;
+  /** Null if it is not an anime. */
+  isFilm: boolean | null;
+  /** The length of the episodes of a series, as far as it is known. */
+  episodes: { season: number; episode: number; runtime: number }[];
+}
+
 /**
  * Normalized season metadata for episodic TV and anime series.
  */

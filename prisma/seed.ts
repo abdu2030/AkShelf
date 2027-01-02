@@ -132,6 +132,7 @@ async function seed() {
         posterUrl: item.posterUrl,
         backdropUrl: item.backdropUrl ?? null,
         genres: item.genres,
+        runtime: item.runtime ?? null,
       },
       create: {
         externalSource: item.externalSource,
@@ -143,6 +144,7 @@ async function seed() {
         posterUrl: item.posterUrl,
         backdropUrl: item.backdropUrl ?? null,
         genres: item.genres,
+        runtime: item.runtime ?? null,
         createdAt: new Date(item.addedAt),
       },
     });

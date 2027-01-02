@@ -105,6 +105,8 @@ export async function restoreBackup(userId: string, data: ExportDataJson): Promi
           posterUrl: title.posterUrl ?? null,
           backdropUrl: title.backdropUrl ?? null,
           genres: title.genres,
+          runtime: title.runtime ?? null,
+          isFilm: title.isFilm ?? null,
         })),
         skipDuplicates: true,
       });

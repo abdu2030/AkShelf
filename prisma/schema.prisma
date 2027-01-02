@@ -122,10 +122,14 @@ model Title {
   posterUrl      String?   @map("poster_url")
   backdropUrl    String?   @map("backdrop_url")
   genres         String[]  @default([])
+  // Minutes of a film, or of every episode of an anime. The episodes of a series have their own.
+  runtime        Int?
+  // Whether an anime is a film. Null until AniList has told.
+  isFilm         Boolean?  @map("is_film")
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
-  // When the catalogue was last asked for releases, also if it knew none
+  // When the catalogue was last asked for releases and lengths, also if it knew none
   releasesCheckedAt DateTime? @map("releases_checked_at")
 
   releases     Release[]

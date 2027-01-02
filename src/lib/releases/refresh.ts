@@ -10,32 +10,57 @@ const BATCH_SIZE = 5;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
+/** Watched episodes without a length of their own or of their anime. */
+const hasTicksWithoutLength = (ticks: Prisma.UserEpisodeWhereInput): Prisma.TitleWhereInput => ({
+  runtime: null,
+  seasons: { some: { episodes: { some: { runtime: null, userEpisodes: { some: ticks } } } } },
+});
+
 /**
- * Titles that are checked every day: those being watched, and those with a date that is still to
- * come. Once a week is enough for the rest of the watchlist, most of it released long ago, and for
- * finished series, which may get a new season.
+ * Titles that are checked every day: those being watched, those with a date that is still to come,
+ * and those watched in the last week of which the length is not known. Once a week is enough for the
+ * rest of the watchlist, most of it released long ago, for finished series, which may get a new
+ * season, and for lengths that the catalogue did not know.
  */
 function isDue(now: number): Prisma.TitleWhereInput {
   const yesterday = new Date(new Date(now - DAY_MS).toISOString().slice(0, 10));
+  const lastWeek = new Date(now - 7 * DAY_MS);
   return {
     externalSource: { in: ["tmdb", "anilist"] },
-    userTitles: {
-      some: {
+    AND: [
+      {
         OR: [
-          { status: { in: ["WATCHING", "PLAN_TO_WATCH"] } },
-          { status: "WATCHED", title: { type: { not: "MOVIE" } } },
+          {
+            userTitles: {
+              some: {
+                OR: [
+                  { status: { in: ["WATCHING", "PLAN_TO_WATCH"] } },
+                  { status: "WATCHED", title: { type: { not: "MOVIE" } } },
+                ],
+              },
+            },
+          },
+          {
+            type: { not: "TV" },
+            runtime: null,
+            userTitles: { some: { OR: [{ status: "WATCHED" }, { watchedAt: { not: null } }] } },
+          },
+          hasTicksWithoutLength({}),
         ],
       },
-    },
-    OR: [
-      { releasesCheckedAt: null },
-      { releasesCheckedAt: { lt: new Date(now - 7 * DAY_MS) } },
       {
-        // Less than a day, because the scheduler is not punctual
-        releasesCheckedAt: { lt: new Date(now - 20 * HOUR_MS) },
         OR: [
-          { userTitles: { some: { status: "WATCHING" } } },
-          { releases: { some: { airsOn: { gte: yesterday } } } },
+          { releasesCheckedAt: null },
+          { releasesCheckedAt: { lt: lastWeek } },
+          {
+            // Less than a day, because the scheduler is not punctual
+            releasesCheckedAt: { lt: new Date(now - 20 * HOUR_MS) },
+            OR: [
+              { userTitles: { some: { status: "WATCHING" } } },
+              { releases: { some: { airsOn: { gte: yesterday } } } },
+              hasTicksWithoutLength({ watchedAt: { gte: lastWeek } }),
+            ],
+          },
         ],
       },
     ],

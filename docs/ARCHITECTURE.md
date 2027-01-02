@@ -84,6 +84,7 @@ AkShelf/
         ├── db/                 # Prisma client instance and health checking utilities
         ├── export/             # JSON backup generator, RFC 4180 CSV serializer, restore engine
         ├── history/            # Watch history feed generator and action sentence formatting
+        ├── insights/           # Hours, films, episodes and streaks of a year or of all time
         ├── metadata/           # Provider normalization, TMDB/AniList translators, memory cache
         ├── notes/              # Autosave of notes in the browser, and saving them in the database
         ├── progress/           # Series episode math and next-up continuation algorithms
@@ -101,23 +102,37 @@ AkShelf/
 
 The PostgreSQL database is managed via Prisma ORM (`prisma/schema.prisma`):
 
-| Model               | Table Name        | Purpose & Cardinality                                                                                                                                                                                              |
-| :------------------ | :---------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`User`**          | `users`           | Single owner identity record with email, hashed credentials, and timestamps.                                                                                                                                       |
-| **`Title`**         | `titles`          | Normalized external media metadata (movies, TV, anime) keyed by unique `[externalSource, externalId]`.                                                                                                             |
-| **`Season`**        | `seasons`         | TV and anime season groupings keyed by `[titleId, seasonNumber]`.                                                                                                                                                  |
-| **`Episode`**       | `episodes`        | Granular episode metadata keyed by `[seasonId, episodeNumber]`.                                                                                                                                                    |
-| **`Release`**       | `releases`        | The day an episode or film comes out, for the release calendar. `airs_at` has the time if the provider knows it, and is empty otherwise. Keyed by `[titleId, season, episode]`; a film has season 0 and episode 0. |
-| **`UserTitle`**     | `user_titles`     | Core tracking state: user status (`WATCHED`, `WATCHING`, `PLAN_TO_WATCH`, `ON_HOLD`, `DROPPED`), decimal float rating (`1.0–10.0`), watch dates, and a private note. Unique on `[userId, titleId]`.                |
-| **`Watch`**         | `watches`         | One row per time a title was watched, with an optional date and rating. Every watched title has exactly one first watch, see below. The others are rewatches.                                                      |
-| **`Tag`**           | `tags`            | Personal labels with an optional colour. Names are unique per user, also when only the case differs.                                                                                                               |
-| **`TitleTag`**      | `title_tags`      | Which shelf entry has which tag.                                                                                                                                                                                   |
-| **`UserEpisode`**   | `user_episodes`   | Episode-level completion progress and watch timestamps. Unique on `[userId, episodeId]`.                                                                                                                           |
-| **`WatchHistory`**  | `watch_history`   | Append-only chronological audit trail of all status transitions, ratings, and episode completions.                                                                                                                 |
-| **`AuthSession`**   | `auth_sessions`   | One row per sign-in, with the device and when it was last seen. A cookie works only while its row exists and is not revoked.                                                                                       |
-| **`LoginAttempt`**  | `login_attempts`  | Wrong passwords per visitor, per signed-in device in Settings, and overall. Addresses are only stored as a keyed hash.                                                                                             |
-| **`SecurityEvent`** | `security_events` | Log of sign-ins, refused attempts and changes to the account's protection. Holds a short device name and a keyed hash of the address.                                                                              |
-| **`TwoFactor`**     | `two_factor`      | Encrypted authenticator secret and hashed recovery codes, one per user. `last_used_step` is set once an app is connected, `enabled_at` once signing in needs a code.                                               |
+| Model               | Table Name        | Purpose & Cardinality                                                                                                                                                                                                                                           |
+| :------------------ | :---------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`User`**          | `users`           | Single owner identity record with email, hashed credentials, and timestamps.                                                                                                                                                                                    |
+| **`Title`**         | `titles`          | Normalized external media metadata (movies, TV, anime) keyed by unique `[externalSource, externalId]`. `runtime` has the minutes of a film, or of every episode of an anime. `is_film` says whether an anime is a film. Both are empty as long as nobody knows. |
+| **`Season`**        | `seasons`         | TV and anime season groupings keyed by `[titleId, seasonNumber]`.                                                                                                                                                                                               |
+| **`Episode`**       | `episodes`        | Granular episode metadata keyed by `[seasonId, episodeNumber]`.                                                                                                                                                                                                 |
+| **`Release`**       | `releases`        | The day an episode or film comes out, for the release calendar. `airs_at` has the time if the provider knows it, and is empty otherwise. Keyed by `[titleId, season, episode]`; a film has season 0 and episode 0.                                              |
+| **`UserTitle`**     | `user_titles`     | Core tracking state: user status (`WATCHED`, `WATCHING`, `PLAN_TO_WATCH`, `ON_HOLD`, `DROPPED`), decimal float rating (`1.0–10.0`), watch dates, and a private note. Unique on `[userId, titleId]`.                                                             |
+| **`Watch`**         | `watches`         | One row per time a title was watched, with an optional date and rating. Every watched title has exactly one first watch, see below. The others are rewatches.                                                                                                   |
+| **`Tag`**           | `tags`            | Personal labels with an optional colour. Names are unique per user, also when only the case differs.                                                                                                                                                            |
+| **`TitleTag`**      | `title_tags`      | Which shelf entry has which tag.                                                                                                                                                                                                                                |
+| **`UserEpisode`**   | `user_episodes`   | Episode-level completion progress and watch timestamps. Unique on `[userId, episodeId]`.                                                                                                                                                                        |
+| **`WatchHistory`**  | `watch_history`   | Append-only chronological audit trail of all status transitions, ratings, and episode completions.                                                                                                                                                              |
+| **`AuthSession`**   | `auth_sessions`   | One row per sign-in, with the device and when it was last seen. A cookie works only while its row exists and is not revoked.                                                                                                                                    |
+| **`LoginAttempt`**  | `login_attempts`  | Wrong passwords per visitor, per signed-in device in Settings, and overall. Addresses are only stored as a keyed hash.                                                                                                                                          |
+| **`SecurityEvent`** | `security_events` | Log of sign-ins, refused attempts and changes to the account's protection. Holds a short device name and a keyed hash of the address.                                                                                                                           |
+| **`TwoFactor`**     | `two_factor`      | Encrypted authenticator secret and hashed recovery codes, one per user. `last_used_step` is set once an app is connected, `enabled_at` once signing in needs a code.                                                                                            |
+
+### Statistics
+
+`readActivity` (`src/lib/insights/activity.ts`) counts what was watched on which day, and `computeStatistics` adds a year or all time up. The rules:
+
+- A film counts once if it is marked as watched or has a watch date, and again for every rewatch. An anime film is a film.
+- An episode counts if it is ticked, also if its title is no longer on the shelf. Rewatching a series counts its ticked episodes again, except for those that came out later.
+- A film or an episode of unknown length is counted, but adds no minutes. The result says how many there are, so nothing is guessed and nothing is silently zero.
+- What has no date only counts for all time. A series that is marked as watched without a ticked episode counts nowhere, because nobody knows how much of it was watched. The result names both.
+- A streak is a number of days in a row on which something was watched. It is not over while yesterday belongs to it. In the numbers of a year, it ends with that year.
+
+The database adds up by day, which keeps a shelf of 2,000 titles and 38,000 episodes at about 0.1 seconds. It may not know a time zone by the name that the browser gives it, so `offsetsOf` tells it when the clocks of the owner changed.
+
+`shelf.db.test.ts` compares the numbers with a shelf that was counted by hand, in a real PostgreSQL. It runs when `TEST_DATABASE_URL` is set, as in the checks on GitHub. Never set it to the database of your shelf.
 
 ### Release dates
 
@@ -125,7 +140,9 @@ A job refreshes `releases` in batches of five titles (`src/lib/releases/refresh.
 
 TMDB is asked for the season that airs and, once the next one is announced, for that one too. Saved dates of earlier seasons stay, so the history of a series grows. AniList has no airing times of older anime. They get their first and their last day, so that "Out now" knows how many episodes are out.
 
-AniList allows 30 requests a minute. The job leaves ten of them free, so that searching stays quick while it runs.
+The same answers say how long films and episodes are. For watched episodes without a length, the job also asks for their season, at most 20 seasons of a series at a time. What the catalogue does not know is asked for again once a week, or every day if it was watched within the last week. A title also gets its length when its page is opened.
+
+AniList allows 30 requests a minute, and the job leaves ten of them free. Of the 35 requests to TMDB in ten seconds it leaves 15 free. So searching stays quick while it runs.
 
 `/calendar` sorts the saved dates into days on the server (`src/lib/releases/calendar.ts`). A release with a time belongs to the day on which the owner's clock shows it, so an episode at 1:30 at night in Tokyo is on the evening before in Addis Ababa. A date without a time is that day everywhere, and no time is shown. Only the browser knows the time zone: `TimeZoneSync` saves it in `users.time_zone` when it differs from what the page was made for, and the page is made again. Until the first visit it is UTC, which the page says.
 

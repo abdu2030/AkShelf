@@ -1,4 +1,4 @@
-import { RateLimiter } from "@/lib/utils/rate-limiter";
+import { RateLimiter, type WaitOptions } from "@/lib/utils/rate-limiter";
 import {
   TmdbMovieDetails,
   TmdbMovieDetailsSchema,
@@ -64,6 +64,7 @@ export class TmdbClient {
   private async request<T>(
     endpoint: string,
     params: Record<string, string | number> = {},
+    options: WaitOptions = {},
   ): Promise<T> {
     if (!this.hasAuth()) {
       console.warn(
@@ -117,7 +118,7 @@ export class TmdbClient {
 
         return (await response.json()) as T;
       },
-      { timeoutMs: 10000 },
+      { ...options, timeoutMs: 10000 },
     );
   }
 
@@ -195,10 +196,9 @@ export class TmdbClient {
   /**
    * Fetch full movie details with credits and videos.
    */
-  async getMovieDetails(id: number | string): Promise<TmdbMovieDetails> {
-    const raw = await this.request<unknown>(`/movie/${id}`, {
-      append_to_response: "credits,videos",
-    });
+  async getMovieDetails(id: number | string, options?: WaitOptions): Promise<TmdbMovieDetails> {
+    const extras = { append_to_response: "credits,videos" };
+    const raw = await this.request<unknown>(`/movie/${id}`, extras, options);
 
     const parsed = TmdbMovieDetailsSchema.safeParse(raw);
     if (!parsed.success) {
@@ -210,10 +210,9 @@ export class TmdbClient {
   /**
    * Fetch full TV show details with credits, videos, and season breakdown.
    */
-  async getTvDetails(id: number | string): Promise<TmdbTvDetails> {
-    const raw = await this.request<unknown>(`/tv/${id}`, {
-      append_to_response: "credits,videos",
-    });
+  async getTvDetails(id: number | string, options?: WaitOptions): Promise<TmdbTvDetails> {
+    const extras = { append_to_response: "credits,videos" };
+    const raw = await this.request<unknown>(`/tv/${id}`, extras, options);
 
     const parsed = TmdbTvDetailsSchema.safeParse(raw);
     if (!parsed.success) {
@@ -225,8 +224,12 @@ export class TmdbClient {
   /**
    * Fetch detailed episode list for a specific TV season.
    */
-  async getTvSeason(id: number | string, seasonNumber: number): Promise<TmdbSeasonDetails> {
-    const raw = await this.request<unknown>(`/tv/${id}/season/${seasonNumber}`);
+  async getTvSeason(
+    id: number | string,
+    seasonNumber: number,
+    options?: WaitOptions,
+  ): Promise<TmdbSeasonDetails> {
+    const raw = await this.request<unknown>(`/tv/${id}/season/${seasonNumber}`, {}, options);
 
     const parsed = TmdbSeasonDetailsSchema.safeParse(raw);
     if (!parsed.success) {

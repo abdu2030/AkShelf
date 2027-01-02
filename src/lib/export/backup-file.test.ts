@@ -37,6 +37,14 @@ describe("readBackupFile", () => {
     });
   });
 
+  it("accepts lengths, which earlier versions did not save", () => {
+    expect(readTitle({ runtime: 148, isFilm: null })).toMatchObject({
+      ok: true,
+      data: { titles: [{ runtime: 148, isFilm: null }] },
+    });
+    expect(readTitle({ runtime: -1 }).ok).toBe(false);
+  });
+
   it("accepts every rating that the app can save", () => {
     expect(readTitle({ rating: 0 }).ok).toBe(true);
     expect(readTitle({ rating: 10 }).ok).toBe(true);

@@ -48,6 +48,8 @@ const TITLE_DETAILS = {
   posterUrl: true,
   backdropUrl: true,
   genres: true,
+  runtime: true,
+  isFilm: true,
   externalSource: true,
   externalId: true,
   seasons: {

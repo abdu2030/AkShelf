@@ -32,6 +32,13 @@ import { persistTitleSeasons } from "@/lib/season/storage";
 import { needsDetails, withDetails } from "@/lib/episode/details";
 import { MovieWatchSection, MovieQuickCheckButton } from "@/components/title/movie-watch-section";
 
+/** AniList says it by leaving the seasons out. A single episode is offered like a film as well. */
+const isAnimeFilm = (
+  seasons: { episodeCount: number; episodeCountKnown?: boolean }[] | undefined,
+): boolean =>
+  !seasons?.length ||
+  (seasons.length === 1 && seasons[0].episodeCountKnown !== false && seasons[0].episodeCount <= 1);
+
 type DbTitleRecord = Prisma.TitleGetPayload<{
   include: {
     seasons: {
@@ -71,6 +78,8 @@ interface ResolvedTitleData {
   cast?: CastMemberItem[];
   totalEpisodes?: number | null;
   catalogVerified?: boolean;
+  /** Whether an anime is a film. Null if nobody knows yet. */
+  isFilm?: boolean | null;
   /** The catalogue did not answer, so this is only what the shelf knows. */
   isCatalogueAway?: boolean;
   userStatus?: WatchStatusType | null;
@@ -203,6 +212,7 @@ async function resolveTitleDetails(
       const mediaResult = await (dbTitle ? answerInTime(source, details) : details);
       isCatalogueAway = !mediaResult;
       if (mediaResult) {
+        const isFilm = mediaResult.type === "ANIME" ? isAnimeFilm(mediaResult.seasons) : null;
         if (dbTitle && mediaResult.seasons) {
           const missingOrChanged = mediaResult.seasons.filter((season) => {
             const stored = dbTitle.seasons.find((s) => s.seasonNumber === season.seasonNumber);
@@ -214,11 +224,18 @@ async function resolveTitleDetails(
             // Fresh catalog data can still render when metadata persistence is unavailable.
           }
         }
-        // Auto-heal missing DB poster/metadata if DB title exists and types match
+        // Auto-heal missing DB poster/metadata if DB title exists and types match. The length is for
+        // the statistics, and this page is where a title gets on the shelf.
+        const runtime = mediaResult.runtime || dbTitle?.runtime || null;
         if (
           dbTitle &&
           mediaResult.type === dbTitle.type &&
-          (!dbTitle.posterUrl || !dbTitle.backdropUrl || !dbTitle.overview || !dbTitle.year)
+          (!dbTitle.posterUrl ||
+            !dbTitle.backdropUrl ||
+            !dbTitle.overview ||
+            !dbTitle.year ||
+            dbTitle.runtime !== runtime ||
+            (isFilm !== null && dbTitle.isFilm !== isFilm))
         ) {
           try {
             await prisma.title.update({
@@ -229,6 +246,8 @@ async function resolveTitleDetails(
                 year: mediaResult.year || dbTitle.year,
                 overview: mediaResult.overview || dbTitle.overview,
                 genres: mediaResult.genres?.length ? mediaResult.genres : dbTitle.genres,
+                runtime,
+                isFilm,
               },
             });
           } catch {
@@ -262,6 +281,7 @@ async function resolveTitleDetails(
           cast: mediaResult.cast || [],
           totalEpisodes: mediaResult.totalEpisodes || null,
           catalogVerified: true,
+          isFilm,
           userStatus,
           userRating,
           startedAt,
@@ -346,6 +366,8 @@ async function resolveTitleDetails(
       posterUrl: dbTitle.posterUrl,
       backdropUrl: dbTitle.backdropUrl,
       genres: dbTitle.genres,
+      runtime: dbTitle.type === "MOVIE" || dbTitle.isFilm ? dbTitle.runtime : null,
+      isFilm: dbTitle.isFilm,
       isCatalogueAway,
       userStatus,
       userRating,
@@ -419,11 +441,8 @@ export default async function TitleDetailPage({ params, searchParams }: TitleDet
   const isMovie =
     titleData.type === "MOVIE" ||
     (titleData.type === "ANIME" &&
-      // An anime without seasons is a film if AniList says so. The shelf may just not know them yet.
-      ((titleData.catalogVerified && !titleData.seasons?.length) ||
-        (titleData.seasons?.length === 1 &&
-          titleData.seasons[0].episodeCountKnown !== false &&
-          titleData.seasons[0].episodeCount <= 1)));
+      // Without seasons, the shelf may just not know them yet.
+      (titleData.isFilm ?? (!!titleData.seasons?.length && isAnimeFilm(titleData.seasons))));
 
   const [dbProgress, tags, rewatches] = await Promise.all([
     getTitleProgressFromDb({

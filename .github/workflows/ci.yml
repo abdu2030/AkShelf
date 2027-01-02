@@ -22,6 +22,16 @@ jobs:
       DATABASE_URL: postgresql://user:pass@localhost:5432/ci
       AUTH_SECRET: ci-only-not-a-real-secret
       TMDB_API_KEY: ci-dummy
+      # An empty database, for the tests whose names end in .db.test.ts
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -32,6 +42,10 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run format:check
+      - run: npx prisma migrate deploy
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          DIRECT_URL: ${{ env.TEST_DATABASE_URL }}
       - run: npm test
       - run: npm run build
 

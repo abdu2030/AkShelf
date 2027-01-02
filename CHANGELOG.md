@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Before you update:** apply the new database migration `20270102180000_film_lengths` (`npm run db:deploy`, or paste it into the Supabase SQL Editor, see `docs/DEPLOYMENT_GUIDE.md`). Without it, pages say that the shelf cannot be loaded.
+
+### Added
+
+- AkShelf saves how long your films and episodes are, for the statistics that come with the next version. The daily job fetches the lengths of everything you have watched. Backups contain them.
+
+### Changed
+
+- The daily job leaves requests to TMDB free, so that searching stays quick while it runs.
+- While AniList is away, an anime film on your shelf is shown as a film, with its length.
+
 ## [1.4.0] - 2027-01-02
 
 This release tells you what comes out and when: a calendar, new episodes on Home, and your dates in the calendar of your phone.
