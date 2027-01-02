@@ -32,6 +32,22 @@ describe("refreshDueReleases", () => {
     );
   });
 
+  it("also looks for new seasons of finished series, but not of films", async () => {
+    due();
+    await refreshDueReleases("");
+    const [{ where }] = vi.mocked(prisma.title.findMany).mock.calls[0] as [{ where: object }];
+    expect(where).toMatchObject({
+      userTitles: {
+        some: {
+          OR: [
+            { status: { in: ["WATCHING", "PLAN_TO_WATCH"] } },
+            { status: "WATCHED", title: { type: { not: "MOVIE" } } },
+          ],
+        },
+      },
+    });
+  });
+
   it("is finished when fewer are left", async () => {
     due("g");
     expect(await refreshDueReleases("f")).toEqual({ failed: 0, next: null });

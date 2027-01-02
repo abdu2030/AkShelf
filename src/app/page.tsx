@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import {
   StatsBand,
   ContinueWatchingShelf,
+  NewSeasons,
   OutNowStrip,
   RecentlyWatchedSection,
   AnalyticsStats,
@@ -17,6 +18,7 @@ import {
 } from "@/lib/dashboard";
 import { TimeZoneSync } from "@/components/calendar";
 import { auth } from "@/lib/auth";
+import { getNewSeasons } from "@/lib/releases/new-seasons";
 import { getOutNow } from "@/lib/releases/out-now";
 import { LayoutDashboard, Film, Bookmark, Clock, ArrowRight } from "lucide-react";
 import Link from "next/link";
@@ -25,13 +27,15 @@ export default async function HomePage() {
   const session = await auth();
   const userId = session?.user?.id;
 
-  const [stats, continueWatching, recentlyWatched, analytics, outNow] = await Promise.all([
-    getDashboardStats({ userId }),
-    getContinueWatching({ userId, limit: 4 }),
-    getRecentlyWatched({ userId, limit: 8 }),
-    getDashboardAnalytics({ userId }),
-    userId ? getOutNow(userId) : null,
-  ]);
+  const [stats, continueWatching, recentlyWatched, analytics, newSeasons, outNow] =
+    await Promise.all([
+      getDashboardStats({ userId }),
+      getContinueWatching({ userId, limit: 4 }),
+      getRecentlyWatched({ userId, limit: 8 }),
+      getDashboardAnalytics({ userId }),
+      userId ? getNewSeasons(userId) : null,
+      userId ? getOutNow(userId) : null,
+    ]);
 
   return (
     <AppShell>
@@ -61,7 +65,8 @@ export default async function HomePage() {
           <div className="space-y-10">
             <ArchiveSpotlight watching={continueWatching} recent={recentlyWatched} />
 
-            {/* Also without items, so that the last one can be taken back */}
+            {/* Both also without items, so that the last one can be taken back */}
+            {newSeasons && <NewSeasons items={newSeasons.items} today={newSeasons.today} />}
             {outNow && <OutNowStrip items={outNow.items} today={outNow.today} />}
 
             {/* Continue Watching Shelf (Week 6 Day 37) */}

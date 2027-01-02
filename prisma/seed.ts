@@ -43,6 +43,13 @@ const sampleReleases: Record<
     { season: 1, episode: 8, inDays: -1 },
     { season: 1, episode: 9, inDays: 6 },
   ],
+  // Finished, with a new season
+  Arcane: [
+    { season: 2, episode: 1, inDays: -2 },
+    { season: 2, episode: 2, inDays: -2 },
+    { season: 2, episode: 3, inDays: -2 },
+    { season: 2, episode: 4, inDays: 5 },
+  ],
   "Demon Slayer: Kimetsu no Yaiba": [{ season: 1, episode: 1, inDays: -3, at: "14:15" }],
 };
 

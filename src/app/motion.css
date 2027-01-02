@@ -714,6 +714,38 @@
     transform: scale(1.12);
   }
 
+  /* -------------------------------------------------------------- New seasons */
+
+  .new-season-card {
+    position: relative;
+    display: flex;
+    gap: 14px;
+    padding: 14px;
+    overflow: hidden;
+    isolation: isolate;
+    scroll-snap-align: start;
+    transition:
+      opacity 240ms ease,
+      transform 420ms var(--glide);
+  }
+  .new-season-card:has(.out-now-link:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* Waits for the answer of the server */
+  .new-season-card[data-answered="true"] {
+    opacity: 0.55;
+    transform: scale(0.98);
+  }
+  /* The artwork fades out towards the text, so that it can always be read. */
+  .new-season-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    opacity: 0.34;
+    mask-image: linear-gradient(to left, #000, transparent 72%);
+  }
+
   /* The highlight slides between the two views. */
   .view-switch {
     position: relative;

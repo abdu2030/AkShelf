@@ -121,7 +121,7 @@ The PostgreSQL database is managed via Prisma ORM (`prisma/schema.prisma`):
 
 ### Release dates
 
-A job refreshes `releases` in batches of five titles (`src/lib/releases/refresh.ts`). Every answer says where the next batch starts, so a title that fails does not hold up the others, and the next run tries it again. Titles that are being watched, or that have a date still to come, are checked every day. The rest of the watchlist is checked once a week. Pages only read what was saved.
+A job refreshes `releases` in batches of five titles (`src/lib/releases/refresh.ts`). Every answer says where the next batch starts, so a title that fails does not hold up the others, and the next run tries it again. Titles that are being watched, or that have a date still to come, are checked every day. The rest of the watchlist, and series that are finished, are checked once a week. Pages only read what was saved.
 
 AniList allows 30 requests a minute. The job leaves ten of them free, so that searching stays quick while it runs.
 
@@ -130,6 +130,10 @@ AniList allows 30 requests a minute. The job leaves ten of them free, so that se
 Both views get everything from the start of this month on, so turning a page in the month view asks nothing from the server. The view and the month are in the address (`?view=month&month=2027-02`). The month is an ARIA grid in which only the chosen day is in the tab order; `src/lib/releases/month.ts` says where a key leads. Until the owner chooses a day, it is today, also when the time zone changes what today is.
 
 "Out now" on Home (`src/lib/releases/out-now.ts`) has every series that is being watched and has episodes out after the last watched one. The saved dates only reach back to the current season, so they give the newest episode that is out, and everything between the two follows from the lengths of the seasons. An episode that was skipped earlier does not count as new. If the length of a season is not known, no number is shown. Home also opens when this cannot be read.
+
+"Back with new episodes" (`src/lib/releases/new-seasons.ts`) has the finished series with episodes that came out after the owner was done with them and are not ticked. When that was is the latest of the watch date, the day on which the title was added, and the last "Watched" in the history: the watch date alone stays the same when a series is finished again. Nothing changes until the owner chooses. Resume is the same change of status as on the page of the title. Skip saves the season in `user_titles.skipped_season`, and the next one is offered again. A backup does not contain it.
+
+A calendar app cannot sign in, so `/api/calendar/<secret>.ics` is protected by its address alone. Settings shows the secret once, and only its hash is saved in `calendar_links`. There is one link for each owner: a new one ends the old one. It shows what comes out for the titles that are being watched or planned, 60 days back, and nothing else of the shelf. `src/lib/releases/calendar-file.ts` writes the file (RFC 5545). If the database is away the answer is 503 and not 404, because some apps would throw the calendar away.
 
 ### The first watch
 
@@ -246,9 +250,10 @@ Every attempt below has a test that fails if it works again. Those in `e2e/` nee
 | Open a page by writing its address or the headers differently    | `src/proxy.ts` covers every address      | `e2e/break-in.spec.ts`, `proxy.test.ts`                            |
 | Call an action or the API without a session                      | Each one checks it again                 | `security-permissions.test.ts`, `devices.test.ts`, the route tests |
 | Start a daily job without the secret                             | Compared in constant time                | `e2e/break-in.spec.ts`, `job-secret.test.ts`                       |
+| Guess the calendar link, or use one that was ended               | 256 random bits, looked up by their hash | `e2e/calendar-link.spec.ts`, `calendar-link.test.ts`               |
 | Send a huge request to fill the memory                           | Limited bodies                           | `e2e/break-in.spec.ts`, the `route.test.ts` of `/api/auth`         |
 | Lead the owner to another site after signing in                  | Only addresses of this app are accepted  | `e2e/security.spec.ts`                                             |
 | Restore a backup or change a note from another site              | Only JSON, which other sites cannot send | the `route.test.ts` of `/api/restore` and `/api/notes`             |
 | Hide a script in a note                                          | A note is only ever shown as text        | `e2e/notes.spec.ts`, `note-editor.test.tsx`                        |
 
-Known limits: strangers with 20 networks can block sign-in from networks that the owner has not used yet, for 15 minutes at a time. Someone who knows the password can block codes from the app for a day, but not recovery codes. The remedy for that is a new password.
+Known limits: strangers with 20 networks can block sign-in from networks that the owner has not used yet, for 15 minutes at a time. Someone who knows the password can block codes from the app for a day, but not recovery codes. The remedy for that is a new password. A new password does not end the calendar link, which Settings does.

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/db";
-import { getCalendar, groupByDay } from "./calendar";
+import { getCalendar, getRecentAndComing, groupByDay } from "./calendar";
 
 vi.mock("@/lib/db", () => ({
   prisma: { user: { findUnique: vi.fn() }, release: { findMany: vi.fn() } },
@@ -138,5 +138,17 @@ describe("getCalendar", () => {
     const calendar = await getCalendar("owner", now);
     expect(calendar).toMatchObject({ timeZone: null, today: "2027-01-31" });
     expect(calendar.days).toHaveLength(2);
+  });
+});
+
+describe("getRecentAndComing", () => {
+  it("goes back 60 days, so that what came out stays in the calendar app for a while", async () => {
+    vi.mocked(prisma.release.findMany).mockResolvedValue([
+      release("a", 1, 1, "2026-12-01"),
+      release("a", 1, 2, "2026-12-02"),
+      release("a", 1, 3, "2027-06-01"),
+    ]);
+    const days = await getRecentAndComing("owner", new Date("2027-01-31T21:30:00Z"));
+    expect(days.map(({ day }) => day)).toEqual(["2026-12-02", "2027-06-01"]);
   });
 });

@@ -6,6 +6,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { logoutAction } from "@/actions/auth";
 import { APP_VERSION } from "@/lib/version";
 import { AppearanceSettings } from "@/components/settings/appearance-settings";
+import { CalendarLinkSection } from "@/components/settings/calendar-link-section";
 import { ChangePasswordForm } from "@/components/settings/change-password-form";
 import { RestoreBackup } from "@/components/settings/restore-backup";
 import { TwoFactorSection } from "@/components/settings/two-factor-section";
@@ -70,7 +71,18 @@ export default function SettingsPage() {
         {/* Panel 2: Appearance */}
         <AppearanceSettings />
 
-        {/* Panel 3: Data Safety */}
+        {/* Panel 3: Calendar apps */}
+        <Suspense
+          fallback={
+            <div className="panel p-6">
+              <Skeleton className="h-32" />
+            </div>
+          }
+        >
+          <CalendarLinkSection />
+        </Suspense>
+
+        {/* Panel 4: Data Safety */}
         <section className="panel p-6 space-y-4">
           <div className="flex items-center gap-2.5 text-accent">
             <Database className="h-5 w-5" aria-hidden="true" />
@@ -110,7 +122,7 @@ export default function SettingsPage() {
           <RestoreBackup />
         </section>
 
-        {/* Panel 4: About & Attributions */}
+        {/* Panel 5: About & Attributions */}
         <section className="panel p-6 space-y-4">
           <div className="flex items-center gap-2.5 text-accent">
             <Info className="h-5 w-5" aria-hidden="true" />

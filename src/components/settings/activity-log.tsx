@@ -1,6 +1,8 @@
 import Link from "next/link";
 import {
   Ban,
+  CalendarPlus,
+  CalendarX,
   History,
   KeyRound,
   LogIn,
@@ -63,6 +65,12 @@ const DESCRIPTIONS: Record<ChangeType | RefusalType, Description> = {
     title: "Two-factor sign-in turned off",
     detail: "Signing in needs only the password again.",
   },
+  calendar_link_made: {
+    icon: CalendarPlus,
+    title: "Calendar link made",
+    detail: "Whoever has the link can see what comes out. An older link no longer works.",
+  },
+  calendar_link_removed: { icon: CalendarX, title: "Calendar link turned off" },
   wrong_password: {
     icon: ShieldAlert,
     title: "Wrong email or password",

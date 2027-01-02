@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CalendarDays, Clock, List } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
@@ -78,6 +79,16 @@ export function CalendarView({ days, today, timeZone }: CalendarViewProps) {
           actionHref="/search"
         />
       )}
+      <p className="text-xs text-ink-muted">
+        You can also see these dates{" "}
+        <Link
+          href="/settings#calendar-link"
+          className="rounded-sm font-semibold text-accent underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          in the calendar of your phone
+        </Link>
+        .
+      </p>
     </div>
   );
 }

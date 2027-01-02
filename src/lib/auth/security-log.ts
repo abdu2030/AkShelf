@@ -25,7 +25,9 @@ export type ChangeType =
   | "app_removed"
   | "recovery_codes_renewed"
   | "two_factor_on"
-  | "two_factor_off";
+  | "two_factor_off"
+  | "calendar_link_made"
+  | "calendar_link_removed";
 
 export type RefusalType =
   | "wrong_password"

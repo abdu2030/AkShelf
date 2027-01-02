@@ -1,8 +1,9 @@
-import type { MediaType, Release } from "@prisma/client";
+import type { MediaType } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
 import { safeLogger } from "@/lib/security/sanitizer";
 import { clockIn } from "@/lib/utils/time-zone";
+import { dayOf, isAfter, isOut } from "./release-day";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NEW_FOR_DAYS = 7;
@@ -75,12 +76,6 @@ export function findUnwatched(
   };
 }
 
-/** Whether a release is out, and on which day it came out where the owner is. */
-function readRelease({ airsOn, airsAt }: Release, clock: ReturnType<typeof clockIn>, now: Date) {
-  const day = airsAt ? clock.day(airsAt) : airsOn.toISOString().slice(0, 10);
-  return { day, isOut: airsAt ? airsAt <= now : day <= clock.day(now) };
-}
-
 /** The last episode that the owner watched of every series that they are watching. */
 const readLastWatched = (userId: string) => prisma.$queryRaw<(Position & { titleId: string })[]>`
   SELECT DISTINCT ON (s.title_id)
@@ -105,6 +100,7 @@ export async function getOutNow(userId: string, now = new Date()): Promise<OutNo
           prisma.userTitle.findMany({
             where: { userId, status: "WATCHING", title: { type: { not: "MOVIE" } } },
             select: {
+              watchedAt: true,
               title: {
                 select: {
                   id: true,
@@ -134,12 +130,17 @@ export async function getOutNow(userId: string, now = new Date()): Promise<OutNo
     const isNewFrom = clock.day(new Date(now.getTime() - NEW_FOR_DAYS * DAY_MS));
     const lastOf = new Map(lastWatched.map((last) => [last.titleId, last]));
 
-    const found = entries.flatMap(({ title: { seasons, releases, ...title } }) => {
+    const found = entries.flatMap(({ watchedAt, title: { seasons, releases, ...title } }) => {
       const out = releases
-        .map((release) => ({ ...release, ...readRelease(release, clock, now) }))
-        .filter(({ isOut }) => isOut);
+        .filter((release) => isOut(release, clock, now))
+        .map((release) => ({ ...release, day: dayOf(release, clock) }));
       const newest = out[0];
-      const next = newest && findUnwatched(seasons, lastOf.get(title.id) ?? null, newest);
+      const last = lastOf.get(title.id) ?? null;
+      // Who finished a series without ticking its episodes has seen all that were out then.
+      const first = last || !watchedAt ? null : out.findLast((r) => isAfter(r, clock, watchedAt));
+      if (!last && watchedAt && !first) return [];
+      const seen = first ? { season: first.season, episode: first.episode - 1 } : last;
+      const next = newest && findUnwatched(seasons, seen, newest);
       if (!next) return [];
       const item: OutNowItem = {
         ...title,
