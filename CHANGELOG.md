@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The daily job leaves requests to TMDB free, so that searching stays quick while it runs.
 - While AniList is away, an anime film on your shelf is shown as a film, with its length.
 
+### Fixed
+
+- The page also follows the system theme when that changes while the page is still loading.
+
 ## [1.4.0] - 2027-01-02
 
 This release tells you what comes out and when: a calendar, new episodes on Home, and your dates in the calendar of your phone.

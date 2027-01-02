@@ -112,10 +112,11 @@ test.describe("Interface details", () => {
     await page.goto("/library");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(page.getByTestId("library-header")).toBeVisible();
-    await expect(async () => {
-      await page.emulateMedia({ colorScheme: "dark" });
-      await page.emulateMedia({ colorScheme: "light" });
-      await expect(page.locator("html")).toHaveAttribute("data-theme", "light", { timeout: 1000 });
-    }).toPass({ timeout: 15_000 });
+    // Maybe before React is there, which must not be missed
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    // And now while it listens
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   });
 });

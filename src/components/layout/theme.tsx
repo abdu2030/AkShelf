@@ -71,6 +71,12 @@ function notify() {
   }
 }
 
+function showTheme() {
+  const resolved = getResolvedThemeSnapshot();
+  const root = document.documentElement;
+  if (root.getAttribute("data-theme") !== resolved) root.setAttribute("data-theme", resolved);
+}
+
 function subscribe(callback: () => void) {
   listeners.add(callback);
   if (typeof window === "undefined") {
@@ -81,12 +87,14 @@ function subscribe(callback: () => void) {
 
   // The system theme or the choice in another tab changed: the page colours have to follow.
   const onExternalChange = () => {
-    document.documentElement.setAttribute("data-theme", getResolvedThemeSnapshot());
+    showTheme();
     callback();
   };
   window.addEventListener("storage", onExternalChange);
   const mql = window.matchMedia("(prefers-color-scheme: light)");
   mql.addEventListener("change", onExternalChange);
+  // It may have changed after the page was painted and before anybody listened.
+  showTheme();
 
   return () => {
     listeners.delete(callback);
