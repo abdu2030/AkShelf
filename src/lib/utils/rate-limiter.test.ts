@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { RateLimiter } from "./rate-limiter";
 
 describe("RateLimiter utility", () => {
@@ -19,6 +19,52 @@ describe("RateLimiter utility", () => {
     const resolved = await Promise.all(tasks);
     expect(resolved).toEqual([2, 4, 6]);
     expect(results).toEqual([1, 2, 3]);
+  });
+
+  it("leaves slots free for others when work in the background asks it to", async () => {
+    vi.useFakeTimers();
+    try {
+      const limiter = new RateLimiter({ maxRequests: 5, perWindowMs: 1000 });
+      const done: string[] = [];
+      const ask = (name: string, keepFree?: number) =>
+        limiter.schedule(async () => void done.push(name), { keepFree });
+
+      const background = ["b1", "b2", "b3", "b4"].map((name) => ask(name, 3));
+      await vi.advanceTimersByTimeAsync(500);
+      expect(done).toEqual(["b1", "b2"]);
+
+      // Nobody has to wait for the background
+      await Promise.all(["o1", "o2", "o3"].map((name) => ask(name)));
+      expect(done).toEqual(["b1", "b2", "o1", "o2", "o3"]);
+
+      // Three of the last second are still counted, so the background waits for them too
+      await vi.advanceTimersByTimeAsync(600);
+      expect(done).toHaveLength(5);
+      await vi.advanceTimersByTimeAsync(500);
+      await Promise.all(background);
+      expect(done.slice(5).sort()).toEqual(["b3", "b4"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives up right away when the wait would be too long", async () => {
+    vi.useFakeTimers();
+    try {
+      const limiter = new RateLimiter({ maxRequests: 1, perWindowMs: 1000 });
+      const operation = vi.fn(async () => "done");
+      await limiter.schedule(operation, { maxWaitMs: 300 });
+
+      await expect(limiter.schedule(operation, { maxWaitMs: 300 })).rejects.toThrow("waiting");
+      expect(operation).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(800);
+      const short = limiter.schedule(operation, { maxWaitMs: 300 });
+      await vi.advanceTimersByTimeAsync(300);
+      expect(await short).toBe("done");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("retries on 429 rate limit errors with backoff", async () => {

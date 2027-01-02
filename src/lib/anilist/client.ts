@@ -1,9 +1,10 @@
-import { RateLimiter } from "@/lib/utils/rate-limiter";
+import { RateLimiter, type WaitOptions } from "@/lib/utils/rate-limiter";
 import {
   AIRING_SCHEDULE_QUERY,
   ANIME_BY_MAL_ID_QUERY,
   ANIME_DETAILS_QUERY,
   SEARCH_ANIME_QUERY,
+  START_DATE_QUERY,
 } from "./queries";
 import {
   AniListMedia,
@@ -31,12 +32,12 @@ export class AniListClient {
   constructor(config: AniListClientConfig = {}) {
     this.endpoint = config.endpoint ?? "https://graphql.anilist.co";
 
-    // AniList rate limit: 90 requests per minute.
-    // We throttle at 75 requests per 60,000ms with retry backoff to stay safely compliant.
+    // AniList allows 30 requests per minute (x-ratelimit-limit, checked 2027-01-02; its documentation
+    // says 90). Every field at the top of a query counts as one.
     this.rateLimiter =
       config.rateLimiter ??
       new RateLimiter({
-        maxRequests: 75,
+        maxRequests: 28,
         perWindowMs: 60000,
         maxRetries: 3,
         initialRetryDelayMs: 600,
@@ -44,9 +45,14 @@ export class AniListClient {
   }
 
   /**
-   * Internal GraphQL POST request executor.
+   * Internal GraphQL POST request executor. By default somebody is waiting for the answer: a search
+   * then does without anime rather than keep the films waiting for up to a minute.
    */
-  private async execute<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+  private async execute<T>(
+    query: string,
+    variables: Record<string, unknown> = {},
+    options: WaitOptions = { maxWaitMs: 3000 },
+  ): Promise<T> {
     return this.rateLimiter.schedule(
       async () => {
         const response = await fetch(this.endpoint, {
@@ -84,7 +90,7 @@ export class AniListClient {
 
         return json.data;
       },
-      { timeoutMs: 10000 },
+      { timeoutMs: 10000, ...options },
     );
   }
 
@@ -151,19 +157,21 @@ export class AniListClient {
   }
 
   /**
-   * Fetch when the episodes of an anime air, including those that are still to come.
+   * Fetch when the episodes of an anime air, including those that are still to come. For the daily
+   * refresh, so it leaves some requests for the owner, who may be searching at the same time.
    */
   async getAiringSchedule(id: number): Promise<AniListSchedule> {
     interface ScheduleData {
-      Media: object;
-      Page: { airingSchedules: unknown };
+      Page: { airingSchedules: { media: object }[] };
     }
 
-    const data = await this.execute<ScheduleData>(AIRING_SCHEDULE_QUERY, { id });
-    const parsed = AniListScheduleSchema.safeParse({
-      ...data.Media,
-      episodes: data.Page.airingSchedules,
-    });
+    const options = { keepFree: 10 };
+    const { Page } = await this.execute<ScheduleData>(AIRING_SCHEDULE_QUERY, { id }, options);
+    const episodes = Page.airingSchedules;
+    const media =
+      episodes[0]?.media ??
+      (await this.execute<{ Media: object }>(START_DATE_QUERY, { id }, options)).Media;
+    const parsed = AniListScheduleSchema.safeParse({ ...media, episodes });
 
     if (!parsed.success) {
       throw new Error(`Failed to parse AniList airing schedule: ${parsed.error.message}`);

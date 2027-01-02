@@ -103,18 +103,32 @@ export const ANIME_DETAILS_QUERY = /* GraphQL */ `
  */
 export const AIRING_SCHEDULE_QUERY = /* GraphQL */ `
   query GetAiringSchedule($id: Int) {
+    Page(perPage: 50) {
+      airingSchedules(mediaId: $id, sort: TIME_DESC) {
+        episode
+        airingAt
+        media {
+          format
+          startDate {
+            year
+            month
+            day
+          }
+        }
+      }
+    }
+  }
+`;
+
+/** For an anime without airing times. Not in the query above, because both together count twice. */
+export const START_DATE_QUERY = /* GraphQL */ `
+  query GetStartDate($id: Int) {
     Media(id: $id, type: ANIME) {
       format
       startDate {
         year
         month
         day
-      }
-    }
-    Page(perPage: 50) {
-      airingSchedules(mediaId: $id, sort: TIME_DESC) {
-        episode
-        airingAt
       }
     }
   }

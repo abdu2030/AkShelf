@@ -32,6 +32,12 @@ export interface MetadataServiceConfig {
 const SEARCH_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 const DETAILS_CACHE_TTL = 60 * 60 * 1000; // 1 hour
 
+/** Not cached, so that the next search asks again. */
+function failedSearch(name: string, error: unknown): MediaResult[] {
+  console.error(`[MetadataService] ${name} failed:`, error);
+  return [];
+}
+
 /**
  * Unified metadata orchestrator combining TMDB, AniList, normalizers,
  * and intelligent multi-tier caching.
@@ -60,19 +66,16 @@ export class MetadataService {
     const page = options.page ?? 1;
     const cacheKey = `search:movie:${trimmed.toLowerCase()}:${page}`;
 
-    return this.cache.getOrSet(
-      cacheKey,
-      async () => {
-        try {
+    return this.cache
+      .getOrSet(
+        cacheKey,
+        async () => {
           const res = await this.tmdb.searchMovies(trimmed, page);
           return res.results.map((m) => tmdbMovieToMediaResult(m));
-        } catch (error) {
-          console.error("[MetadataService] searchMovies failed:", error);
-          return [];
-        }
-      },
-      options.cacheTtlMs ?? SEARCH_CACHE_TTL,
-    );
+        },
+        options.cacheTtlMs ?? SEARCH_CACHE_TTL,
+      )
+      .catch((error) => failedSearch("searchMovies", error));
   }
 
   /**
@@ -88,19 +91,16 @@ export class MetadataService {
     const page = options.page ?? 1;
     const cacheKey = `search:tv:${trimmed.toLowerCase()}:${page}`;
 
-    return this.cache.getOrSet(
-      cacheKey,
-      async () => {
-        try {
+    return this.cache
+      .getOrSet(
+        cacheKey,
+        async () => {
           const res = await this.tmdb.searchTv(trimmed, page);
           return res.results.map((t) => tmdbTvToMediaResult(t));
-        } catch (error) {
-          console.error("[MetadataService] searchTv failed:", error);
-          return [];
-        }
-      },
-      options.cacheTtlMs ?? SEARCH_CACHE_TTL,
-    );
+        },
+        options.cacheTtlMs ?? SEARCH_CACHE_TTL,
+      )
+      .catch((error) => failedSearch("searchTv", error));
   }
 
   /**
@@ -117,19 +117,16 @@ export class MetadataService {
     const perPage = options.perPage ?? 10;
     const cacheKey = `search:anime:${trimmed.toLowerCase()}:${page}:${perPage}`;
 
-    return this.cache.getOrSet(
-      cacheKey,
-      async () => {
-        try {
+    return this.cache
+      .getOrSet(
+        cacheKey,
+        async () => {
           const res = await this.anilist.searchAnime(trimmed, page, perPage);
           return (res.media || []).map((a) => aniListMediaToMediaResult(a));
-        } catch (error) {
-          console.error("[MetadataService] searchAnime failed:", error);
-          return [];
-        }
-      },
-      options.cacheTtlMs ?? SEARCH_CACHE_TTL,
-    );
+        },
+        options.cacheTtlMs ?? SEARCH_CACHE_TTL,
+      )
+      .catch((error) => failedSearch("searchAnime", error));
   }
 
   /**

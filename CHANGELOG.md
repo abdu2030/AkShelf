@@ -7,13 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Before you update:** apply the new database migration `20270102090000_release_calendar` (`npm run db:deploy`, or paste it into the Supabase SQL Editor, see `docs/DEPLOYMENT_GUIDE.md`). Without it, pages say that the shelf cannot be loaded.
+**Before you update:** apply the new database migration `20270102090000_release_calendar` (`npm run db:deploy`, or paste it into the Supabase SQL Editor, see `docs/DEPLOYMENT_GUIDE.md`). Without it, pages say that the shelf cannot be loaded. Then set `CRON_SECRET` and the daily job up, see "Daily jobs" in the same guide. Without them, release dates stay empty.
 
 ### Fixed
 
 - **Mark Series Watched** works for very long series. A series with 1,100 episodes took at least 13 seconds, and failed if it needed more than 30. It now takes one or two.
 - Opening a season with very many episodes is quick. The list of a season with 1,100 episodes took 5 to 30 seconds to appear.
 - A season that was marked as watched before it was opened kept names such as "Episode 7" for good. It now shows the real names and air dates, also for series that you marked earlier.
+- Searching a lot within a minute no longer hides anime. AniList answers only 30 requests a minute, and the app sent more. A search that AniList refused also showed no anime for the next five minutes.
 
 ## [1.3.0] - 2027-01-01
 

@@ -154,6 +154,7 @@ node -e "const b=require('bcryptjs'); console.log(b.hashSync('YourStrongPassword
    | `DIRECT_URL`                 | Supabase direct address (port 5432). Only Prisma commands use it                                                               |
    | `AUTH_SECRET`                | The secret from step 3                                                                                                         |
    | `ENCRYPTION_KEY`             | Another random value: click **Generate**. Locks the two-factor secret, so that a copy of the database is not enough to read it |
+   | `CRON_SECRET`                | Another random value: click **Generate**. Lets the scheduler start the [daily jobs](#daily-jobs)                               |
    | `NEXTAUTH_URL`               | Your address, for example `https://your-app.onrender.com`. Change it if you add a domain                                       |
    | `OWNER_EMAIL`                | The email you sign in with                                                                                                     |
    | `OWNER_PASSWORD_HASH`        | The password hash from step 3. A password changed in the app replaces it                                                       |
@@ -171,6 +172,22 @@ Render reads the Node.js version from `.nvmrc` and sets `PORT` itself. Leave `NO
 - To deploy by hand, open **Deploys** and choose **Manual Deploy** > **Deploy latest commit**.
 - To go back, choose **Manual Deploy** > **Deploy a specific commit**. This switches automatic deploys off, so turn them on again afterwards.
 - After changing an environment variable, choose **Save and deploy**. **Save only** waits for the next deploy.
+
+#### Daily jobs
+
+Release dates are refreshed by a job that GitHub starts twice a day (`.github/workflows/daily-jobs.yml`). It needs your address and the same secret that the app has:
+
+1. In Render, open **Environment** and copy the value of `CRON_SECRET`.
+2. On GitHub, open **Settings** > **Secrets and variables** > **Actions** of your repository, and add two secrets with **New repository secret**:
+
+   | Name          | Secret                                                    |
+   | :------------ | :-------------------------------------------------------- |
+   | `CRON_SECRET` | The value from Render                                     |
+   | `AKSHELF_URL` | Your address, for example `https://your-app.onrender.com` |
+
+3. Open **Actions** > **Daily jobs** and choose **Run workflow** to try it. A green check means that it worked. Without the two secrets it is green too, but says "Not set up yet".
+
+GitHub sends you an email when a run fails. `401` in its log means that the two values of `CRON_SECRET` differ, or that Render has not been deployed since you added it. If nobody commits to a public repository for 60 days, GitHub switches the schedule off and tells you by email; you can turn it on again on the same page.
 
 #### Free plan
 

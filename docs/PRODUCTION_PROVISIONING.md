@@ -50,6 +50,7 @@ Add the following keys to the environment variables of your host, for example **
 | `OWNER_PASSWORD_HASH` | Escaped bcrypt hash (Cost 10+)                                                       | `\$2b\$10\$jCJr/XFkJh8...`                                                             |
 | `AUTH_SECRET`         | 32+ byte random string for JWT signing                                               | Generated via `openssl rand -base64 32`                                                |
 | `ENCRYPTION_KEY`      | Locks the two-factor secret, so that a copy of the database is not enough to read it | Another value from `openssl rand -base64 32`                                           |
+| `CRON_SECRET`         | Lets the scheduler start the daily jobs                                              | Another value from `openssl rand -base64 32`                                           |
 | `DATABASE_URL`        | Supabase Transaction Pooler URL (Port 6543)                                          | `postgresql://...@pooler.supabase.com:6543/postgres?pgbouncer=true&connection_limit=1` |
 | `DIRECT_URL`          | Supabase Direct Session URL (Port 5432)                                              | `postgresql://...@pooler.supabase.com:5432/postgres`                                   |
 

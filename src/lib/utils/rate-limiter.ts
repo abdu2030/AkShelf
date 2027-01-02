@@ -1,6 +1,6 @@
 /**
  * Resilient token bucket rate limiter with sliding window throttle and exponential backoff retry.
- * Designed to strictly adhere to external API constraints (TMDB: ~40 req/10s, AniList: ~90 req/60s).
+ * Designed to strictly adhere to external API constraints (TMDB: ~40 req/10s, AniList: 30 req/60s).
  */
 
 export interface RateLimiterOptions {
@@ -14,6 +14,13 @@ export interface RateLimiterOptions {
   initialRetryDelayMs?: number;
   /** Maximum retry delay in milliseconds */
   maxRetryDelayMs?: number;
+}
+
+export interface WaitOptions {
+  /** Slots that stay free for others. For work in the background, which nobody waits for. */
+  keepFree?: number;
+  /** Fails right away if a slot would take longer than this. For when somebody is waiting. */
+  maxWaitMs?: number;
 }
 
 export class RateLimiter {
@@ -36,28 +43,27 @@ export class RateLimiter {
   }
 
   /**
-   * Acquire a rate limit slot, waiting until a slot is available under the sliding window.
+   * Acquire a rate limit slot, waiting until more than `keepFree` are available under the sliding
+   * window.
    */
-  private async acquireSlot(): Promise<void> {
+  private async acquireSlot(keepFree: number, deadline: number): Promise<void> {
     const now = Date.now();
     // Prune timestamps older than window
     this.timestamps = this.timestamps.filter((t) => now - t < this.perWindowMs);
 
-    if (this.timestamps.length < this.maxRequests) {
+    const limit = this.maxRequests - keepFree;
+    if (this.timestamps.length < limit) {
       this.timestamps.push(Date.now());
       return;
     }
 
-    // Calculate wait time until oldest timestamp leaves the window
-    const oldest = this.timestamps[0];
-    const waitMs = Math.max(0, this.perWindowMs - (now - oldest) + 15);
+    // Calculate wait time until enough timestamps have left the window
+    const lastToLeave = this.timestamps[this.timestamps.length - limit];
+    const waitMs = Math.max(0, this.perWindowMs - (now - lastToLeave) + 15);
+    if (now + waitMs > deadline) throw new Error("Too many requests are waiting already");
 
-    return new Promise<void>((resolve) => {
-      setTimeout(async () => {
-        await this.acquireSlot();
-        resolve();
-      }, waitMs);
-    });
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+    return this.acquireSlot(keepFree, deadline);
   }
 
   /**
@@ -65,10 +71,7 @@ export class RateLimiter {
    */
   async schedule<T>(
     operation: () => Promise<T>,
-    options?: {
-      timeoutMs?: number;
-      signal?: AbortSignal;
-    },
+    options?: WaitOptions & { timeoutMs?: number; signal?: AbortSignal },
   ): Promise<T> {
     let attempt = 0;
 
@@ -77,7 +80,8 @@ export class RateLimiter {
         throw new Error("Operation aborted before acquisition");
       }
 
-      await this.acquireSlot();
+      const { keepFree = 0, maxWaitMs = Infinity } = options ?? {};
+      await this.acquireSlot(keepFree, Date.now() + maxWaitMs);
 
       let timer: NodeJS.Timeout | undefined;
       try {
