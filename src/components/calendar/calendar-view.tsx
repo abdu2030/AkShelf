@@ -7,6 +7,7 @@ import { CalendarDays, Clock, List } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { CalendarDay } from "@/lib/releases/calendar";
+import { showInAddress } from "@/lib/utils/show-in-address";
 import { CalendarList } from "./calendar-list";
 import { MonthView } from "./month-view";
 
@@ -14,15 +15,6 @@ const views = [
   { name: "list", label: "List", href: "/calendar", icon: List },
   { name: "month", label: "Month", href: "/calendar?view=month", icon: CalendarDays },
 ];
-
-/** In the address, so that a reload or a bookmark shows the same. Next.js notices the change. */
-function showInAddress(href: string) {
-  try {
-    window.history.replaceState(null, "", href);
-  } catch {
-    // Safari refuses more than 100 changes in 30 seconds, as from a key that is held down.
-  }
-}
 
 export interface CalendarViewProps {
   /** From the start of this month on */
@@ -50,7 +42,17 @@ export function CalendarView({ days, today, timeZone }: CalendarViewProps) {
               Times in {timeZone}
             </p>
             {days.length > 0 && (
-              <div role="group" aria-label="View" className="view-switch" data-view={view}>
+              <div
+                role="group"
+                aria-label="View"
+                className="view-switch"
+                style={
+                  {
+                    "--n": views.length,
+                    "--at": views.findIndex(({ name }) => name === view),
+                  } as React.CSSProperties
+                }
+              >
                 {views.map(({ name, label, href, icon: Icon }) => (
                   <button
                     key={name}

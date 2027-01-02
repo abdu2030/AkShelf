@@ -1,3 +1,7 @@
+/** Such as "1 title" or "1,200 titles" */
+export const plural = (count: number, one: string, many = `${one}s`): string =>
+  `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
+
 /**
  * Formats a 1-10 rating into a display string.
  */

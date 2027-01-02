@@ -49,9 +49,10 @@ export function AnalyticsStats({ analytics, className }: AnalyticsStatsProps) {
         <h2 className="text-xl font-bold font-display text-ink tracking-tight">
           Collection DNA <span className="sr-only">Shelf Analytics</span>
         </h2>
-        <p className="text-xs text-ink-muted">
-          Collection breakdown, personal rating average, and episode tracking count.
-        </p>
+        <Link href="/insights" className={cn(footerLinkClass, "mt-0")}>
+          <span>See your hours and streaks</span>
+          <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+        </Link>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[1.4fr_1fr_1fr] gap-4 sm:gap-5">

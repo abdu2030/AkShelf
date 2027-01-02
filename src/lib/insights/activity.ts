@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { withDbRetry } from "@/lib/db/retry";
+import type { MediaType } from "@/lib/metadata/types";
 import { watchDayOf } from "@/lib/releases/release-day";
 import { clockIn, offsetsOf } from "@/lib/utils/time-zone";
 
@@ -15,11 +16,21 @@ export interface Viewings {
   withoutLength: number;
 }
 
+/** A series that is marked as watched without a ticked episode. */
+export interface UntickedSeries {
+  id: string;
+  title: string;
+  type: MediaType;
+  /** When it was watched, if that is known */
+  day: string | null;
+}
+
 export interface Activity {
+  /** Where the owner is. Null until the first visit has told. */
+  timeZone: string | null;
   today: string;
   viewings: Viewings[];
-  /** The days of the series that are marked as watched without a ticked episode. */
-  untickedSeries: (string | null)[];
+  untickedSeries: UntickedSeries[];
 }
 
 /**
@@ -99,7 +110,8 @@ const readUntickedSeries = (userId: string) =>
         seasons: { none: { episodes: { some: { userEpisodes: { some: { userId } } } } } },
       },
     },
-    select: { watchedAt: true },
+    select: { watchedAt: true, title: { select: { id: true, title: true, type: true } } },
+    orderBy: { title: { title: "asc" } },
   });
 
 /** What the owner watched on which day. Fails if it cannot be read: zeros would be wrong. */
@@ -110,19 +122,23 @@ export async function readActivity(userId: string, now = new Date()): Promise<Ac
         where: { id: userId },
         select: { timeZone: true },
       });
-      const zone = owner?.timeZone ?? "UTC";
+      const zone = owner?.timeZone ?? null;
       return Promise.all([
         zone,
-        readViewings(userId, offsetsOf(zone, now)),
+        readViewings(userId, offsetsOf(zone ?? "UTC", now)),
         readUntickedSeries(userId),
       ]);
     },
     { label: "readActivity" },
   );
-  const clock = clockIn(timeZone);
+  const clock = clockIn(timeZone ?? "UTC");
   return {
+    timeZone,
     today: clock.day(now),
     viewings,
-    untickedSeries: unticked.map(({ watchedAt }) => watchedAt && watchDayOf(watchedAt, clock)),
+    untickedSeries: unticked.map(({ watchedAt, title }) => ({
+      ...title,
+      day: watchedAt && watchDayOf(watchedAt, clock),
+    })),
   };
 }

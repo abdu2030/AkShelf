@@ -22,21 +22,23 @@ AkShelf should feel like a calm, softly lit glass shelf where every movie, show 
 
 ## 2. Information Architecture & Navigation
 
-AkShelf has six main destinations and one detail page:
+AkShelf has eight main destinations and one detail page:
 
 1. **Home (`/`)**: Dashboard with current progress, continue watching, watchlist preview, small stats.
 2. **Search (`/search`)**: Search field, filters, search results with instant library status badges.
 3. **My Library (`/library`)**: All tracked titles with filters for All, Movies, TV, Anime, Watching, Watched, Plan to Watch.
 4. **Watchlist (`/watchlist`)**: Dedicated Plan to Watch queue.
-5. **History (`/history`)**: Chronological activity log.
-6. **Settings (`/settings`)**: Account, appearance (theme), data export, log out.
-7. **Title Details (`/title/[id]`)**: Deep linkable title page with metadata, rating, episode tracker.
+5. **Calendar (`/calendar`)**: What comes out, as a list or a month.
+6. **History (`/history`)**: Chronological activity log.
+7. **Insights (`/insights`)**: Hours, films, episodes and streaks, for a year or all time.
+8. **Settings (`/settings`)**: Account, appearance (theme), data export, log out.
+9. **Title Details (`/title/[id]`)**: Deep linkable title page with metadata, rating, episode tracker.
 
 Navigation layout across breakpoints:
 
-- **Phone (< 768px)**: Bottom bar with 5 items (Home, Search, Library, Watchlist, History) at 64px height + safe-area inset; Settings accessible via gear icon in the page header.
+- **Phone (< 768px)**: Bottom bar with 6 items (Home, Search, Library, Watchlist, Calendar, History) at 64px height + safe-area inset; Insights and Settings are icons in the page header.
 - **Tablet (768px - 1023px)**: Left rail, 72px wide, icons only with tooltips, active item has 3px accent bar and white 10% fill.
-- **Desktop (>= 1024px)**: Left sidebar, 240px wide, inset 12px with `radius-xl`, logo mark + wordmark, six items (Home, Search, My Library, Watchlist, History, Settings) at 44px height, theme switch & account menu at bottom.
+- **Desktop (>= 1024px)**: Left sidebar, 240px wide, inset 12px with `radius-xl`, logo mark + wordmark, eight items (Home, Search, My Library, Watchlist, Calendar, History, Insights, Settings) at 44px height, theme switch & account menu at bottom.
 
 ---
 

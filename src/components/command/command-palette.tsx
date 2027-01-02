@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   Bookmark,
   CalendarDays,
+  ChartNoAxesColumn,
   CornerDownLeft,
   Download,
   Film,
@@ -235,6 +236,13 @@ export function PaletteBody({ onClose }: { onClose: () => void }) {
         keywords: "activity log timeline",
         icon: <History className={icon} />,
         run: go("/history"),
+      },
+      {
+        key: "insights",
+        label: "Insights",
+        keywords: "statistics stats numbers hours streak year total",
+        icon: <ChartNoAxesColumn className={icon} />,
+        run: go("/insights"),
       },
       {
         key: "settings",

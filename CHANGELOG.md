@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- AkShelf saves how long your films and episodes are, for the statistics that come with the next version. The daily job fetches the lengths of everything you have watched. Backups contain them.
+- **Insights**: a new page with the hours you watched, your films and episodes, and your longest and current streak of days in a row. Choose a year, or all time. Films and episodes of unknown length are named, and add no time. On a phone, the page is at the top, next to Settings.
+- AkShelf saves how long your films and episodes are. The daily job fetches the lengths of everything you have watched. Backups contain them.
 
 ### Changed
 

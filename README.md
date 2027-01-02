@@ -91,6 +91,12 @@ Unified Search ───► Instant Status Badge ───► Track / Episode Ch
 - A **Security page** that lists every signed-in device, with sign-out for each, and an activity log.
 - Every known way to break in has a test, listed in the [Architecture guide](docs/ARCHITECTURE.md#break-in-attempts).
 
+### 📊 Insights
+
+- **Hours, films and episodes** you watched, for a year or all time.
+- Your **longest and current streak** of days in a row.
+- Unknown lengths are named, never guessed.
+
 ### 📜 Chronological Watch History
 
 - Dedicated `/history` page logging every action: title additions, status changes, ratings, and episode completions with timestamps.

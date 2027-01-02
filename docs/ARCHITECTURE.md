@@ -64,6 +64,7 @@ AkShelf/
     │   ├── api/                # Health check, search proxy, and backup export endpoints
     │   ├── calendar/           # What comes out, day by day
     │   ├── history/            # Chronological viewing timeline
+    │   ├── insights/           # Hours, films, episodes and streaks, for a year or all time
     │   ├── library/            # Filterable and sortable personal collection
     │   ├── login/              # Owner authentication form
     │   ├── search/             # Global metadata search with instant library status badges
@@ -73,6 +74,7 @@ AkShelf/
     │   ├── calendar/           # List and month view of releases, and telling the server the time zone
     │   ├── dashboard/          # What is out now, Continue Watching shelf, stat tiles, recently watched
     │   ├── history/            # Activity rows and day-grouped timeline
+    │   ├── insights/           # Cards with the numbers, and the switch between years
     │   ├── layout/             # App shell, navigation, ambient backdrop, theme preferences
     │   ├── library/            # Media card grid, filter chips, and sorting controls
     │   ├── search/             # Debounced search bar, filter tabs, and result cards
@@ -131,6 +133,8 @@ The PostgreSQL database is managed via Prisma ORM (`prisma/schema.prisma`):
 - A streak is a number of days in a row on which something was watched. It is not over while yesterday belongs to it. In the numbers of a year, it ends with that year.
 
 The database adds up by day, which keeps a shelf of 2,000 titles and 38,000 episodes at about 0.1 seconds. It may not know a time zone by the name that the browser gives it, so `offsetsOf` tells it when the clocks of the owner changed.
+
+`/insights` gets the numbers of every year at once, so another year is there without asking the server. The year is in the address. `RollingNumber` rolls from the old number to the new one in CSS, and a screen reader reads only the final number.
 
 `shelf.db.test.ts` compares the numbers with a shelf that was counted by hand, in a real PostgreSQL. It runs when `TEST_DATABASE_URL` is set, as in the checks on GitHub. Never set it to the database of your shelf.
 

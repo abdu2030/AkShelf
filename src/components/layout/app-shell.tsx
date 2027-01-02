@@ -12,6 +12,7 @@ import {
   Bookmark,
   CalendarDays,
   History,
+  ChartNoAxesColumn,
   Settings,
   LogOut,
   Sun,
@@ -35,6 +36,8 @@ interface NavItem {
   shortLabel: string;
   href: string;
   icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" | "false" }>;
+  /** At the top of a phone, because the bar at the bottom is full */
+  inHeader?: boolean;
 }
 
 const navItems: NavItem[] = [
@@ -44,7 +47,20 @@ const navItems: NavItem[] = [
   { label: "Watchlist", shortLabel: "Watchlist", href: "/watchlist", icon: Bookmark },
   { label: "Calendar", shortLabel: "Calendar", href: "/calendar", icon: CalendarDays },
   { label: "History", shortLabel: "History", href: "/history", icon: History },
-  { label: "Settings", shortLabel: "Settings", href: "/settings", icon: Settings },
+  {
+    label: "Insights",
+    shortLabel: "Insights",
+    href: "/insights",
+    icon: ChartNoAxesColumn,
+    inHeader: true,
+  },
+  {
+    label: "Settings",
+    shortLabel: "Settings",
+    href: "/settings",
+    icon: Settings,
+    inHeader: true,
+  },
 ];
 
 const pageEnter = { "nav-forward": "nav-forward", "nav-back": "nav-back", default: "page-in" };
@@ -259,7 +275,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      {/* 3. Mobile Header (below md: < 768px) with Settings Gear icon */}
+      {/* 3. Mobile Header (below md: < 768px) with what does not fit at the bottom */}
       <header
         className="mobile-bar md:hidden sticky top-0 z-20 w-full border-b border-divider px-4 h-16 flex items-center justify-between"
         style={{ viewTransitionName: "app-bar" }}
@@ -280,18 +296,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         )}
 
-        <Link
-          href="/settings"
-          title="Settings"
-          aria-label="Settings"
-          className={cn(
-            "h-11 w-11 rounded-full flex items-center justify-center text-ink-soft hover:text-ink transition-colors",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-            pathname.startsWith("/settings") && "text-accent bg-white/10",
-          )}
-        >
-          <Settings className="h-5 w-5" aria-hidden="true" />
-        </Link>
+        {navItems
+          .filter(({ inHeader }) => inHeader)
+          .map(({ label, href, icon: Icon }) => (
+            <Link
+              key={href}
+              href={href}
+              title={label}
+              aria-label={label}
+              aria-current={isCurrent(href) ? "page" : undefined}
+              className={cn(
+                "h-11 w-11 rounded-full flex items-center justify-center text-ink-soft hover:text-ink transition-colors",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                isCurrent(href) && "text-accent bg-white/10",
+              )}
+            >
+              <Icon className="h-5 w-5" aria-hidden="true" />
+            </Link>
+          ))}
       </header>
 
       {/* 4. Main Viewport Content Area */}
@@ -301,37 +323,39 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </ViewTransition>
       </main>
 
-      {/* 5. Mobile Bottom Bar (below md: < 768px) - every page but the settings */}
+      {/* 5. Mobile Bottom Bar (below md: < 768px) */}
       <nav
         aria-label="Mobile Navigation"
         className="mobile-dock md:hidden fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] z-20 min-h-16 rounded-[22px] border border-divider px-1.5 flex items-center justify-around select-none shadow-xl"
         style={{ viewTransitionName: "app-dock" }}
       >
-        {navItems.slice(0, -1).map((item) => {
-          const active = isCurrent(item.href);
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "nav-item relative flex flex-col items-center justify-center min-w-0 flex-1 max-w-16 h-[52px] text-center transition-colors rounded-2xl",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                active ? "text-accent font-semibold" : "text-ink-soft font-medium",
-              )}
-            >
-              {active && <NavIndicator />}
-              <Icon
-                className={cn("relative h-5 w-5", active ? "text-accent" : "text-ink-soft")}
-                aria-hidden="true"
-              />
-              <span className="relative text-[11px] max-[359px]:text-[10px] leading-tight mt-1 font-medium">
-                {item.shortLabel}
-              </span>
-            </Link>
-          );
-        })}
+        {navItems
+          .filter(({ inHeader }) => !inHeader)
+          .map((item) => {
+            const active = isCurrent(item.href);
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "nav-item relative flex flex-col items-center justify-center min-w-0 flex-1 max-w-16 h-[52px] text-center transition-colors rounded-2xl",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                  active ? "text-accent font-semibold" : "text-ink-soft font-medium",
+                )}
+              >
+                {active && <NavIndicator />}
+                <Icon
+                  className={cn("relative h-5 w-5", active ? "text-accent" : "text-ink-soft")}
+                  aria-hidden="true"
+                />
+                <span className="relative text-[11px] max-[359px]:text-[10px] leading-tight mt-1 font-medium">
+                  {item.shortLabel}
+                </span>
+              </Link>
+            );
+          })}
       </nav>
 
       {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}

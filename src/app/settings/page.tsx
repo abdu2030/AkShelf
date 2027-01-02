@@ -21,7 +21,7 @@ export default function SettingsPage() {
     <AppShell>
       <PageHeader
         title="Settings"
-        eyebrow="07 / The control room"
+        eyebrow="08 / The control room"
         subtitle="Manage your personal preferences, appearance, and data."
       />
 

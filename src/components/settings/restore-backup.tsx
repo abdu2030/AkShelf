@@ -16,9 +16,7 @@ import {
 import { BACKUP_TOO_LARGE, MAX_BACKUP_BYTES } from "@/lib/export/limits";
 import type { RestorePreview, RestoreSummary } from "@/lib/export/types";
 import { cn } from "@/lib/utils/cn";
-
-const plural = (count: number, one: string, many: string) =>
-  `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
+import { plural } from "@/lib/utils/format";
 
 export function describeRestore(summary: RestoreSummary): string {
   const { titles, episodes, history, tags, rewatches, skipped } = summary;
