@@ -228,6 +228,8 @@ Visit **History** (`/history`) to inspect your personal activity feed:
 - Natural language audit logs: _"Watched Season 1 Episode 4"_, _"Rated 8.7/10"_, _"Marked as Watched"_.
 - Filter history by media format (**All**, **Movies**, **TV**, **Anime**).
 
+This feed is ordered by the time at which you did something in AkShelf. To see what you watched on a day, whenever you added it, choose the day in **Activity** on **Insights** (see below).
+
 ---
 
 ## 9. Seeing Your Numbers
@@ -240,6 +242,12 @@ Open **Insights** (`/insights`) to see how much you watched. On a phone, it is a
 - **Current streak**: the one that goes on now. It is not lost until a whole day has passed without watching anything.
 
 Choose **All time** or a year above the numbers, also with the arrow keys. The year is part of the address, so you can bookmark it: `/insights?year=2026`.
+
+**Activity** shows a square for every day, larger and stronger the more films and episodes you watched. **All time** shows the last twelve months, and a year shows all its days.
+
+- With a mouse, point at a day to see its date and how much you watched. Click to open the list of that day.
+- On a touch screen, tap a day to choose it, and then **Show**. Swipe to see the rest of the year. The two arrows lead to the day before and after on which you watched something.
+- With the keyboard, the arrow keys move by a day or a week, Page Up and Page Down by a month, and Home and End to the first and the last day. Enter opens the list.
 
 **Good to know** lists what the numbers leave out:
 

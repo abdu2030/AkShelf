@@ -74,7 +74,7 @@ AkShelf/
     │   ├── calendar/           # List and month view of releases, and telling the server the time zone
     │   ├── dashboard/          # What is out now, Continue Watching shelf, stat tiles, recently watched
     │   ├── history/            # Activity rows and day-grouped timeline
-    │   ├── insights/           # Cards with the numbers, and the switch between years
+    │   ├── insights/           # Cards with the numbers, the switch between years, and the heatmap
     │   ├── layout/             # App shell, navigation, ambient backdrop, theme preferences
     │   ├── library/            # Media card grid, filter chips, and sorting controls
     │   ├── search/             # Debounced search bar, filter tabs, and result cards
@@ -135,6 +135,8 @@ The PostgreSQL database is managed via Prisma ORM (`prisma/schema.prisma`):
 The database adds up by day, which keeps a shelf of 2,000 titles and 38,000 episodes at about 0.1 seconds. It may not know a time zone by the name that the browser gives it, so `offsetsOf` tells it when the clocks of the owner changed.
 
 `/insights` gets the numbers of every year at once, so another year is there without asking the server. The year is in the address. `RollingNumber` rolls from the old number to the new one in CSS, and a screen reader reads only the final number.
+
+The heatmap is a table with a row for each weekday and a column for each week, and every day has its date and its counts as its name. A day leads to `/history?day=2026-12-31`, which lists what was watched then, not what was logged then. `withViewings` holds the rules above as SQL for both, so the list always agrees with its square. The steps of the squares differ in size as well as in colour, and are the same in every year.
 
 `shelf.db.test.ts` compares the numbers with a shelf that was counted by hand, in a real PostgreSQL. It runs when `TEST_DATABASE_URL` is set, as in the checks on GitHub. Never set it to the database of your shelf.
 

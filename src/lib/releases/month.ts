@@ -11,7 +11,7 @@ export function isRealDay(text: string): boolean {
   return !Number.isNaN(time) && write(time) === text;
 }
 
-const addDays = (day: string, count: number) => write(Date.parse(day) + count * DAY_MS);
+export const addDays = (day: string, count: number) => write(Date.parse(day) + count * DAY_MS);
 
 /** The same date in another month, or the last one if that month is shorter. */
 export function addMonths(day: string, count: number): string {
@@ -20,7 +20,7 @@ export function addMonths(day: string, count: number): string {
   return write(Date.UTC(year, month - 1 + count, Math.min(date, lastDate)));
 }
 
-const weekday = (day: string) => new Date(day).getUTCDay();
+export const weekday = (day: string) => new Date(day).getUTCDay();
 
 /** The weeks of a month from Sunday to Saturday, with null for the days of other months. */
 export function weeksOf(month: string): (string | null)[][] {

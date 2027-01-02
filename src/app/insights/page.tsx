@@ -4,7 +4,7 @@ import { InsightsView } from "@/components/insights/insights-view";
 import { AppShell } from "@/components/layout/app-shell";
 import { auth } from "@/lib/auth";
 import { readActivity } from "@/lib/insights/activity";
-import { computeStatistics, yearsOf } from "@/lib/insights/statistics";
+import { computeStatistics, countByDay, yearsOf } from "@/lib/insights/statistics";
 import { describeTimeZone } from "@/lib/utils/time-zone";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +24,7 @@ export default async function InsightsPage() {
           year,
           ...computeStatistics(activity, year),
         }))}
+        days={countByDay(activity)}
         today={today}
         timeZone={describeTimeZone(timeZone ?? "UTC", new Date())}
       />
