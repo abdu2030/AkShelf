@@ -71,7 +71,7 @@ AkShelf/
     │   └── title/[id]/         # Title detail view with season selector and episode checklist
     ├── components/             # Reusable UI component library (glassmorphism design system)
     │   ├── calendar/           # List and month view of releases, and telling the server the time zone
-    │   ├── dashboard/          # Continue Watching shelf, stat tiles, recently watched
+    │   ├── dashboard/          # What is out now, Continue Watching shelf, stat tiles, recently watched
     │   ├── history/            # Activity rows and day-grouped timeline
     │   ├── layout/             # App shell, navigation, ambient backdrop, theme preferences
     │   ├── library/            # Media card grid, filter chips, and sorting controls
@@ -87,7 +87,7 @@ AkShelf/
         ├── metadata/           # Provider normalization, TMDB/AniList translators, memory cache
         ├── notes/              # Autosave of notes in the browser, and saving them in the database
         ├── progress/           # Series episode math and next-up continuation algorithms
-        ├── releases/           # Saving when episodes and films come out, the daily refresh, and the calendar
+        ├── releases/           # Saving when episodes and films come out, the daily refresh, the calendar, and what is out now
         ├── security/           # Sanitization routines and credential redaction
         ├── tags/               # Rules for tag names, suggestions, and saving tags in the database
         ├── tmdb/               # TMDB REST client with token bucket rate-limiting
@@ -128,6 +128,8 @@ AniList allows 30 requests a minute. The job leaves ten of them free, so that se
 `/calendar` sorts the saved dates into days on the server (`src/lib/releases/calendar.ts`). A release with a time belongs to the day on which the owner's clock shows it, so an episode at 1:30 at night in Tokyo is on the evening before in Addis Ababa. A date without a time is that day everywhere, and no time is shown. Only the browser knows the time zone: `TimeZoneSync` saves it in `users.time_zone` when it differs from what the page was made for, and the page is made again. Until the first visit it is UTC, which the page says.
 
 Both views get everything from the start of this month on, so turning a page in the month view asks nothing from the server. The view and the month are in the address (`?view=month&month=2027-02`). The month is an ARIA grid in which only the chosen day is in the tab order; `src/lib/releases/month.ts` says where a key leads. Until the owner chooses a day, it is today, also when the time zone changes what today is.
+
+"Out now" on Home (`src/lib/releases/out-now.ts`) has every series that is being watched and has episodes out after the last watched one. The saved dates only reach back to the current season, so they give the newest episode that is out, and everything between the two follows from the lengths of the seasons. An episode that was skipped earlier does not count as new. If the length of a season is not known, no number is shown. Home also opens when this cannot be read.
 
 ### The first watch
 

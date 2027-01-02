@@ -10,7 +10,13 @@ import { describeEpisodes } from "./describe";
 const placeholderIcons = { MOVIE: Film, TV: Tv, ANIME: Sparkles };
 
 /** A small poster. The title is always written beside it or in the label around it. */
-export function CalendarPoster({ entry, className }: { entry: CalendarEntry; className: string }) {
+export function CalendarPoster({
+  entry,
+  className,
+}: {
+  entry: Pick<CalendarEntry, "type" | "posterUrl">;
+  className: string;
+}) {
   const Placeholder = placeholderIcons[entry.type];
   return (
     <span
@@ -24,7 +30,7 @@ export function CalendarPoster({ entry, className }: { entry: CalendarEntry; cla
           src={entry.posterUrl}
           alt=""
           decorative
-          sizes="48px"
+          sizes="56px"
           className="object-cover transition-transform duration-300 group-hover:scale-105"
         />
       ) : (

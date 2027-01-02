@@ -40,7 +40,7 @@ export function RecentlyWatchedSection({ items, className }: RecentlyWatchedSect
 
         <Link
           href="/history"
-          className="text-xs font-semibold text-accent hover:text-ink transition-colors inline-flex min-h-11 items-center gap-1 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
+          className="text-xs font-semibold text-accent hover:text-ink transition-colors inline-flex min-h-11 items-center gap-1 min-[360px]:whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
         >
           <span>View all history</span>
           <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
